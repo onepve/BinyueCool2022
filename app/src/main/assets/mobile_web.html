@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>手机无线快传与运维控制台</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        /* 柔和护眼温润背景，防强光刺眼与眩光 */
+        body { background: #f4f4f6; color: #18181b; padding: 16px; padding-bottom: 40px; -webkit-font-smoothing: antialiased; }
+        .container { max-width: 540px; margin: 0 auto; }
+        .header { text-align: center; margin-bottom: 16px; }
+        .title { font-size: 20px; font-weight: 800; color: #18181b; letter-spacing: -0.3px; }
+        .subtitle { font-size: 13px; color: #52525b; margin-top: 4px; font-weight: 600; }
+        
+        /* 顶级导航：护眼柔和胶囊 */
+        .main-nav {
+            display: flex;
+            background: #e4e4e7;
+            padding: 4px;
+            border-radius: 12px;
+            margin-bottom: 16px;
+            border: 1px solid #d4d4d8;
+            gap: 4px;
+        }
+        .main-nav-btn {
+            flex: 1;
+            padding: 10px 6px;
+            border: none;
+            border-radius: 9px;
+            font-size: 14px;
+            font-weight: 700;
+            color: #52525b;
+            background: transparent;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            text-align: center;
+        }
+        .main-nav-btn.active {
+            background: #ffffff;
+            color: #1d4ed8;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+        }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* 卡片：纯白、清晰暖灰边框与极微柔和阴影 */
+        .card { background: #ffffff; border-radius: 14px; padding: 16px; margin-bottom: 14px; border: 1px solid #e4e4e7; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04); }
+        .card-title { font-size: 15.5px; font-weight: 700; color: #18181b; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+        .card-desc { font-size: 13px; color: #52525b; line-height: 1.55; margin-bottom: 12px; font-weight: 500; }
+        
+        .input-group { margin-bottom: 12px; }
+        .input-label { display: block; font-size: 13px; font-weight: 600; color: #27272a; margin-bottom: 6px; }
+        .input-box, input[type="text"], input[type="file"] {
+            width: 100%;
+            padding: 11px 12px;
+            border-radius: 10px;
+            border: 1.5px solid #d4d4d8;
+            font-size: 14px;
+            color: #18181b;
+            background: #fafafa;
+            outline: none;
+            transition: border 0.15s;
+        }
+        .input-box:focus, input[type="text"]:focus { border-color: #2563eb; background: #ffffff; }
+        
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 48px;
+            padding: 0 16px;
+            border-radius: 12px;
+            font-size: 14.5px;
+            font-weight: 700;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+            box-sizing: border-box;
+            text-align: center;
+            text-decoration: none;
+            letter-spacing: 0.2px;
+        }
+        /* 开始高速传输主按钮：温润科技蓝宝石渐变 + 柔光微投影，告别刺眼生硬纯蓝 */
+        .btn-primary {
+            background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%);
+            color: #ffffff;
+            margin-top: 10px;
+            box-shadow: 0 4px 14px rgba(30, 64, 175, 0.22);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+        .btn-primary:active {
+            background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%);
+            box-shadow: 0 2px 6px rgba(30, 64, 175, 0.18);
+            transform: scale(0.985);
+        }
+        .btn-primary:disabled {
+            background: #e4e4e7 !important;
+            color: #a1a1aa !important;
+            box-shadow: none !important;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+        .btn-success { background: linear-gradient(135deg, #047857 0%, #059669 100%); color: #ffffff; margin-top: 8px; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.18); }
+        .btn-success:active { background: #047857; transform: scale(0.985); }
+        .btn-secondary { background: #ffffff; color: #27272a; border: 1.5px solid #d4d4d8; margin-top: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.03); }
+        .btn-secondary:active { background: #f4f4f5; border-color: #cbd5e1; transform: scale(0.985); }
+        
+        /* 柔和护眼警示按钮：温润淡粉底 + 细柔边框 + 深玫瑰沉稳文字，杜绝刺眼大红大绿 */
+        .btn-warning-soft {
+            background: #fff1f2;
+            color: #be123c;
+            border: 1.5px solid #fecdd3;
+            margin-top: 8px;
+            font-weight: 700;
+        }
+        .btn-warning-soft:active {
+            background: #ffe4e6;
+            border-color: #fda4af;
+            transform: scale(0.98);
+        }
+
+        .progress-bar { width: 100%; height: 8px; background: #e4e4e7; border-radius: 4px; overflow: hidden; margin-top: 10px; display: none; }
+        .progress-fill { height: 100%; width: 0%; background: #059669; transition: width 0.2s; }
+        .status-badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; background: #e0f2fe; color: #0369a1; }
+        .tip-box { background: #fefce8; border: 1px solid #fef08a; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; color: #854d0e; line-height: 1.5; margin-top: 10px; font-weight: 500; }
+
+        .upload-drop-zone {
+            border: 2px dashed #d4d4d8;
+            border-radius: 12px;
+            padding: 18px;
+            text-align: center;
+            background: #fafafa;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .upload-drop-zone:active { border-color: #2563eb; background: #eff6ff; }
+
+        /* 选文件 / 选文件夹 双按钮（车机内核 Chromium 68 不支持 flex gap，用 margin 撑开） */
+        .pick-row { display: flex; margin-top: 4px; }
+        .pick-btn {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 44px;
+            padding: 0 6px;
+            border: 2px dashed #d4d4d8;
+            border-radius: 12px;
+            background: #fafafa;
+            color: #3f3f46;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            font-family: inherit;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .pick-btn:first-child { margin-right: 10px; }
+        .pick-btn:active { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+        .pick-btn .btn-icon { width: 16px; height: 16px; margin-right: 6px; flex: none; }
+
+        /* 清理下载目录模式选择模态弹窗 */
+        .clean-modal-mask {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(24, 24, 27, 0.55);
+            backdrop-filter: blur(4px);
+            z-index: 9999;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .clean-modal-card {
+            background: #ffffff;
+            border: 1px solid #e4e4e7;
+            border-radius: 16px;
+            width: 100%;
+            max-width: 360px;
+            padding: 20px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15);
+            animation: modalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .clean-option-btn {
+            width: 100%;
+            text-align: left;
+            padding: 12px 14px;
+            border-radius: 12px;
+            border: 1px solid #e4e4e7;
+            background: #fafafa;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .clean-option-btn:active { background: #f4f4f5; transform: scale(0.98); }
+        .clean-option-btn.danger { border-color: #fecdd3; background: #fff1f2; }
+        .clean-option-title { font-size: 14px; font-weight: 700; color: #18181b; margin-bottom: 2px; }
+        .clean-option-btn.danger .clean-option-title { color: #be123c; }
+        .clean-option-desc { font-size: 12px; color: #71717a; font-weight: 500; }
+
+        .btn-icon {
+            width: 15px;
+            height: 15px;
+            vertical-align: -2.5px;
+            margin-right: 6px;
+            display: inline-block;
+            flex-shrink: 0;
+        }
+        .badge-pill {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 700;
+            border: 1px solid transparent;
+        }
+        .badge-pill-cool {
+            background: #eff6ff;
+            color: #1d4ed8;
+            border-color: #bfdbfe;
+        }
+        .badge-pill-l {
+            background: #ecfdf5;
+            color: #047857;
+            border-color: #a7f3d0;
+        }
+        .badge-pill-generic {
+            background: #f4f4f5;
+            color: #3f3f46;
+            border-color: #e4e4e7;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="title" style="display:flex; align-items:center; justify-content:center; gap:8px;">
+                <span>缤越COOL · 车联控制台</span>
+            </div>
+            <div class="subtitle" style="display:flex; align-items:center; justify-content:center; gap:8px; margin-top:4px; flex-wrap:wrap;">
+                <span id="platform-badge" class="badge-pill badge-pill-cool">缤越COOL</span>
+                <span>无线极速直传 · 远程快捷指令 · 车载个性音效</span>
+            </div>
+        </div>
+
+        <!-- 顶级一级导航：3 大核心场景 -->
+        <div class="main-nav">
+            <button class="main-nav-btn active" id="btn-tab-transfer" onclick="switchMainTab('transfer')">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4 20-7z"/></svg>极速快传
+            </button>
+            <button class="main-nav-btn" id="btn-tab-ops" onclick="switchMainTab('ops')">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>远程运维
+            </button>
+            <button class="main-nav-btn" id="btn-tab-voice" onclick="switchMainTab('voice')">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>车载语音
+            </button>
+        </div>
+
+        <!-- ==================== 场景 1: 极速快传 ==================== -->
+        <div class="tab-content active" id="tab-transfer">
+            <!-- 卡片 1.1: 手机文件直传车机 -->
+            <div class="card">
+                <div class="card-title">
+                    <span style="display:flex; align-items:center;"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>手机文件高速直传车机</span>
+                    <span class="status-badge" id="car-status">车机在线</span>
+                </div>
+                <div class="card-desc">
+                    支持手机任意格式文件：可一次多选多个文件，也可以直接选一个文件夹（连里面的子文件夹一起传），一律按顺序逐个直传至车机 Download 目录，并保持原来的文件夹结构。
+                </div>
+                <div class="pick-row">
+                    <button class="pick-btn" onclick="document.getElementById('file-input').click()">
+                        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                        选择文件（可多选）
+                    </button>
+                    <button class="pick-btn" onclick="pickFolder()">
+                        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                        选择整个文件夹
+                    </button>
+                </div>
+                <div style="position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; left:-9999px; top:-9999px;">
+                    <input type="file" id="file-input" multiple onchange="onPickFiles(this, false)">
+                </div>
+                <div style="position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; left:-9999px; top:-9999px;">
+                    <input type="file" id="folder-input" webkitdirectory directory multiple onchange="onPickFiles(this, true)">
+                </div>
+                <div id="pick-summary" style="font-size:12.5px; color:#52525b; margin-top:2px; margin-bottom:8px; text-align:center; word-break:break-all; font-weight:600; display:none;"></div>
+                <button class="btn btn-primary" id="btn-upload" onclick="uploadMainFile()">
+                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>开始高速传输
+                </button>
+                <div class="progress-bar" id="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+                <div id="upload-status" style="font-size:12.5px; color:#52525b; margin-top:8px; text-align:center; word-break:break-all; font-weight:600;"></div>
+            </div>
+
+            <!-- 卡片 1.2: 推送外部下载链接 -->
+            <div class="card">
+                <div class="card-title">
+                    <span style="display:flex; align-items:center;"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>推送外部下载链接到车机</span>
+                </div>
+                <div class="card-desc">粘贴外部文件或 APK 直链，由车机系统在后台自动下载。</div>
+                <div class="input-group" style="display:flex; gap: 10px; align-items:center;">
+                    <input type="text" id="push-url" placeholder="粘贴或输入下载直链 (https://...)" style="flex:1;" ondblclick="clearPushUrl()" ontouchend="handleUrlTouch(event)">
+                    <button class="btn btn-secondary" style="width:auto; height:44px; padding:0 14px; margin-top:0; font-size:13px; white-space:nowrap;" onclick="pastePushUrl()">
+                        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>粘贴
+                    </button>
+                </div>
+                <button class="btn btn-secondary" onclick="pushUrl()">
+                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>推送到车机后台下载
+                </button>
+            </div>
+
+            <!-- 卡片 1.3: 车机已存文件库 -->
+            <div class="card">
+                <div class="card-title">
+                    <span style="display:flex; align-items:center;"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/></svg>车机存储文件库</span>
+                    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
+                        <button class="btn btn-secondary" style="width:auto; padding:4px 10px; font-size:12px; margin-top:0;" onclick="cleanCarFiles()">
+                            <svg class="btn-icon" style="margin-right:2px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4-2 2m4 4-2 2m2-8a2.83 2.83 0 0 0-4 0l-9 9a2.83 2.83 0 0 0 0 4l2 2a2.83 2.83 0 0 0 4 0l9-9a2.83 2.83 0 0 0 0-4z"/></svg>清理文件
+                        </button>
+                        <button class="btn btn-secondary" style="width:auto; padding:4px 10px; font-size:12px; margin-top:0;" onclick="loadCarFiles()">
+                            <svg class="btn-icon" style="margin-right:2px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>刷新
+                        </button>
+                    </div>
+                </div>
+                <div id="car-files-box" style="max-height: 240px; overflow-y: auto; border: 1px solid #e4e4e7; border-radius: 8px; background: #fafafa;">
+                    <div style="text-align: center; color: #71717a; font-size: 12.5px; padding: 16px;">正在加载车机文件列表...</div>
+                </div>
+            </div>
+
+            <div class="tip-box" style="display:flex; align-items:flex-start; gap:8px;">
+                <svg class="btn-icon" style="width:18px; height:18px; margin-right:0; margin-top:1px; color:#d97706;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <div><b>安装安全提示</b>：传到车机的安装包，统一在车机打开「原生文件管理」直接点击安装，最稳定安全。</div>
+            </div>
+        </div>
+
+        <!-- ==================== 场景 2: 远程运维 ==================== -->
+        <div class="tab-content" id="tab-ops">
+            <!-- 卡片 2.1: 车机远程快捷指令（本车专属指令集） -->
+            <div class="card">
+                <div class="card-title">
+                    <span style="display:flex; align-items:center;"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>车机远程快捷指令</span>
+                    <span class="status-badge" id="ops-count-badge" style="background:#f4f4f5; color:#3f3f46;">9项快捷运维</span>
+                </div>
+                <div class="card-desc">点击指令即刻向车机系统下发并执行：</div>
+                <div id="ops-action-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                    <!-- 由 JavaScript 按本车平台渲染 -->
+                </div>
+            </div>
+
+            <!-- 卡片 2.2: OTA 官方升级直链（车机捕获到时展示） -->
+            <div class="card" id="ota-card" style="display:none;">
+                <div class="card-title"><span>📡 OTA 官方升级直链（已捕获）</span></div>
+                <div class="input-group">
+                    <label class="input-label">系统升级抓包直链地址：</label>
+                    <input type="text" id="ota-url" class="input-box" style="font-size:12.5px; color:#059669; font-weight:600;" readonly onclick="this.select();">
+                </div>
+                <button class="btn btn-success" onclick="copyOtaUrl()">📋 复制 OTA 直链</button>
+            </div>
+
+            <!-- 卡片 2.3: 远程 Shell 调试指令 -->
+            <div class="card">
+                <div class="card-title">
+                    <span style="display:flex; align-items:center;"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>远程 Shell 指令推送</span>
+                </div>
+                <div class="input-group">
+                    <label class="input-label">推送执行终端指令 (跟随 ADB 授权通道开关)：</label>
+                    <input type="text" id="adb-cmd" placeholder="例如: am start -n ...">
+                </div>
+                
+                <button class="btn btn-secondary" style="margin-top:0;" onclick="pushAdbCmd(this)">
+                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4 20-7z"/></svg>推送指令到车机执行
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== 场景 3: 车载语音 ==================== -->
+        <div class="tab-content" id="tab-voice">
+            <!-- 卡片 3.1: 专属素材池快速直传 (单项 MP3) -->
+            <div class="card" style="border-left: 4px solid #059669;">
+                <div class="card-title">
+                    <span>🎵 手机音频直传车载素材池 (.mp3)</span>
+                    <span class="status-badge" style="background:#d1fae5; color:#065f46;">免插U盘</span>
+                </div>
+                <div class="card-desc">
+                    从手机相册或文件中选择单项录音、个性音效或提示音（如“公主请上车.mp3”），极速直传至车机专属素材池，随后在车机【声效设置】中即可点选绑定！
+                </div>
+                <div class="upload-drop-zone" onclick="document.getElementById('voice-audio-input').click()">
+                    <div style="font-size:26px; margin-bottom:6px;">🎶</div>
+                    <div style="font-weight:700; font-size:14.5px; color:#059669;">点此选择手机里的音频文件 (.mp3)</div>
+                    <div style="font-size:12px; color:#52525b; margin-top:4px; font-weight:500;">支持 .mp3 / .wav / .ogg / .m4a，自动存入专属素材目录</div>
+                </div>
+                <input type="file" id="voice-audio-input" style="display:none;" accept=".mp3,.wav,.ogg,.m4a" onchange="handleVoiceAudioSelect(this.files)">
+                
+                <div id="voice-audio-status" style="display:none; margin-top:10px;">
+                    <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:700; color:#27272a; margin-bottom:4px;">
+                        <span id="voice-audio-filename">正在上传...</span>
+                        <span id="voice-audio-percent" style="color:#059669;">0%</span>
+                    </div>
+                    <div class="progress-bar" id="voice-audio-pbar" style="display:block;">
+                        <div class="progress-fill" id="voice-audio-pfill"></div>
+                    </div>
+                    <div id="voice-audio-tip" style="font-size:12.5px; color:#52525b; margin-top:6px; text-align:center; font-weight:600;"></div>
+                </div>
+            </div>
+
+            <!-- 卡片 3.2: 整套语音主题包直传与模板 -->
+            <div class="card" style="border-left: 4px solid #2563eb;">
+                <div class="card-title">
+                    <span>📦 整套语音主题包 (.zip) 制作与导入</span>
+                    <span class="status-badge" style="background:#dbeafe; color:#1e40af;">专属主题</span>
+                </div>
+                <div class="card-desc">
+                    整套打包好的语音主题包（.zip）可直接上传至车机，车机进入【声效设置 ➔ 导入车载语音包】即可一键自动解压并应用生效！
+                </div>
+                <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
+                    <a href="/api/voice_template" download="voice_template.zip" class="btn btn-secondary" style="margin-top:0; font-size:13px;">
+                        📥 下载官方模板
+                    </a>
+                    <button class="btn btn-secondary" style="margin-top:0; font-size:13px;" onclick="showVoiceReadme()">
+                        📖 制作与命名指南
+                    </button>
+                </div>
+                <div class="upload-drop-zone" onclick="document.getElementById('voice-zip-input').click()">
+                    <div style="font-size:26px; margin-bottom:6px;">📦</div>
+                    <div style="font-weight:700; font-size:14.5px; color:#2563eb;">点此选择整套语音包 (.zip)</div>
+                    <div style="font-size:12px; color:#52525b; margin-top:4px; font-weight:500;">上传至车机 Download 目录，车机端点选即刻导入</div>
+                </div>
+                <input type="file" id="voice-zip-input" style="display:none;" accept=".zip" onchange="handleVoiceZipSelect(this.files)">
+
+                <div id="voice-zip-status" style="display:none; margin-top:10px;">
+                    <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:700; color:#27272a; margin-bottom:4px;">
+                        <span id="voice-zip-filename">正在上传...</span>
+                        <span id="voice-zip-percent" style="color:#2563eb;">0%</span>
+                    </div>
+                    <div class="progress-bar" id="voice-zip-pbar" style="display:block;">
+                        <div class="progress-fill" id="voice-zip-pfill"></div>
+                    </div>
+                    <div id="voice-zip-tip" style="font-size:12.5px; color:#52525b; margin-top:6px; text-align:center; font-weight:600;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 清理下载目录模式选择模态弹窗 -->
+    <div id="clean-modal-mask" class="clean-modal-mask" onclick="closeCleanModal()">
+        <div class="clean-modal-card" onclick="event.stopPropagation()">
+            <div style="font-size: 16px; font-weight: 800; color: #18181b; margin-bottom: 4px;">🧹 清理车机 Download 目录</div>
+            <div style="font-size: 12.5px; color: #52525b; margin-bottom: 16px; font-weight: 500;">请选择清理策略，清理后将即时释放车机存储：</div>
+            
+            <div class="clean-option-btn" onclick="executeCleanMode(2)">
+                <div class="clean-option-title">🧹 智能安全清理 (推荐)</div>
+                <div class="clean-option-desc">清理旧 APK 安装包与临时压缩包，保留音频素材</div>
+            </div>
+
+            <div class="clean-option-btn" onclick="executeCleanMode(3)">
+                <div class="clean-option-title">📦 仅清理散落普通文件</div>
+                <div class="clean-option-desc">仅删除 Download 根目录散落单体文件，保留所有子文件夹</div>
+            </div>
+
+            <div class="clean-option-btn danger" onclick="executeCleanMode(1)">
+                <div class="clean-option-title">⚠️ 彻底全量清空 (慎用)</div>
+                <div class="clean-option-desc">强制清空整个 Download 目录所有文件，不可恢复</div>
+            </div>
+
+            <button class="btn btn-secondary" style="margin-top: 6px; width: 100%; padding: 10px; font-size: 13px; font-weight: 700;" onclick="closeCleanModal()">取消</button>
+        </div>
+    </div>
+
+    <!-- README 制作说明弹窗 -->
+    <div id="readme-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(24,24,27,0.55); z-index:9999; align-items:center; justify-content:center; padding:16px; box-sizing:border-box;">
+        <div style="background:#ffffff; border-radius:14px; max-width:600px; width:100%; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,0.2);">
+            <div style="padding:14px 16px; background:#f4f4f6; border-bottom:1px solid #e4e4e7; display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-weight:bold; font-size:15px; color:#18181b;">📖 车载语音制作与命名指南</span>
+                <button onclick="closeVoiceReadme()" style="background:none; border:none; font-size:18px; cursor:pointer; color:#71717a; padding:4px 8px;">✕</button>
+            </div>
+            <pre id="readme-content" style="padding:14px 16px; margin:0; font-size:12px; color:#3f3f46; line-height:1.6; overflow-y:auto; white-space:pre-wrap; font-family:monospace; background:#fafafa; flex:1;"></pre>
+            <div style="padding:10px 16px; background:#f4f4f6; border-top:1px solid #e4e4e7; text-align:right;">
+                <button class="btn btn-primary" style="width:auto; padding:6px 22px; margin-top:0;" onclick="closeVoiceReadme()">我知道了</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ---- 本车平台标识与指令渲染 ----
+        const CURRENT_PLATFORM_CODE = "__PLATFORM_CODE__" || "COOL";
+        const CURRENT_PLATFORM_NAME = "__PLATFORM_NAME__" || "吉利缤越 COOL";
+
+        // SVG 矢量图标库
+        const ICONS = {
+            keycode: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>',
+            folder: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+            settings: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+            apps: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>',
+            accessibility: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4" r="2"/><path d="m5 9 14 0"/><path d="m12 9 0 12"/><path d="m8 21 4-7 4 7"/></svg>',
+            freeze: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"/><line x1="12" y1="7" x2="8" y2="3"/><line x1="12" y1="7" x2="16" y2="3"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="20" y1="8" x2="16" y2="12"/><line x1="20" y1="16" x2="16" y2="12"/><line x1="4" y1="8" x2="8" y2="12"/><line x1="4" y1="16" x2="8" y2="12"/></svg>',
+            unfreeze: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>',
+            unlock: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>',
+            clean: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 4-2 2m4 4-2 2m2-8a2.83 2.83 0 0 0-4 0l-9 9a2.83 2.83 0 0 0 0 4l2 2a2.83 2.83 0 0 0 4 0l9-9a2.83 2.83 0 0 0 0-4z"/></svg>',
+            widget: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.439 7.85c0-1.574-1.277-2.85-2.85-2.85a2.85 2.85 0 0 0-2.85 2.85v.149A2.85 2.85 0 0 1 10.889 10.85H7.74a2.85 2.85 0 0 0-2.85 2.85c0 1.573 1.277 2.85 2.85 2.85h.149a2.85 2.85 0 0 1 2.85 2.85v3.15a2.85 2.85 0 0 0 2.85 2.85c1.573 0 2.85-1.277 2.85-2.85v-.15a2.85 2.85 0 0 1 2.85-2.85h3.15a2.85 2.85 0 0 0 2.85-2.85c0-1.573-1.277-2.85-2.85-2.85h-.15a2.85 2.85 0 0 1-2.85-2.85v-3.15z"/></svg>',
+            reboot: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="#be123c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>',
+            dev: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
+            wireless: '<svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>'
+        };
+
+        function renderPlatformBadge(code) {
+            const badge = document.getElementById('platform-badge');
+            if (!badge) return;
+            badge.className = 'badge-pill';
+            badge.innerText = '缤越COOL';
+            badge.classList.add('badge-pill-cool');
+        }
+
+        function renderOpsActionGrid(code) {
+            const grid = document.getElementById('ops-action-grid');
+            if (!grid) return;
+
+            // 缤越 COOL / IHU516G (E02) 专属按钮组合
+            let buttons = [
+                { icon: ICONS.folder, text: '原生文件管理', action: 'open_files', tip: '已通知车机打开原生文件管理' },
+                { icon: ICONS.settings, text: '安卓系统设置', action: 'open_settings', tip: '已通知车机打开系统设置' },
+                { icon: ICONS.apps, text: '已装应用管理', action: 'open_apps', tip: '已通知车机打开应用列表' },
+                { icon: ICONS.accessibility, text: '无障碍服务设置', action: 'open_accessibility', tip: '已通知车机打开无障碍设置' },
+                { icon: ICONS.unlock, text: '解除安装限制', action: 'enable_whitelist', tip: '已发送放行安装白名单指令' },
+                { icon: ICONS.clean, text: '释放后台内存', action: 'clean_memory', tip: '已通知车机释放后台内存' },
+                { icon: ICONS.widget, text: '编辑桌面卡片', action: 'edit_desktop_widget', tip: '已下发调起车机桌面卡片编辑', highlightGreen: true },
+                { icon: ICONS.keycode, text: '抓取方向盘按键码', customClick: 'openKeyCaptureOnCar()', tip: '' },
+                { icon: ICONS.wireless, text: '局域网无线快传', customClick: 'openFastTransferOnCar()', tip: '' }
+            ];
+
+            let html = '';
+            buttons.forEach(b => {
+                if (b.customClick) {
+                    let style = 'margin-top:0; padding:10px 6px; font-size:12.5px; font-weight:600; display:flex; align-items:center; justify-content:center;';
+                    if (b.highlightGreen) {
+                        style += ' background:#f0fdf4; border-color:#86efac; color:#15803d;';
+                    }
+                    html += `<button class="btn btn-secondary" style="${style}" onclick="${b.customClick}">${b.icon}${b.text}</button>`;
+                } else {
+                    let style = 'margin-top:0; padding:10px 6px; font-size:12.5px; font-weight:600; display:flex; align-items:center; justify-content:center;';
+                    if (b.highlightGreen) {
+                        style += ' background:#f0fdf4; border-color:#86efac; color:#15803d;';
+                    }
+                    html += `<button class="btn btn-secondary" style="${style}" onclick="sendAction('${b.action}', '${b.tip}')">${b.icon}${b.text}</button>`;
+                }
+            });
+            grid.innerHTML = html;
+        }
+
+        renderPlatformBadge(CURRENT_PLATFORM_CODE);
+        renderOpsActionGrid(CURRENT_PLATFORM_CODE);
+
+        // 异步向车机状态接口拉取实时平台状态并核验
+        async function fetchPlatformStatus() {
+            try {
+                const res = await fetch('/api/status');
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.platform_code) {
+                        renderPlatformBadge(data.platform_code);
+                        renderOpsActionGrid(data.platform_code);
+                    }
+                }
+            } catch (e) {
+                // 静态回退使用注入的 CURRENT_PLATFORM_CODE
+            }
+        }
+        fetchPlatformStatus();
+
+        // ---- 顶级 Tab 切换 ----
+        function switchMainTab(tabKey) {
+            const tabs = ['transfer', 'ops', 'voice'];
+            tabs.forEach(t => {
+                const btn = document.getElementById('btn-tab-' + t);
+                const content = document.getElementById('tab-' + t);
+                if (btn && content) {
+                    if (t === tabKey) {
+                        btn.classList.add('active');
+                        content.classList.add('active');
+                    } else {
+                        btn.classList.remove('active');
+                        content.classList.remove('active');
+                    }
+                }
+            });
+            if (tabKey === 'transfer') {
+                loadCarFiles();
+            }
+        }
+
+        // ---- OTA 直链卡片注入与复制 ----
+        const OTA_HAS_URL = "__OTA_HAS_URL__" === "1";
+        const OTA_URL = "__OTA_CAPTURE_URL__";
+        if (OTA_HAS_URL && OTA_URL) {
+            const otaCard = document.getElementById('ota-card');
+            const otaUrlEl = document.getElementById('ota-url');
+            if (otaCard) otaCard.style.display = '';
+            if (otaUrlEl) otaUrlEl.value = OTA_URL;
+        }
+        function copyOtaUrl() {
+            const el = document.getElementById('ota-url');
+            if (!el || !el.value) return;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(el.value).then(() => showMobileToast('📋 OTA 直链已复制到剪贴板')).catch(() => { el.select(); document.execCommand('copy'); });
+            } else {
+                el.select(); document.execCommand('copy'); showMobileToast('📋 OTA 直链已复制到剪贴板');
+            }
+        }
+
+        // ---- 顶部浮动文字提示 (Toast) ----
+        function showMobileToast(msg, isSuccess = true) {
+            var existing = document.getElementById('mobile-toast');
+            if (existing) existing.remove();
+
+            var toast = document.createElement('div');
+            toast.id = 'mobile-toast';
+            toast.innerText = msg;
+            toast.style.position = 'fixed';
+            toast.style.top = '36px';
+            toast.style.left = '50%';
+            toast.style.transform = 'translateX(-50%) translateY(-20px)';
+            toast.style.background = isSuccess ? 'rgba(24, 24, 27, 0.94)' : 'rgba(190, 18, 60, 0.94)';
+            toast.style.backdropFilter = 'blur(10px)';
+            toast.style.webkitBackdropFilter = 'blur(10px)';
+            toast.style.color = '#ffffff';
+            toast.style.padding = '12px 24px';
+            toast.style.borderRadius = '9999px';
+            toast.style.fontSize = '14px';
+            toast.style.fontWeight = '700';
+            toast.style.boxShadow = '0 10px 25px rgba(0,0,0,0.2)';
+            toast.style.zIndex = '99999';
+            toast.style.pointerEvents = 'none';
+            toast.style.opacity = '0';
+            toast.style.transition = 'all 0.25s cubic-bezier(0.16, 1, 0.3, 1)';
+            document.body.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '1';
+                toast.style.transform = 'translateX(-50%) translateY(0)';
+            }, 20);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateX(-50%) translateY(-20px)';
+                setTimeout(() => { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 250);
+            }, 2300);
+        }
+
+        // ---- 通用分片上传核心逻辑 ----
+        async function runChunkedUpload(file, options) {
+            const { targetDir, onProgress, onStatus, relativePath } = options;
+            let chunkSize = 2 * 1024 * 1024;
+            if (file.size > 128 * 1024 * 1024) chunkSize = 8 * 1024 * 1024;
+            else if (file.size > 16 * 1024 * 1024) chunkSize = 4 * 1024 * 1024;
+
+            // 空文件（文件夹里常见的占位文件）也要发一片，否则循环一次都不跑、车机上根本不会出现这个文件
+            const totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
+            let resolvedName = file.name;
+            // 相对路径（选文件夹时形如「主题包/图片/a.jpg」），服务端据此在 Download 下还原目录
+            const relPath = relativePath || '';
+
+            let wakeLock = null;
+            if ('wakeLock' in navigator) {
+                try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+            }
+
+            const startTime = Date.now();
+            try {
+                for (let i = 0; i < totalChunks; i++) {
+                    const start = i * chunkSize;
+                    const end = Math.min(file.size, start + chunkSize);
+                    const chunk = file.slice(start, end);
+                    const isLast = (i === totalChunks - 1);
+
+                    const elapsedSec = Math.max(0.1, (Date.now() - startTime) / 1000);
+                    const speedMB = (start / 1024 / 1024 / elapsedSec).toFixed(1);
+                    const percent = Math.round((i / totalChunks) * 100);
+                    if (onStatus) onStatus(`正在传输: ${percent}% (${(start / 1024 / 1024).toFixed(1)}MB / ${(file.size / 1024 / 1024).toFixed(1)}MB, ${speedMB}MB/s)`);
+                    if (onProgress) onProgress(percent);
+
+                    const queryParams = new URLSearchParams({
+                        fileName: encodeURIComponent(resolvedName),
+                        chunkOffset: start.toString(),
+                        nameResolved: (i > 0 ? 'true' : 'false'),
+                        lastChunk: isLast ? 'true' : 'false',
+                        fileSize: file.size.toString()
+                    });
+                    if (targetDir) queryParams.set('targetDir', targetDir);
+                    // 目录信息只走请求头（单次 encode），避免 query 再被 URLSearchParams 二次编码导致乱码
+
+                    const uploadUrl = '/api/upload_chunk?' + queryParams.toString();
+                    let chunkSuccess = false;
+                    let lastErr = '';
+
+                    for (let retry = 0; retry < 3; retry++) {
+                        try {
+                            if (retry > 0) {
+                                if (onStatus) onStatus(`网络波动，正在重试第 ${i + 1}/${totalChunks} 片 (${retry}/3)...`);
+                                await new Promise(r => setTimeout(r, 1000 * retry));
+                            }
+                            const reqHeaders = {
+                                'Content-Type': 'application/octet-stream',
+                                'x-file-name': encodeURIComponent(resolvedName),
+                                'x-chunk-offset': start.toString(),
+                                'x-name-resolved': (i > 0 ? 'true' : 'false'),
+                                'x-last-chunk': isLast ? 'true' : 'false',
+                                'x-target-dir': targetDir || ''
+                            };
+                            if (relPath) reqHeaders['x-rel-path'] = encodeURIComponent(relPath);
+                            const res = await fetch(uploadUrl, {
+                                method: 'POST',
+                                headers: reqHeaders,
+                                body: chunk
+                            });
+                            if (!res.ok) throw new Error('HTTP ' + res.status);
+                            const chunkJson = await res.json();
+                            if (chunkJson && chunkJson.success) {
+                                if (chunkJson.savedName) resolvedName = chunkJson.savedName;
+                                chunkSuccess = true;
+                                break;
+                            } else {
+                                throw new Error((chunkJson && chunkJson.error) || '服务端分片校验失败');
+                            }
+                        } catch (err) {
+                            lastErr = err.message || '网络异常';
+                        }
+                    }
+
+                    if (!chunkSuccess) {
+                        throw new Error(`分片 ${i + 1}/${totalChunks} 失败 (${lastErr})`);
+                    }
+                    if (onProgress) onProgress(Math.round(((i + 1) / totalChunks) * 100));
+                }
+
+                if (onProgress) onProgress(100);
+                const totalSec = Math.max(0.1, (Date.now() - startTime) / 1000);
+                const avgSpeed = (file.size / 1024 / 1024 / totalSec).toFixed(1);
+                return { success: true, fileName: resolvedName, totalSec, avgSpeed };
+            } finally {
+                if (wakeLock) {
+                    try { await wakeLock.release(); } catch (e) {}
+                }
+            }
+        }
+
+        // ---- 1. 主页面普通文件上传（多选文件 / 选整个文件夹，按选择顺序逐个串行直传）----
+        // 待传队列：选中后先暂存，点「开始高速传输」才真正上传
+        let pendingUploads = [];
+
+        function onPickFiles(input, isFolder) {
+            const picked = Array.prototype.slice.call(input.files || []);
+            pendingUploads = [];
+            if (!picked.length) {
+                renderPickSummary(isFolder);
+                return;
+            }
+
+            // 文件夹模式：webkitRelativePath 形如「主题包/图片/a.jpg」，首段是文件夹本身
+            let rootName = '';
+            let hasRel = false;
+            if (isFolder) {
+                for (let i = 0; i < picked.length; i++) {
+                    if (picked[i].webkitRelativePath) { hasRel = true; break; }
+                }
+                const firstRel = picked[0].webkitRelativePath || '';
+                rootName = firstRel.split('/')[0] || '';
+            }
+
+            // 兜底：当前浏览器的文件选择器其实不支持整选文件夹（只给了散文件），
+            // 这时按普通多选处理，并明确告知车主，不假装目录结构被保留了。
+            if (isFolder && !hasRel) {
+                showMobileToast('当前手机浏览器不能整选文件夹，已按「多选文件」方式接收', false);
+                isFolder = false;
+            }
+
+            for (let i = 0; i < picked.length; i++) {
+                const f = picked[i];
+                let rel = '';
+                if (isFolder) {
+                    rel = f.webkitRelativePath || (rootName ? (rootName + '/' + f.name) : f.name);
+                }
+                pendingUploads.push({ file: f, rel: rel });
+            }
+            renderPickSummary(isFolder, rootName);
+        }
+
+        function renderPickSummary(isFolder, rootName) {
+            const box = document.getElementById('pick-summary');
+            if (!box) return;
+            if (!pendingUploads.length) {
+                box.style.display = 'none';
+                box.innerText = '';
+                return;
+            }
+            let bytes = 0;
+            const dirs = {};
+            for (let i = 0; i < pendingUploads.length; i++) {
+                bytes += pendingUploads[i].file.size;
+                if (pendingUploads[i].rel) {
+                    const parts = pendingUploads[i].rel.split('/');
+                    let acc = '';
+                    for (let d = 0; d < parts.length - 1; d++) {
+                        acc = acc ? (acc + '/' + parts[d]) : parts[d];
+                        dirs[acc] = true;
+                    }
+                }
+            }
+            const dirCount = Object.keys(dirs).length;
+            const mb = (bytes / 1024 / 1024).toFixed(1);
+            let text;
+            if (isFolder && rootName) {
+                text = `📁 已选文件夹【${rootName}】：共 ${pendingUploads.length} 个文件`
+                    + (dirCount > 1 ? `，${dirCount} 层子目录` : '')
+                    + `，合计 ${mb}MB，将按原目录结构传入车机 Download`;
+            } else {
+                text = `📄 已选 ${pendingUploads.length} 个文件，合计 ${mb}MB，将按选择顺序逐个传入车机 Download`;
+            }
+            box.style.display = 'block';
+            box.innerText = text;
+        }
+
+        // 选文件夹：不支持目录选择的环境（绝大多数手机浏览器/系统选择器）给出明确提示，
+        // 让车主改走多选文件，而不是点了几次没反应、以为功能坏了。
+        function pickFolder() {
+            const folderInput = document.getElementById('folder-input');
+            if (!folderInput) return;
+            const supported = ('webkitdirectory' in folderInput) || ('directory' in folderInput);
+            folderInput.click();
+            if (!supported) {
+                setTimeout(function () {
+                    showMobileToast('当前手机浏览器不支持整选文件夹，请改用左侧「选择文件（可多选）」', false);
+                }, 300);
+            }
+        }
+
+        async function uploadMainFile() {
+            const files = pendingUploads.slice();
+            if (!files.length) { alert('请先选择文件或文件夹'); return; }
+
+            const pBar = document.getElementById('progress-bar');
+            const pFill = document.getElementById('progress-fill');
+            const pStatus = document.getElementById('upload-status');
+            const btnUpload = document.getElementById('btn-upload');
+
+            const total = files.length;
+            const okList = [];
+            const failList = [];
+            let rootFolder = '';
+
+            if (btnUpload) { btnUpload.disabled = true; btnUpload.innerText = '⏳ 正在高速传输中...'; }
+            pBar.style.display = 'block';
+            pFill.style.width = '0%';
+
+            try {
+                // 严格串行：一个传完再传下一个，绝不并发抢占车机带宽
+                for (let i = 0; i < total; i++) {
+                    const item = files[i];
+                    const file = item.file;
+                    const rel = item.rel || '';
+                    if (rel && !rootFolder) {
+                        const seg = rel.split('/');
+                        if (seg.length > 1) rootFolder = seg[0];
+                    }
+                    const showName = rel || file.name;
+                    const prefix = total > 1 ? `【第 ${i + 1}/${total} 个】` : '';
+                    pFill.style.width = '0%';
+                    pStatus.innerText = prefix + '正在准备传输：' + showName;
+
+                    try {
+                        const res = await runChunkedUpload(file, {
+                            targetDir: '',
+                            relativePath: rel,
+                            onProgress: (p) => {
+                                // 总进度 = 已完成个数 + 当前文件进度
+                                const overall = Math.round(((i + (p / 100)) / total) * 100);
+                                pFill.style.width = overall + '%';
+                            },
+                            onStatus: (msg) => {
+                                pStatus.innerText = prefix + msg + ' · ' + showName;
+                            }
+                        });
+                        okList.push(res.fileName);
+                        pFill.style.width = Math.round(((i + 1) / total) * 100) + '%';
+                    } catch (err) {
+                        failList.push(showName + '（' + (err.message || '传输中断') + '）');
+                    }
+                }
+
+                // ---- 汇总结果 ----
+                if (!failList.length) {
+                    let tip;
+                    if (total === 1) {
+                        const only = okList[0] || files[0].file.name;
+                        tip = only.toLowerCase().endsWith('.apk')
+                            ? `🎉 安装包传输成功！请前往车机「车载原生文件管理」直接点选安装。`
+                            : `🎉 传输成功！已存至车机 /sdcard/Download/${only}`;
+                    } else if (rootFolder) {
+                        tip = `🎉 文件夹【${rootFolder}】共 ${total} 个文件全部传输成功！已按原目录结构存至车机 /sdcard/Download/`;
+                    } else {
+                        tip = `🎉 全部 ${total} 个文件传输成功！已按顺序存至车机 /sdcard/Download/`;
+                    }
+                    pStatus.innerText = tip;
+                    showMobileToast(total > 1 ? `🎉 ${total} 个文件全部传输成功！` : '🎉 文件传输成功！');
+                } else if (okList.length) {
+                    pStatus.innerText = `⚠️ 传输完成 ${okList.length} 个，失败 ${failList.length} 个：` + failList.join('；');
+                    showMobileToast(`⚠️ ${okList.length} 个成功，${failList.length} 个失败`, false);
+                    alert('以下文件传输失败，可单独重试：\n\n' + failList.join('\n'));
+                } else {
+                    pStatus.innerText = '❌ 传输全部失败：' + failList.join('；');
+                    showMobileToast('❌ 文件传输失败', false);
+                    alert('传输失败：\n\n' + failList.join('\n'));
+                }
+                loadCarFiles();
+            } finally {
+                if (btnUpload) { btnUpload.disabled = false; btnUpload.innerText = '🚀 开始高速传输'; }
+            }
+        }
+
+        // ---- 2. 语音素材池单个音频直传 (.mp3) ----
+        async function handleVoiceAudioSelect(files) {
+            if (!files || !files.length) return;
+            const file = files[0];
+            const statusBox = document.getElementById('voice-audio-status');
+            const pFill = document.getElementById('voice-audio-pfill');
+            const percentEl = document.getElementById('voice-audio-percent');
+            const nameEl = document.getElementById('voice-audio-filename');
+            const tipEl = document.getElementById('voice-audio-tip');
+
+            statusBox.style.display = 'block';
+            nameEl.innerText = file.name;
+            pFill.style.width = '0%';
+            percentEl.innerText = '0%';
+            tipEl.innerText = '正在直传至车载语音素材池...';
+
+            try {
+                const res = await runChunkedUpload(file, {
+                    targetDir: 'custom_voice',
+                    onProgress: (p) => {
+                        pFill.style.width = p + '%';
+                        percentEl.innerText = p + '%';
+                    },
+                    onStatus: (msg) => { tipEl.innerText = msg; }
+                });
+                tipEl.innerText = `🎉 已直传至车载语音素材池！可在车机【声效设置】中直接绑定。`;
+                showMobileToast('🎶 音频已成功存入车载专属素材池！');
+            } catch (err) {
+                tipEl.innerText = '❌ 上传失败: ' + err.message;
+                alert('上传失败: ' + err.message);
+            }
+        }
+
+        // ---- 3. 整套语音主题包直传 (.zip) ----
+        async function handleVoiceZipSelect(files) {
+            if (!files || !files.length) return;
+            const file = files[0];
+            const statusBox = document.getElementById('voice-zip-status');
+            const pFill = document.getElementById('voice-zip-pfill');
+            const percentEl = document.getElementById('voice-zip-percent');
+            const nameEl = document.getElementById('voice-zip-filename');
+            const tipEl = document.getElementById('voice-zip-tip');
+
+            statusBox.style.display = 'block';
+            nameEl.innerText = file.name;
+            pFill.style.width = '0%';
+            percentEl.innerText = '0%';
+            tipEl.innerText = '正在上传语音主题包至车机...';
+
+            try {
+                const res = await runChunkedUpload(file, {
+                    targetDir: '',
+                    onProgress: (p) => {
+                        pFill.style.width = p + '%';
+                        percentEl.innerText = p + '%';
+                    },
+                    onStatus: (msg) => { tipEl.innerText = msg; }
+                });
+                tipEl.innerText = `🎉 语音主题包已就绪！前往车机【声效设置 ➔ 导入车载语音包】一键应用生效。`;
+                showMobileToast('📦 语音包已传输至车机！');
+                loadCarFiles();
+            } catch (err) {
+                tipEl.innerText = '❌ 上传失败: ' + err.message;
+                alert('上传失败: ' + err.message);
+            }
+        }
+
+        // ---- 远程指令下发 ----
+        async function sendAction(act, successMsg) {
+            try {
+                showMobileToast('⏳ 正在下发指令...');
+                const res = await fetch('/api/action', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ action: act })
+                });
+                const data = await res.json();
+                if (data && data.success === false) {
+                    showMobileToast('❌ 执行失败: ' + (data.error || data.message || '未知错误'), false);
+                } else {
+                    showMobileToast(successMsg || '⚡ 指令已成功发送至车机执行！');
+                }
+            } catch(e) {
+                showMobileToast('❌ 请求失败: ' + e.message, false);
+            }
+        }
+
+        // ---- 车机端打开局域网无线快传（扫码推包）弹窗 ----
+        async function openFastTransferOnCar() {
+            try {
+                showMobileToast('⏳ 正在通知车机打开无线快传码...');
+                const res = await fetch('/api/action', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ action: 'open_qr_code' })
+                });
+                const data = await res.json();
+                if (data && data.success === false) {
+                    showMobileToast('❌ 执行失败: ' + (data.error || data.message || '未知错误'), false);
+                } else {
+                    showMobileToast('⚡ 已在车机打开【局域网无线快传】二维码');
+                }
+            } catch(e) {
+                showMobileToast('❌ 请求失败: ' + e.message, false);
+            }
+        }
+
+        // ---- 车机端打开方向盘按键码抓取面板 ----
+        async function openKeyCaptureOnCar() {
+            try {
+                showMobileToast('⏳ 正在通知车机打开按键抓取...');
+                const res = await fetch('/api/action', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ action: 'open_key_capture' })
+                });
+                const data = await res.json();
+                if (data && data.success === false) {
+                    showMobileToast('❌ 执行失败: ' + (data.error || data.message || '未知错误'), false);
+                } else {
+                    showMobileToast('⚡ 已在车机打开【方向盘按键码抓取】面板，请按方向盘按键');
+                }
+            } catch(e) {
+                showMobileToast('❌ 请求失败: ' + e.message, false);
+            }
+        }
+
+        // ---- 调试指令推送 ----
+        async function pushAdbCmd(btn) {
+            const cmd = document.getElementById('adb-cmd').value.trim();
+            if (!cmd) {
+                showMobileToast('⚠️ 请输入指令内容', false);
+                return;
+            }
+            const autoExec = true;   // 手机侧已二次确认，下达即执行
+            // 二次确认：终端指令不可撤销，必须由车主在手机上亲自拍板
+            const modeText = '将在车机后台立即执行';
+            if (!confirm('即将下发终端指令：\n\n' + cmd + '\n\n该指令' + modeText + '。确认继续？')) {
+                return;
+            }
+            if (btn) { btn.disabled = true; }
+            try {
+                const res = await fetch('/api/push_cmd', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ cmd: cmd, auto_exec: autoExec })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showMobileToast(autoExec ? '⚡ 指令已推送至车机并自动执行' : '📤 指令已推送至车机待核对');
+                } else {
+                    showMobileToast('❌ 推送失败: ' + (data.message || '未知错误'), false);
+                }
+                document.getElementById('adb-cmd').value = '';
+            } catch(e) {
+                showMobileToast('❌ 网络异常: ' + e.message, false);
+            } finally {
+                if (btn) { btn.disabled = false; }
+            }
+        }
+
+        // ---- 车机文件管理 ----
+        async function loadCarFiles() {
+            const box = document.getElementById('car-files-box');
+            if (!box) return;
+            box.innerHTML = '<div style="text-align: center; color: #71717a; font-size: 12.5px; padding: 16px;">正在加载车机文件列表...</div>';
+            try {
+                const res = await fetch('/api/list_downloads');
+                const data = await res.json();
+                if (!data.files || data.files.length === 0) {
+                    box.innerHTML = '<div style="text-align: center; color: #71717a; font-size: 12.5px; padding: 16px;">车机下载目录暂无文件</div>';
+                    return;
+                }
+                let html = '';
+                data.files.forEach(f => {
+                    if (f.isDir) {
+                        // 文件夹条目：选文件夹传上来的整包，点开只做提示，不提供单文件下载
+                        html += '<div style="display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-bottom:1px solid #f4f4f5;">' +
+                                '  <div style="overflow:hidden; margin-right:8px;">' +
+                                '    <div style="font-size:13.5px; font-weight:600; color:#18181b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">📁 ' + f.name + '（文件夹）</div>' +
+                                '    <div style="font-size:11.5px; color:#52525b; font-weight:500;">' + (f.fileCount || 0) + ' 个文件 · ' + f.sizeFormatted + ' · 目录结构已保留</div>' +
+                                '  </div>' +
+                                '</div>';
+                        return;
+                    }
+                    const lower = f.name.toLowerCase();
+                    let icon = '📄';
+                    if (lower.endsWith('.apk')) icon = '📦';
+                    else if (lower.endsWith('.zip') || lower.endsWith('.rar') || lower.endsWith('.7z')) icon = '🗜️';
+                    else if (lower.endsWith('.mp3') || lower.endsWith('.wav') || lower.endsWith('.m4a') || lower.endsWith('.ogg')) icon = '🎵';
+                    html += '<div style="display:flex; align-items:center; justify-content:space-between; padding:8px 10px; border-bottom:1px solid #f4f4f5;">' +
+                            '  <div style="overflow:hidden; margin-right:8px;">' +
+                            '    <div style="font-size:13.5px; font-weight:600; color:#18181b; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + icon + ' ' + f.name + '</div>' +
+                            '    <div style="font-size:11.5px; color:#52525b; font-weight:500;">' + f.sizeFormatted + ' · ' + f.timeFormatted + '</div>' +
+                            '  </div>' +
+                            '  <a href="/api/download?file=' + encodeURIComponent(f.name) + '" download="' + f.name + '" style="text-decoration:none;"><button class="btn btn-secondary" style="width:auto; padding:5px 10px; font-size:12px; white-space:nowrap; margin-top:0;">⬇️ 下载</button></a>' +
+                            '</div>';
+                });
+                box.innerHTML = html;
+            } catch(e) {
+                box.innerHTML = '<div style="text-align: center; color: #be123c; font-size: 12.5px; padding: 16px;">加载失败: ' + e.message + '</div>';
+            }
+        }
+        loadCarFiles();
+
+        let lastUrlTap = 0;
+        function handleUrlTouch(e) {
+            const now = Date.now();
+            if (now - lastUrlTap < 350) {
+                clearPushUrl();
+            }
+            lastUrlTap = now;
+        }
+
+        function clearPushUrl() {
+            const input = document.getElementById('push-url');
+            if (input && input.value) {
+                input.value = '';
+                showMobileToast('🧹 输入框已清空');
+            }
+        }
+
+        async function pastePushUrl() {
+            const input = document.getElementById('push-url');
+            if (!input) return;
+            try {
+                if (navigator.clipboard && navigator.clipboard.readText) {
+                    const text = await navigator.clipboard.readText();
+                    if (text && text.trim()) {
+                        input.value = text.trim();
+                        showMobileToast('📋 已粘贴剪贴板内容');
+                        return;
+                    }
+                }
+                input.focus();
+                showMobileToast('💡 请长按输入框直接粘贴');
+            } catch (e) {
+                input.focus();
+                showMobileToast('💡 请长按输入框直接粘贴');
+            }
+        }
+
+        async function pushUrl() {
+            const url = document.getElementById('push-url').value.trim();
+            if (!url) { alert('请输入下载地址'); return; }
+            try {
+                const res = await fetch('/api/push_url', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ url: url }) });
+                const data = await res.json();
+                showMobileToast(data.message || '已成功推送到车机后台下载！');
+                document.getElementById('push-url').value = '';
+            } catch(e) { alert('推送失败: ' + e.message); }
+        }
+
+        // ---- 清理下载目录 ----
+        function cleanCarFiles() {
+            var modal = document.getElementById('clean-modal-mask');
+            if (modal) modal.style.display = 'flex';
+        }
+        function closeCleanModal() {
+            var modal = document.getElementById('clean-modal-mask');
+            if (modal) modal.style.display = 'none';
+        }
+        async function executeCleanMode(modeInt) {
+            closeCleanModal();
+            showMobileToast('⏳ 正在请求车机清理下载目录...');
+            try {
+                const res = await fetch('/api/clean_download', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mode: modeInt })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showMobileToast(`🧹 清理完成！共清除 ${data.deleted || 0} 项，释放 ${data.freed_mb || '0.0'} MB 空间`);
+                    loadCarFiles();
+                } else {
+                    showMobileToast('❌ 清理失败：' + (data.error || '未知错误'), false);
+                }
+            } catch(e) {
+                showMobileToast('❌ 网络异常: ' + e.message, false);
+            }
+        }
+
+        // ---- README 制作指南 ----
+        async function showVoiceReadme() {
+            const modal = document.getElementById('readme-modal');
+            const content = document.getElementById('readme-content');
+            content.innerText = '正在加载说明文档...';
+            modal.style.display = 'flex';
+            try {
+                const res = await fetch('/api/voice_readme');
+                const text = await res.text();
+                content.innerText = text;
+            } catch(e) {
+                content.innerText = '加载说明文档失败: ' + e.message;
+            }
+        }
+        function closeVoiceReadme() {
+            document.getElementById('readme-modal').style.display = 'none';
+        }
+    </script>
+</body>
+</html>

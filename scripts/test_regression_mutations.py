@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Mutation coverage: each source contract must reject a removed repair."""
+from pathlib import Path
+import json
+from check_recent_regressions import CONTRACTS, JAVA, clean, evaluate, load, region
+
+root=Path(__file__).resolve().parents[1]
+files=load(root)
+failures=evaluate(files)
+if failures:
+    raise AssertionError('Baseline failed: '+str(failures))
+results=[]
+for ident,path,marker,required,forbidden in CONTRACTS:
+    mutated=dict(files)
+    src=clean(files[path])
+    start=src.index(marker)
+    opening=src.index('{',start)
+    body=region(src,marker)
+    poison=''
+    if not required:
+        poison='lastPowerMode = 0;'
+    mutated[path]=src[:opening+1]+poison+src[opening+1+len(body):]
+    caught=ident in evaluate(mutated)
+    results.append({'id':ident,'caught':caught})
+for path in ('web/src/App.vue','app/src/main/assets/toolbox_ui.html'):
+    mutated=dict(files);mutated[path]='<style>button {color:white}</style>'
+    results.append({'id':'button-focus:'+path,'caught':'button-focus:'+path in evaluate(mutated)})
+# 换肤/切页签流畅度：把三条修复分别回退，必须被拦下
+_m=dict(files); _m['web/src/theme/themes.js']=files['web/src/theme/themes.js'].replace(
+    'applyDim(getDayBrightness());','document.documentElement.style.filter="brightness(0.88)";')
+results.append({'id':'theme-root-filter-banned','caught':'theme-root-filter-banned' in evaluate(_m)})
+_m=dict(files); _m['web/src/theme/themes.js']=files['web/src/theme/themes.js'].replace('function applyDim(','function applyDimGone(')
+results.append({'id':'theme-dim-layer-missing','caught':'theme-dim-layer-missing' in evaluate(_m)})
+_m=dict(files)
+_src=files['web/src/theme/themes.js'].replace('NO_TRANSITION_CLASS','NOOP_CLASS').replace('tb-no-transition','tb-gone')
+_m['web/src/theme/themes.js']=_src
+results.append({'id':'theme-switch-no-transition-gate-missing','caught':'theme-switch-no-transition-gate-missing' in evaluate(_m)})
+_m=dict(files); _m['web/src/App.vue']=files['web/src/App.vue'].replace('.tb-no-transition','.tb-removed-gate')
+results.append({'id':'theme-switch-no-transition-css-missing','caught':'theme-switch-no-transition-css-missing' in evaluate(_m)})
+_m=dict(files); _m['web/src/components/SubTabs.vue']=files['web/src/components/SubTabs.vue'].replace('suppressTransitionsBriefly','voidFn')
+results.append({'id':'subtabs-no-transition-gate-missing','caught':'subtabs-no-transition-gate-missing' in evaluate(_m)})
+_m=dict(files); _m[JAVA+'MainActivity.java']=files[JAVA+'MainActivity.java'].replace('"启动耗时", "段2','"启动耗时", "seg2')
+results.append({'id':'boot-segment-timing-missing:段2','caught':'boot-segment-timing-missing:段2' in evaluate(_m)})
+
+mutated=dict(files);mutated[JAVA+'utils/AppLogger.java']=files[JAVA+'utils/AppLogger.java'].replace('lastLogTime.clear();','')
+results.append({'id':'log-dedup-bounded','caught':'log-dedup-bounded' in evaluate(mutated)})
+mutated=dict(files);mutated[JAVA+'utils/CarGearHALMonitor.java']='class CarGearHALMonitor {}'
+results.append({'id':'retired-hal-listeners','caught':'retired-hal-listeners' in evaluate(mutated)})
+# 方向盘未回正 / EPB 未拉起提醒已整体删除：任何形式复活 (Java 或前端) 必须被拦截
+mutated=dict(files);mutated[JAVA+'utils/SafetySensorStateMachine.java']='class SafetySensorStateMachine {}'
+results.append({'id':'retired-safety-guard-card/java','caught':'retired-safety-guard-card' in evaluate(mutated)})
+mutated=dict(files);mutated['web/src/components/SafetyGuardVoiceSection.vue']='<template><div>voice_enable_steer_angle_guard</div></template>'
+results.append({'id':'retired-safety-guard-card/web','caught':'retired-safety-guard-card' in evaluate(mutated)})
+# 卡兔子主题按钮：仅需受「专家模式」约束，不再限制应用类型（用户知晓风险，自主选包）
+mutated=dict(files);mutated['web/src/components/modals/AppDetailModal.vue']=files['web/src/components/modals/AppDetailModal.vue'] + '\nconst canUseRabbitTheme = true;\n'
+results.append({'id':'rabbit-theme-no-store-bypass','caught':'rabbit-theme-no-store-bypass' in evaluate(mutated)})
+# 发布说明：回退成硬编码固定文案必须被拦截
+mutated=dict(files);mutated['scripts/publish_r2.py']=files['scripts/publish_r2.py'].replace('build_changelog(','hardcoded_changelog(')
+results.append({'id':'changelog-from-vcs','caught':'changelog-from-vcs' in evaluate(mutated)})
+mutated=dict(files)
+mutated['scripts/publish_r2.py']=files['scripts/publish_r2.py']+'\nHARDCODED = "【测试通道优先体验 beta-v1.7.26.1】"\n'
+results.append({'id':'changelog-no-hardcoded-version','caught':'changelog-no-hardcoded-version' in evaluate(mutated)})
+mutated=dict(files);mutated['scripts/changelog_builder.py']=files['scripts/changelog_builder.py'].replace('display_version(tag_name)','tag_name')
+results.append({'id':'changelog-chinese-version-header','caught':'changelog-chinese-version-header' in evaluate(mutated)})
+mutated=dict(files);mutated['scripts/changelog_builder.py']=files['scripts/changelog_builder.py'].replace('def read_override(','def read_override_removed(')
+results.append({'id':'changelog-builder-contract','caught':'changelog-builder-contract' in evaluate(mutated)})
+mutated=dict(files);mutated['app/src/main/assets/mobile_web.html']=files['app/src/main/assets/mobile_web.html'].replace('id="file-input"', 'id="file-input" accept=".apk"')
+results.append({'id':'mobile-web-unrestricted-transfer','caught':'mobile-web-unrestricted-transfer' in evaluate(mutated)})
+mutated=dict(files);mutated['app/src/main/assets/mobile_web.html']=files['app/src/main/assets/mobile_web.html'].replace('retry < 3', 'retry < 0')
+results.append({'id':'mobile-web-transfer-reliability','caught':'mobile-web-transfer-reliability' in evaluate(mutated)})
+# CI 商店外链探测解耦：回退为无条件必跑或阻断 CI 必须被拦截
+mutated=dict(files);mutated['scripts/ci_health_check.py']=files['scripts/ci_health_check.py'].replace('CHECK_STORE_ASSETS', 'CHECK_STORE_REMOVED')
+results.append({'id':'ci-store-probe-decoupled','caught':'ci-store-probe-decoupled' in evaluate(mutated)})
+mutated=dict(files);mutated['scripts/ci_health_check.py']=files['scripts/ci_health_check.py'].replace(
+    'print(f"  [WARN] {len(failures)} asset links had issues during verification (non-blocking).")',
+    'failures.append((url, str(err)))\n    if failures:\n        passed = False'
+)
+results.append({'id':'ci-store-probe-non-blocking','caught':'ci-store-probe-non-blocking' in evaluate(mutated)})
+print(json.dumps(results,ensure_ascii=False,indent=2))
+assert all(r['caught'] for r in results), 'Some mutations escaped'
+print(f'PASS {len(results)}/{len(results)} targeted mutations rejected')

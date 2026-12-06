@@ -1,0 +1,738 @@
+package app.onepve.geely2022.utils;
+
+import android.content.Context;
+import android.util.Base64;
+import android.util.Log;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.math.BigInteger;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyFactory;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.PrivateKey;
+import java.security.interfaces.RSAPrivateCrtKey;
+import java.security.interfaces.RSAPublicKey;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.RSAPublicKeySpec;
+
+import javax.crypto.Cipher;
+
+/**
+ * Full-featured pure-Java ADB TCP Client with RSA-2048 authentication
+ * Connects to localhost adbd daemon (127.0.0.1:5555) with UID 2000 shell privileges.
+ */
+public class AdbClient {
+    private static final String TAG = "AdbClient";
+    private static final int ADB_PORT = 5555;
+    private static final int TIMEOUT_MS = 5000;
+
+    // ADB Protocol Command Constants
+    private static final int A_CNXN = 0x4e584e43; // "CNXN"
+    private static final int A_AUTH = 0x48545541; // "AUTH"
+    private static final int A_OPEN = 0x4e45504f; // "OPEN"
+    private static final int A_OKAY = 0x59414b4f; // "OKAY"
+    private static final int A_CLSE = 0x45534c43; // "CLSE"
+    private static final int A_WRTE = 0x45545257; // "WRTE"
+
+    private static final int ADB_AUTH_TOKEN = 1;
+    private static final int ADB_AUTH_SIGNATURE = 2;
+    private static final int ADB_AUTH_RSAPUBLICKEY = 3;
+
+    private static final int A_VERSION = 0x01000000;
+    private static final int MAX_PAYLOAD = 4096;
+
+    // ASN.1 SHA-1 DigestInfo header (15 bytes)
+    private static final byte[] SHA1_DIGEST_INFO = {
+            0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14
+    };
+
+    public static class AdbResult {
+        public final boolean success;
+        public final String output;
+        public final String error;
+
+        public AdbResult(boolean success, String output, String error) {
+            this.success = success;
+            this.output = output != null ? output : "";
+            this.error = error != null ? error : "";
+        }
+    }
+
+    private static class AdbMessage {
+        public int command;
+        public int arg0;
+        public int arg1;
+        public int dataLength;
+        public int dataCheck;
+        public int magic;
+        public byte[] data;
+    }
+
+    public static boolean isAdbPortOpen() {
+        return isAdbPortOpen(null);
+    }
+
+    /** ADB 端口探测结果缓存（15 秒 TTL）：热路径（常驻服务 3 秒轮询）绝不反复做 3 次 1 秒探测 */
+    private static volatile boolean probeCachedResult = false;
+    private static volatile long probeCachedAt = 0L;
+    private static final long PROBE_CACHE_TTL_MS = 15_000L;
+
+    /** 带缓存的端口探测（供 executePrivileged 等高频调用使用） */
+    public static boolean isAdbPortOpenCached() {
+        long now = System.currentTimeMillis();
+        if (probeCachedResult && (now - probeCachedAt) < PROBE_CACHE_TTL_MS) {
+            return true;
+        }
+        boolean r = isAdbPortOpen(null);
+        probeCachedResult = r;
+        probeCachedAt = r ? now : 0L;
+        return r;
+    }
+
+    /** 立即失效探测缓存（ADB 授权状态变化后调用） */
+    public static void clearProbeCache() {
+        probeCachedAt = 0L;
+        probeCachedResult = false;
+    }
+
+    public static void closeAllConnections() {
+        synchronized (sConnLock) {
+            if (sConnectionHolder != null) {
+                sConnectionHolder.close();
+                sConnectionHolder = null;
+            }
+            clearProbeCache();
+        }
+    }
+
+    public static boolean isAdbPortOpen(Context context) {
+        if (context != null && !SystemUtils.isAdbMasterSwitchEnabled(context)) {
+            probeCachedResult = false;
+            probeCachedAt = 0L;
+            return false;
+        }
+        java.util.List<String> hosts = new java.util.ArrayList<>();
+        hosts.add("127.0.0.1");
+        String carIp = SystemUtils.getCarIpAddress();
+        if (carIp != null && !carIp.trim().isEmpty() && !"127.0.0.1".equals(carIp.trim())) {
+            hosts.add(carIp.trim());
+        }
+
+        for (String host : hosts) {
+            try (Socket socket = new Socket()) {
+                socket.connect(new InetSocketAddress(host, ADB_PORT), 1000);
+                probeCachedResult = true;
+                probeCachedAt = System.currentTimeMillis();
+                return true;
+            } catch (Exception ignored) {
+            }
+        }
+        probeCachedResult = false;
+        probeCachedAt = 0L;
+        return false;
+    }
+
+    public static JSONObject probeAdbStatus(Context context) {
+        JSONObject res = new JSONObject();
+        try {
+            if (context != null && !SystemUtils.isAdbMasterSwitchEnabled(context)) {
+                res.put("ready", false);
+                res.put("status", "disabled");
+                res.put("title", "ADB 特权已停用");
+                res.put("details", "ADB 总开关已关闭 (防弹窗保护中)");
+                res.put("privilege", "已关闭");
+                return res;
+            }
+            boolean portOpen = isAdbPortOpen(context);
+            AdbResult adbRes = execute(context, "id");
+            if (adbRes != null && adbRes.success && (adbRes.output.contains("uid=") || adbRes.output.contains("shell") || adbRes.output.contains("root"))) {
+                boolean isRoot = adbRes.output.contains("uid=0");
+                res.put("ready", true);
+                res.put("status", "ready");
+                res.put("title", "ADB 已就绪");
+                res.put("details", isRoot ? "已直连车机 127.0.0.1:5555 (系统 Root 权限)" : "已直连车机 127.0.0.1:5555 (车机特权 UID 2000)");
+                res.put("privilege", isRoot ? "ROOT 特权" : "Shell 2000 特权");
+                return res;
+            }
+
+            // 仅在真实获取 ROOT (uid=0) 时兼容本地 Shell，普通应用沙盒 (app_xxx) 绝不冒充 ADB 就绪
+            String shRes = SystemUtils.executeShell("id");
+            if (shRes != null && shRes.contains("uid=0")) {
+                res.put("ready", true);
+                res.put("status", "root_shell");
+                res.put("title", "ROOT 特权已就绪");
+                res.put("details", "本地 Root 环境就绪 (" + shRes.trim() + ")");
+                res.put("privilege", "ROOT 特权");
+                return res;
+            }
+
+            // 仅在真实执行通 ADB 或 Shell ROOT 时才标为 ready
+            res.put("ready", false);
+            res.put("status", portOpen ? "port_open" : "offline");
+            res.put("title", portOpen ? "ADB 端口已开放" : "ADB 未就绪");
+            res.put("details", portOpen ? "5555 端口响应中 (未授权/受限模式)" : "端口未开放或未授权");
+            res.put("privilege", "受限模式");
+        } catch (Exception e) {
+            try {
+                res.put("ready", false);
+                res.put("title", "ADB 探测异常");
+                res.put("details", e.getMessage());
+            } catch (Exception ignored) {}
+        }
+        return res;
+    }
+
+    /**
+     * 常驻 ADB TCP 长连接复用器 (Persistent Connection Pool)
+     * 避免每次执行命令重复计算耗时的 2048 位 RSA 密码学签名，
+     * 将指令下发与应用冻结耗时从 1~2 秒压降至 20~50 毫秒 (极速秒级响应)。
+     */
+    private static class AdbConnectionHolder {
+        Socket socket;
+        OutputStream out;
+        InputStream in;
+        int nextLocalId = 1;
+
+        boolean isHealthy() {
+            return socket != null && socket.isConnected() && !socket.isClosed() 
+                    && !socket.isInputShutdown() && !socket.isOutputShutdown();
+        }
+
+        void close() {
+            if (socket != null) {
+                try {
+                    socket.close();
+                } catch (Exception ignored) {}
+            }
+            socket = null;
+            out = null;
+            in = null;
+        }
+    }
+
+    private static AdbConnectionHolder sConnectionHolder = null;
+    private static final Object sConnLock = new Object();
+
+    private static AdbConnectionHolder getOrCreateConnection(Context context) throws Exception {
+        if (context != null && !SystemUtils.isAdbMasterSwitchEnabled(context)) {
+            throw new Exception("ADB 总开关已关闭");
+        }
+        if (sConnectionHolder != null && sConnectionHolder.isHealthy()) {
+            return sConnectionHolder;
+        }
+
+        if (sConnectionHolder != null) {
+            sConnectionHolder.close();
+            sConnectionHolder = null;
+        }
+
+        Socket socket = null;
+        java.util.List<String> hosts = new java.util.ArrayList<>();
+        hosts.add("127.0.0.1");
+        String carIp = SystemUtils.getCarIpAddress();
+        if (carIp != null && !carIp.trim().isEmpty() && !"127.0.0.1".equals(carIp.trim())) {
+            hosts.add(carIp.trim());
+        }
+
+        Exception lastConnectEx = null;
+        for (String host : hosts) {
+            try {
+                socket = new Socket();
+                socket.setTcpNoDelay(true);
+                socket.setSoTimeout(TIMEOUT_MS);
+                socket.connect(new InetSocketAddress(host, ADB_PORT), 1200);
+                break;
+            } catch (Exception e) {
+                lastConnectEx = e;
+                socket = null;
+            }
+        }
+
+        if (socket == null) {
+            throw new Exception("ADB 端口未开放 (5555 连接失败: " + (lastConnectEx != null ? lastConnectEx.getMessage() : "超时") + ")");
+        }
+
+        OutputStream out = socket.getOutputStream();
+        InputStream in = socket.getInputStream();
+
+        // 1. Send CNXN Handshake
+        byte[] cnxnPayload = "host::\0".getBytes(StandardCharsets.UTF_8);
+        sendPacket(out, A_CNXN, A_VERSION, MAX_PAYLOAD, cnxnPayload);
+
+        // 2. Read Response (CNXN or AUTH)
+        AdbMessage resp = readMessage(in);
+        if (resp == null) {
+            socket.close();
+            throw new Exception("车机 ADB 守护进程无响应");
+        }
+
+        // Handle AUTH Challenge
+        if (resp.command == A_AUTH && resp.arg0 == ADB_AUTH_TOKEN) {
+            KeyPair keyPair = getOrCreateAdbKeyPair(context);
+            if (keyPair == null) {
+                socket.close();
+                throw new Exception("无法生成 ADB RSA 密钥对");
+            }
+
+            // 2a. Sign token with RSA private key
+            byte[] token = resp.data;
+            byte[] signature = signToken(keyPair.getPrivate(), token);
+            if (signature != null) {
+                sendPacket(out, A_AUTH, ADB_AUTH_SIGNATURE, 0, signature);
+                resp = readMessage(in);
+            }
+
+            // 2b. If adbd still requires public key registration
+            if (resp != null && resp.command == A_AUTH && resp.arg0 == ADB_AUTH_TOKEN) {
+                byte[] pubKeyPayload = formatAdbPublicKey((RSAPublicKey) keyPair.getPublic());
+                sendPacket(out, A_AUTH, ADB_AUTH_RSAPUBLICKEY, 0, pubKeyPayload);
+                resp = readMessage(in);
+            }
+        }
+
+        if (resp == null || resp.command != A_CNXN) {
+            socket.close();
+            String cmdHex = (resp != null) ? "0x" + Integer.toHexString(resp.command) : "NULL";
+            throw new Exception("ADB 鉴权未通过 (" + cmdHex + ")");
+        }
+
+        AdbConnectionHolder holder = new AdbConnectionHolder();
+        holder.socket = socket;
+        holder.out = out;
+        holder.in = in;
+        sConnectionHolder = holder;
+        return holder;
+    }
+
+    public static AdbResult execute(Context context, String command) {
+        if (context != null && !SystemUtils.isAdbMasterSwitchEnabled(context)) {
+            return new AdbResult(false, "", "ADB 总开关已关闭");
+        }
+        // 前置熔断保护：若当前无就绪连接且 5555 端口未开放，0ms 立即短路跳过，杜绝超时等待
+        if (sConnectionHolder == null || !sConnectionHolder.isHealthy()) {
+            if (!isAdbPortOpenCached()) {
+                return new AdbResult(false, "", "ADB 端口未开放 (5555)");
+            }
+        }
+        synchronized (sConnLock) {
+            try {
+                return executeInternal(context, command);
+            } catch (Exception e) {
+                // 如果当前复用通道因超时或休眠断开，立即做一次透明重连重试
+                if (sConnectionHolder != null) {
+                    sConnectionHolder.close();
+                    sConnectionHolder = null;
+                }
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException ignored) {}
+                try {
+                    return executeInternal(context, command);
+                } catch (Exception retryEx) {
+                    Log.e(TAG, "ADB execution error after retry: " + retryEx.getMessage(), retryEx);
+                    return new AdbResult(false, "", retryEx.getMessage());
+                }
+            }
+        }
+    }
+
+    private static AdbResult executeInternal(Context context, String command) throws Exception {
+        AdbConnectionHolder holder = getOrCreateConnection(context);
+        int localId = ++holder.nextLocalId;
+
+        String cleanCmd = command != null ? command.trim() : "";
+        if (cleanCmd.startsWith("adb shell ")) {
+            cleanCmd = cleanCmd.substring("adb shell ".length()).trim();
+        } else if (cleanCmd.startsWith("adb ")) {
+            cleanCmd = cleanCmd.substring("adb ".length()).trim();
+        }
+        String shellCmd = "shell:" + cleanCmd + "\0";
+        byte[] openPayload = shellCmd.getBytes(StandardCharsets.UTF_8);
+        sendPacket(holder.out, A_OPEN, localId, 0, openPayload);
+
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        int remoteId = 0;
+
+        while (true) {
+            AdbMessage msg = readMessage(holder.in);
+            if (msg == null) {
+                throw new Exception("ADB 会话意外中断 (EOF)");
+            }
+
+            if (msg.command == A_OKAY) {
+                remoteId = msg.arg0;
+            } else if (msg.command == A_WRTE) {
+                if (msg.data != null && msg.data.length > 0) {
+                    outputStream.write(msg.data);
+                }
+                sendPacket(holder.out, A_OKAY, localId, remoteId, new byte[0]);
+            } else if (msg.command == A_CLSE) {
+                sendPacket(holder.out, A_CLSE, localId, remoteId, new byte[0]);
+                break;
+            }
+        }
+
+        String output = outputStream.toString("UTF-8").trim();
+        return new AdbResult(true, output, "");
+    }
+
+    public interface AdbStreamCallback {
+        void onLine(String line);
+        void onComplete(boolean success, String error);
+    }
+
+    public static class AdbStreamSession {
+        private final Socket socket;
+        private volatile boolean stopped = false;
+
+        public AdbStreamSession(Socket socket) {
+            this.socket = socket;
+        }
+
+        public void stop() {
+            stopped = true;
+            if (socket != null) {
+                try {
+                    socket.close();
+                } catch (Exception ignored) {}
+            }
+        }
+
+        public boolean isStopped() {
+            return stopped;
+        }
+    }
+
+    public static AdbStreamSession executeStream(Context context, String command, AdbStreamCallback callback) {
+        if (context != null && !SystemUtils.isAdbMasterSwitchEnabled(context)) {
+            if (callback != null) {
+                callback.onComplete(false, "ADB 总开关已关闭");
+            }
+            return null;
+        }
+        Socket socket = null;
+        try {
+            java.util.List<String> hosts = new java.util.ArrayList<>();
+            hosts.add("127.0.0.1");
+            String carIp = SystemUtils.getCarIpAddress();
+            if (carIp != null && !carIp.trim().isEmpty() && !"127.0.0.1".equals(carIp.trim())) {
+                hosts.add(carIp.trim());
+            }
+
+            Exception lastConnectEx = null;
+            for (String host : hosts) {
+                try {
+                    socket = new Socket();
+                    socket.setTcpNoDelay(true);
+                    socket.setSoTimeout(0); // 流式监听无需超时自动断开
+                    socket.connect(new InetSocketAddress(host, ADB_PORT), 1200);
+                    break;
+                } catch (Exception e) {
+                    lastConnectEx = e;
+                    socket = null;
+                }
+            }
+
+            if (socket == null) {
+                if (callback != null) {
+                    callback.onComplete(false, "ADB 端口未开放 (5555 连接失败: " + (lastConnectEx != null ? lastConnectEx.getMessage() : "超时") + ")");
+                }
+                return null;
+            }
+
+            final Socket finalSocket = socket;
+            final AdbStreamSession session = new AdbStreamSession(finalSocket);
+
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        OutputStream out = finalSocket.getOutputStream();
+                        InputStream in = finalSocket.getInputStream();
+
+                        // 1. Send CNXN Handshake
+                        byte[] cnxnPayload = "host::\0".getBytes(StandardCharsets.UTF_8);
+                        sendPacket(out, A_CNXN, A_VERSION, MAX_PAYLOAD, cnxnPayload);
+
+                        // 2. Read Response (CNXN or AUTH)
+                        AdbMessage resp = readMessage(in);
+                        if (resp == null) {
+                            if (callback != null && !session.isStopped()) {
+                                callback.onComplete(false, "车机 ADB 守护进程无响应");
+                            }
+                            return;
+                        }
+
+                        if (resp.command == A_AUTH && resp.arg0 == ADB_AUTH_TOKEN) {
+                            KeyPair keyPair = getOrCreateAdbKeyPair(context);
+                            if (keyPair == null) {
+                                if (callback != null && !session.isStopped()) {
+                                    callback.onComplete(false, "无法生成 ADB RSA 密钥对");
+                                }
+                                return;
+                            }
+                            byte[] token = resp.data;
+                            byte[] signature = signToken(keyPair.getPrivate(), token);
+                            if (signature != null) {
+                                sendPacket(out, A_AUTH, ADB_AUTH_SIGNATURE, 0, signature);
+                                resp = readMessage(in);
+                            }
+                            if (resp != null && resp.command == A_AUTH && resp.arg0 == ADB_AUTH_TOKEN) {
+                                byte[] pubKeyPayload = formatAdbPublicKey((RSAPublicKey) keyPair.getPublic());
+                                sendPacket(out, A_AUTH, ADB_AUTH_RSAPUBLICKEY, 0, pubKeyPayload);
+                                resp = readMessage(in);
+                            }
+                        }
+
+                        if (resp == null || resp.command != A_CNXN) {
+                            String cmdHex = (resp != null) ? "0x" + Integer.toHexString(resp.command) : "NULL";
+                            if (callback != null && !session.isStopped()) {
+                                callback.onComplete(false, "ADB 鉴权未通过 (" + cmdHex + ")");
+                            }
+                            return;
+                        }
+
+                        // 3. Send OPEN command for shell
+                        int localId = 1;
+                        String shellCmd = "shell:" + command + "\0";
+                        byte[] openPayload = shellCmd.getBytes(StandardCharsets.UTF_8);
+                        sendPacket(out, A_OPEN, localId, 0, openPayload);
+
+                        // 4. Read Response Loop
+                        int remoteId = 0;
+                        ByteArrayOutputStream lineBuf = new ByteArrayOutputStream();
+
+                        while (!session.isStopped()) {
+                            AdbMessage msg = readMessage(in);
+                            if (msg == null) break;
+
+                            if (msg.command == A_OKAY) {
+                                remoteId = msg.arg0;
+                            } else if (msg.command == A_WRTE) {
+                                if (msg.data != null && msg.data.length > 0) {
+                                    for (byte b : msg.data) {
+                                        if (b == '\n') {
+                                            String line = lineBuf.toString("UTF-8").trim();
+                                            lineBuf.reset();
+                                            if (!line.isEmpty() && callback != null && !session.isStopped()) {
+                                                callback.onLine(line);
+                                            }
+                                        } else if (b != '\r') {
+                                            lineBuf.write(b);
+                                        }
+                                    }
+                                }
+                                sendPacket(out, A_OKAY, localId, remoteId, new byte[0]);
+                            } else if (msg.command == A_CLSE) {
+                                sendPacket(out, A_CLSE, localId, remoteId, new byte[0]);
+                                break;
+                            }
+                        }
+
+                        if (lineBuf.size() > 0 && callback != null && !session.isStopped()) {
+                            String remaining = lineBuf.toString("UTF-8").trim();
+                            if (!remaining.isEmpty()) {
+                                callback.onLine(remaining);
+                            }
+                        }
+
+                        if (callback != null && !session.isStopped()) {
+                            callback.onComplete(true, "");
+                        }
+                    } catch (Exception e) {
+                        if (!session.isStopped()) {
+                            Log.e(TAG, "ADB stream error: " + e.getMessage(), e);
+                            if (callback != null) {
+                                callback.onComplete(false, e.getMessage());
+                            }
+                        }
+                    } finally {
+                        session.stop();
+                    }
+                }
+            }, "AdbStreamThread").start();
+
+            return session;
+        } catch (Exception e) {
+            Log.e(TAG, "ADB executeStream error: " + e.getMessage(), e);
+            if (callback != null) {
+                callback.onComplete(false, e.getMessage());
+            }
+            if (socket != null) {
+                try {
+                    socket.close();
+                } catch (Exception ignored) {}
+            }
+            return null;
+        }
+    }
+
+    private static void sendPacket(OutputStream out, int cmd, int arg0, int arg1, byte[] data) throws Exception {
+        int length = (data != null) ? data.length : 0;
+        int check = 0;
+        if (data != null) {
+            for (byte b : data) {
+                check += (b & 0xFF);
+            }
+        }
+        int magic = cmd ^ 0xFFFFFFFF;
+
+        ByteBuffer header = ByteBuffer.allocate(24);
+        header.order(ByteOrder.LITTLE_ENDIAN);
+        header.putInt(cmd);
+        header.putInt(arg0);
+        header.putInt(arg1);
+        header.putInt(length);
+        header.putInt(check);
+        header.putInt(magic);
+
+        out.write(header.array());
+        if (data != null && data.length > 0) {
+            out.write(data);
+        }
+        out.flush();
+    }
+
+    private static AdbMessage readMessage(InputStream in) throws Exception {
+        byte[] headerBuf = readExact(in, 24);
+        if (headerBuf == null) return null;
+
+        ByteBuffer header = ByteBuffer.wrap(headerBuf);
+        header.order(ByteOrder.LITTLE_ENDIAN);
+
+        AdbMessage msg = new AdbMessage();
+        msg.command = header.getInt();
+        msg.arg0 = header.getInt();
+        msg.arg1 = header.getInt();
+        msg.dataLength = header.getInt();
+        msg.dataCheck = header.getInt();
+        msg.magic = header.getInt();
+
+        if (msg.dataLength > 0 && msg.dataLength <= (64 * 1024)) {
+            msg.data = readExact(in, msg.dataLength);
+        } else {
+            msg.data = new byte[0];
+        }
+        return msg;
+    }
+
+    private static byte[] readExact(InputStream in, int length) throws Exception {
+        byte[] buffer = new byte[length];
+        int totalRead = 0;
+        while (totalRead < length) {
+            int read = in.read(buffer, totalRead, length - totalRead);
+            if (read == -1) {
+                if (totalRead == 0) return null;
+                throw new Exception("Unexpected EOF while reading " + length + " bytes (got " + totalRead + ")");
+            }
+            totalRead += read;
+        }
+        return buffer;
+    }
+
+    // ==================== ADB Key & Crypto Helpers ====================
+
+    private static KeyPair getOrCreateAdbKeyPair(Context context) {
+        try {
+            File keyFile = new File(context.getFilesDir(), "adbkey");
+            if (keyFile.exists() && keyFile.length() > 0) {
+                byte[] encKey = new byte[(int) keyFile.length()];
+                try (FileInputStream fis = new FileInputStream(keyFile)) {
+                    fis.read(encKey);
+                }
+                PKCS8EncodedKeySpec spec = new PKCS8EncodedKeySpec(encKey);
+                KeyFactory kf = KeyFactory.getInstance("RSA");
+                PrivateKey privKey = kf.generatePrivate(spec);
+                if (privKey instanceof RSAPrivateCrtKey) {
+                    RSAPrivateCrtKey crt = (RSAPrivateCrtKey) privKey;
+                    RSAPublicKeySpec pubSpec = new RSAPublicKeySpec(crt.getModulus(), crt.getPublicExponent());
+                    RSAPublicKey pubKey = (RSAPublicKey) kf.generatePublic(pubSpec);
+                    return new KeyPair(pubKey, privKey);
+                }
+            }
+
+            // Generate new RSA 2048 key
+            KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
+            kpg.initialize(2048);
+            KeyPair kp = kpg.generateKeyPair();
+
+            try (FileOutputStream fos = new FileOutputStream(keyFile)) {
+                fos.write(kp.getPrivate().getEncoded());
+            }
+            return kp;
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to load/generate ADB key: " + e.getMessage(), e);
+            return null;
+        }
+    }
+
+    private static byte[] signToken(PrivateKey privateKey, byte[] token) {
+        try {
+            byte[] digestInfo = new byte[SHA1_DIGEST_INFO.length + token.length];
+            System.arraycopy(SHA1_DIGEST_INFO, 0, digestInfo, 0, SHA1_DIGEST_INFO.length);
+            System.arraycopy(token, 0, digestInfo, SHA1_DIGEST_INFO.length, token.length);
+
+            Cipher cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding");
+            cipher.init(Cipher.ENCRYPT_MODE, privateKey);
+            return cipher.doFinal(digestInfo);
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to sign token: " + e.getMessage(), e);
+            return null;
+        }
+    }
+
+    private static byte[] formatAdbPublicKey(RSAPublicKey publicKey) {
+        try {
+            BigInteger n = publicKey.getModulus();
+            BigInteger e = publicKey.getPublicExponent();
+
+            int wordCount = 64; // 2048 / 32 = 64 words
+            BigInteger r32 = BigInteger.ONE.shiftLeft(32);
+
+            BigInteger n0 = n.remainder(r32);
+            BigInteger n0inv = r32.subtract(n0.modInverse(r32)).remainder(r32);
+
+            int[] nWords = new int[wordCount];
+            BigInteger tempN = n;
+            for (int i = 0; i < wordCount; i++) {
+                nWords[i] = tempN.remainder(r32).intValue();
+                tempN = tempN.shiftRight(32);
+            }
+
+            BigInteger rr = BigInteger.ONE.shiftLeft(4096).mod(n);
+            int[] rrWords = new int[wordCount];
+            BigInteger tempRr = rr;
+            for (int i = 0; i < wordCount; i++) {
+                rrWords[i] = tempRr.remainder(r32).intValue();
+                tempRr = tempRr.shiftRight(32);
+            }
+
+            ByteBuffer buf = ByteBuffer.allocate(4 + 4 + wordCount * 4 + wordCount * 4 + 4);
+            buf.order(ByteOrder.LITTLE_ENDIAN);
+            buf.putInt(wordCount);
+            buf.putInt(n0inv.intValue());
+            for (int w : nWords) buf.putInt(w);
+            for (int w : rrWords) buf.putInt(w);
+            buf.putInt(e.intValue());
+
+            String b64 = Base64.encodeToString(buf.array(), Base64.NO_WRAP);
+            String fullKeyStr = b64 + " onepve@geely\0";
+            return fullKeyStr.getBytes(StandardCharsets.UTF_8);
+        } catch (Exception ex) {
+            Log.e(TAG, "Failed to format ADB pubkey: " + ex.getMessage(), ex);
+            return new byte[0];
+        }
+    }
+}
