@@ -90,10 +90,10 @@ def get_dynamic_version_info():
     history = []
     try:
         import subprocess
-        res = subprocess.run(["git", "-C", "/home/onepve/Geely2022", "tag", "-l", "pilot-v*", "--sort=-v:refname"],
+        res = subprocess.run(["git", "-C", "/home/onepve/Geely2022", "tag", "-l", "binyue-cool-v*", "--sort=-v:refname"],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=2)
         if res.returncode == 0 and res.stdout.strip():
-            history = [t.replace("pilot-v", "").strip() for t in res.stdout.splitlines()
+            history = [t.replace("binyue-cool-v", "").strip() for t in res.stdout.splitlines()
                        if t.strip() and "beta" not in t.lower()]
     except Exception:
         pass

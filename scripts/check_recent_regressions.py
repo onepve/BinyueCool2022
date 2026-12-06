@@ -290,7 +290,7 @@ def evaluate(files):
     builder = files.get('scripts/changelog_builder.py', '')
     if not re.search(r'def build_changelog\(', builder) or not re.search(r'def read_override\(', builder):
         failures.append('changelog-builder-contract')
-    # 更新说明标题必须是纯中文版本号；直接把 Tag（pilot-beta-vX.Y.Z.N）塞进标题会被拦截
+    # 更新说明标题必须是纯中文版本号；直接把 Tag（binyue-cool-beta-vX.Y.Z.N）塞进标题会被拦截
     if 'def display_version(' not in builder or 'display_version(tag_name)' not in builder:
         failures.append('changelog-chinese-version-header')
     # 车机 WebView 是 Chromium 66：flex 容器的 gap 属性完全不生效（Chrome 84 才支持 flex gap）。

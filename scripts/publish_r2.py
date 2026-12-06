@@ -38,8 +38,8 @@ def main():
     #   公式：(主*10000 + 次*100 + 修订) * 100 + 序号
     #   正式版序号固定 99，测试版序号 1~98（同版本测试号恒小于正式号）。
     if tag_name:
-        is_beta_tag = tag_name.startswith("pilot-beta-")
-        clean_tag = tag_name[len("pilot-beta-v"):] if is_beta_tag else tag_name[len("pilot-v"):].strip()
+        is_beta_tag = tag_name.startswith("binyue-cool-beta-")
+        clean_tag = tag_name[len("binyue-cool-beta-v"):] if is_beta_tag else tag_name[len("binyue-cool-v"):].strip()
         parts = clean_tag.split(".")
         if len(parts) >= 3:
             try:
@@ -58,7 +58,7 @@ def main():
             except Exception as e:
                 print(f">> Warn: 版本号推导失败，回退使用环境变量值: {e}")
 
-    is_beta = tag_name.startswith("pilot-beta-")
+    is_beta = tag_name.startswith("binyue-cool-beta-")
     print(f">> Executing publish metadata: tag={tag_name}, is_beta={is_beta}, ver={version_name}, code={version_code}")
 
     # 更新说明必须与本次版本同源生成（手写覆盖文件优先，其次真实提交记录），

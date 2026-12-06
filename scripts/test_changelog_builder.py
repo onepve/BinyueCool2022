@@ -60,7 +60,7 @@ def main():
         check("1.7.33-beta.2" in text, "标题携带本次版本号")
         check("1.7.33-beta.1" not in text, "标题不残留旧版本号 (原缺陷根因)")
         check("【测试版 1.7.33-beta.2】" in text, "测试版标题为纯中文版本号")
-        check("pilot-" not in text, "标题不夹带英文 Tag 前缀")
+        check("binyue-cool-" not in text, "标题不夹带英文 Tag 前缀")
 
         # C. 用真实提交兜底，且剥掉英文前缀
         check("日志收敛统一" in text, "包含区间内真实提交主题")

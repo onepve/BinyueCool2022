@@ -33,8 +33,8 @@
     * 404（线上尚无该通道元数据，如首次发版）视为「无基线」合法放行，不算网络错误。
 
 用法：
-    python3 scripts/check_release_version_gate.py --tag pilot-beta-v1.8.21.1
-    python3 scripts/check_release_version_gate.py --tag pilot-v1.8.21
+    python3 scripts/check_release_version_gate.py --tag binyue-cool-beta-v1.8.21.1
+    python3 scripts/check_release_version_gate.py --tag binyue-cool-v1.8.21
     python3 scripts/check_release_version_gate.py --self-test
 
 退出码：0 = 放行；1 = 拦截发版；2 = 无法核验（fail-closed）。
@@ -83,16 +83,16 @@ def derive(tag):
     if not tag:
         raise ValueError("Tag 名为空")
 
-    is_beta = tag.startswith("pilot-beta-")
+    is_beta = tag.startswith("binyue-cool-beta-")
     if is_beta:
-        ver = tag[len("pilot-beta-v"):]
+        ver = tag[len("binyue-cool-beta-v"):]
     else:
         ver = ""
     if is_beta:
         parts = ver.split(".")
         if len(parts) != 4:
             raise ValueError(
-                f"测试版 Tag 必须为四段号 pilot-beta-vX.Y.Z.N（如 pilot-beta-v1.8.21.1），当前: {tag}"
+                f"测试版 Tag 必须为四段号 binyue-cool-beta-vX.Y.Z.N（如 binyue-cool-beta-v1.8.21.1），当前: {tag}"
             )
         try:
             maj, mino, patch, rev = (int(p) for p in parts)
@@ -102,10 +102,10 @@ def derive(tag):
             raise ValueError(f"测试序号必须为 1~98，当前: {rev}（Tag {tag}）")
         vname = f"{maj}.{mino}.{patch}-beta.{rev}"
     else:
-        if tag.startswith("pilot-v"):
-            ver = tag[len("pilot-v"):]
+        if tag.startswith("binyue-cool-v"):
+            ver = tag[len("binyue-cool-v"):]
         else:
-            raise ValueError(f"正式版 Tag 必须以 pilot-v 开头（如 pilot-v1.8.21），当前: {tag}")
+            raise ValueError(f"正式版 Tag 必须以 binyue-cool-v 开头（如 binyue-cool-v1.8.21），当前: {tag}")
         parts = ver.split(".")
         if len(parts) != 3:
             raise ValueError(f"正式版 Tag 必须为三段号 vX.Y.Z（如 v1.8.21），当前: {tag}")
@@ -268,7 +268,7 @@ def main():
     print("-" * 60)
     print(">> 发版已阻断。修复指引：")
     if is_beta:
-        print("   测试版必须递进到『下一主干版本』号段（如正式 1.8.20 ➔ pilot-beta-v1.8.21.1），")
+        print("   测试版必须递进到『下一主干版本』号段（如正式 1.8.20 ➔ binyue-cool-beta-v1.8.21.1），")
         print("   使 versionCode 严格大于线上正式版；严禁沿用当前正式版号打测试 Tag。")
     else:
         print("   正式版 versionCode 必须严格大于线上正式版与在架测试版；请递进号段后重打 Tag。")
@@ -288,12 +288,12 @@ def run_self_test():
     # 先验证 derive() 公式与 CI 注入完全同源
     derive_cases = [
         # 新体系：从头起算，1.0.0 正式版 = 1000099，测试版 1.0.0-beta.1 = 1000001
-        ("pilot-beta-v1.0.0.1", "1.0.0-beta.1", 1000001, True),
-        ("pilot-beta-v1.0.1.2", "1.0.1-beta.2", 1000102, True),
-        ("pilot-v1.0.0", "1.0.0", 1000099, False),
-        ("pilot-v1.0.1", "1.0.1", 1000199, False),
-        ("pilot-beta-v1.1.0.1", "1.1.0-beta.1", 1010001, True),
-        ("pilot-v1.1.0", "1.1.0", 1010099, False),
+        ("binyue-cool-beta-v1.0.0.1", "1.0.0-beta.1", 1000001, True),
+        ("binyue-cool-beta-v1.0.1.2", "1.0.1-beta.2", 1000102, True),
+        ("binyue-cool-v1.0.0", "1.0.0", 1000099, False),
+        ("binyue-cool-v1.0.1", "1.0.1", 1000199, False),
+        ("binyue-cool-beta-v1.1.0.1", "1.1.0-beta.1", 1010001, True),
+        ("binyue-cool-v1.1.0", "1.1.0", 1010099, False),
     ]
     for tag, exp_name, exp_code, exp_beta in derive_cases:
         n, c, b = derive(tag)

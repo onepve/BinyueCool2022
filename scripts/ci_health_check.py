@@ -947,8 +947,8 @@ else:
     # 统一版本契约公式（与 .github/workflows/ci.yml / publish_r2.py / check_release_version_gate.py 同源）：
     #   专用版自有产品线从 1.0.0 从头起算
     #   (主*10000 + 次*100 + 修订) * 100 + 序号
-    #   正式版 pilot-vX.Y.Z       → 序号 99（versionName 形如 "1.0.0"）
-    #   测试版 pilot-beta-vX.Y.Z.N → 序号 N=1~98（versionName 形如 "1.0.0-beta.1"）
+    #   正式版 binyue-cool-vX.Y.Z       → 序号 99（versionName 形如 "1.0.0"）
+    #   测试版 binyue-cool-beta-vX.Y.Z.N → 序号 N=1~98（versionName 形如 "1.0.0-beta.1"）
     def _calc_code(maj, mi, pa, rev):
         return (maj * 10000 + mi * 100 + pa) * 100 + rev
 
@@ -982,14 +982,14 @@ else:
     ref = os.environ.get("GITHUB_REF", "")
     if ref.startswith("refs/tags/"):
         tag = ref[len("refs/tags/"):]
-        # 本库（缤越助手专用版）只认 pilot- 前缀；老库的 beta-v* / 裸 v* 一律拒收，防两库串味
-        is_beta_tag = tag.startswith("pilot-beta-")
+        # 本库（缤越助手专用版）只认 binyue-cool- 前缀；老库的 beta-v* / 裸 v* 一律拒收，防两库串味
+        is_beta_tag = tag.startswith("binyue-cool-beta-")
         if is_beta_tag:
-            ver = tag[len("pilot-beta-v"):]
-        elif tag.startswith("pilot-v"):
-            ver = tag[len("pilot-v"):]
+            ver = tag[len("binyue-cool-beta-v"):]
+        elif tag.startswith("binyue-cool-v"):
+            ver = tag[len("binyue-cool-v"):]
         else:
-            print(f"[FAIL] Tag 前缀非法，本库必须为 pilot-beta-vX.Y.Z.N 或 pilot-vX.Y.Z，当前: {tag}")
+            print(f"[FAIL] Tag 前缀非法，本库必须为 binyue-cool-beta-vX.Y.Z.N 或 binyue-cool-vX.Y.Z，当前: {tag}")
             ok = False
             ver = ""
         tparts = ver.split('.') if ver else []
@@ -1006,7 +1006,7 @@ else:
                 except Exception:
                     exp_code = None
             if exp_code is None:
-                print(f"[FAIL] 测试版 Tag 必须为四段号 pilot-beta-vX.Y.Z.N 且序号 1~98，当前: {tag}")
+                print(f"[FAIL] 测试版 Tag 必须为四段号 binyue-cool-beta-vX.Y.Z.N 且序号 1~98，当前: {tag}")
                 ok = False
         else:
             if len(tparts) == 3:
@@ -1017,7 +1017,7 @@ else:
                 except Exception:
                     exp_code = None
             if exp_code is None:
-                print(f"[FAIL] 正式版 Tag 必须为三段号 pilot-vX.Y.Z，当前: {tag}")
+                print(f"[FAIL] 正式版 Tag 必须为三段号 binyue-cool-vX.Y.Z，当前: {tag}")
                 ok = False
 
         if ok and exp_code is not None:

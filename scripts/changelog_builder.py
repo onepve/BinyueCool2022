@@ -111,15 +111,15 @@ def read_override(tag_name, repo_dir):
 
 def display_version(tag_name):
     """把 Git Tag 转成车机上给车主看的版本号，不夹带任何英文仓库前缀。
-    pilot-beta-v1.0.2.11 -> 1.0.2-beta.11
-    pilot-v1.0.2          -> 1.0.2
+    binyue-cool-beta-v1.0.2.11 -> 1.0.2-beta.11
+    binyue-cool-v1.0.2          -> 1.0.2
     """
     t = tag_name
-    for pref in ("pilot-beta-v", "beta-v", "pilot-v", "v"):
+    for pref in ("binyue-cool-beta-v", "beta-v", "binyue-cool-v", "v"):
         if t.startswith(pref):
             t = t[len(pref):]
             break
-    if tag_name.startswith(("pilot-beta-", "beta-")):
+    if tag_name.startswith(("binyue-cool-beta-", "beta-")):
         parts = t.split(".")
         if len(parts) >= 4:
             return ".".join(parts[:3]) + "-beta." + ".".join(parts[3:])
@@ -128,8 +128,8 @@ def display_version(tag_name):
 
 def build_changelog(tag_name, repo_dir, prev_tag=""):
     """构建本版本的更新说明正文。永远返回与版本号一致的文案。"""
-    is_beta = tag_name.startswith(("pilot-beta-", "beta-"))
-    # 标题只用中文 + 干净版本号：车机弹窗里出现 pilot-beta-vX 这类英文 Tag 会显得像未同步的旧版本
+    is_beta = tag_name.startswith(("binyue-cool-beta-", "beta-"))
+    # 标题只用中文 + 干净版本号：车机弹窗里出现 binyue-cool-beta-vX 这类英文 Tag 会显得像未同步的旧版本
     header = f"【{'测试版' if is_beta else '正式版'} {display_version(tag_name)}】"
 
     items = read_override(tag_name, repo_dir)
