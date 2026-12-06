@@ -42,21 +42,13 @@
         >
           <span>系统设置 ➔</span>
         </button>
-        <button 
+        <button
           type="button"
-          @click="openKeyCapture"
+          @click="openFileManager"
           class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text font-black text-[14.5px] cursor-pointer hover:border-car-accent hover:text-car-accent shadow-sm transition-all flex items-center whitespace-nowrap"
         >
-          <span class="mr-1.5">⌨</span>
-          <span>抓取方向盘按键码</span>
-        </button>
-        <button 
-          type="button"
-          @click="openWidgetEdit"
-          class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text font-black text-[14.5px] cursor-pointer hover:border-car-accent hover:text-car-accent shadow-sm transition-all flex items-center whitespace-nowrap"
-        >
-          <span class="mr-1.5">▤</span>
-          <span>编辑桌面卡片</span>
+          <span class="mr-1.5">📁</span>
+          <span>打开原生文件管理</span>
         </button>
       </div>
 
@@ -133,23 +125,14 @@ function openWifiSettings() {
   }
 }
 
-// 打开方向盘按键码抓取面板（本机调试工具）
-function openKeyCapture() {
-  if (store.deviceInfo.adb_master_switch === false) {
-    showToast('系统特权通道未开启，无法抓取按键码');
-    return;
-  }
-  closeModal('qrCode');
-  store.modals.deepTools = true;
-}
-
-// 调起车机原生桌面卡片编辑界面
-function openWidgetEdit() {
+// 打开车机原生文件管理器（落在 /sdcard/Download/，可直接点选安装包）
+function openFileManager() {
   try {
-    bridge.call('openWidgetEdit');
-    showToast('正在调起车机桌面卡片编辑界面...');
+    closeModal('qrCode');
+    bridge.call('openFileManager');
+    showToast('正在打开车机原生文件管理...');
   } catch (e) {
-    showToast('调起桌面卡片编辑失败: ' + e);
+    showToast('打开原生文件管理失败: ' + e);
   }
 }
 
