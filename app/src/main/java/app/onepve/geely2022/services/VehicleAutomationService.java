@@ -117,6 +117,12 @@ public class VehicleAutomationService extends Service {
     public static volatile int lastGearPos = -1;
     public static volatile int lastDriveMode = -1;
     public volatile int lastPowerMode = -1;
+    // 钥匙位原始报文留证（排查专用，不参与任何业务判定）：
+    //   lastKeyRawByte = SensorModule funValue/funcValue 的低字节（如 0x05），或 FaceIdService 的裸值
+    //   lastKeyRawFull = 完整 32 位原始值（如 0x00200105）
+    // 用途：明天逐档按电源键实测，需确认娱乐屏/仪表屏/点火各自对应哪个原始值。
+    public volatile int lastKeyRawByte = -1;
+    public volatile int lastKeyRawFull = -1;
     private int lastKeyState = -1;
     private int lastHeadlightSts = -1;
     public static volatile int currentSpeedKmH = 0;
@@ -2181,8 +2187,14 @@ public class VehicleAutomationService extends Service {
                 if (mFun.find()) {
                     int raw = (int) Long.parseLong(mFun.group(1), 16);
                     int low = raw & 0xFF;
-                    // 吉利缤越COOL (SX11-A3) 车机真实 SensorModule 电源协议（实测低字节）：
-                    // 0x05 = ON (点火行驶中)   0x04 = ACC (仅通电)   0x03 / 0x00 = OFF (熄火下电)
+                    // 【2026-12-07】原始低字节必须原样留证：车主明天按「逐档按电源键」流程实测，
+                    // 需要确认娱乐屏/仪表屏/点火各自对应哪个低字节。现有映射把多个档位压成 0/1/2 三档，
+                    // 若不记原始值，日志里只能看到 OFF/ACC/ON，无法反推真实档位。
+                    lastKeyRawByte = low;
+                    lastKeyRawFull = raw;
+                    // 吉利缤越COOL (SX11-A3) 车机 SensorModule 电源协议（当前实测仅见 0x03/0x04/0x05）：
+                    // 0x05/0x06 = ON 点火就绪   0x04/0x01 = ACC 仅通电   0x03/0x00 = OFF 熄火下电
+                    // 注意：娱乐屏单亮与仪表屏双亮是否共用 0x04 尚未实车验证，待明天逐档日志确认。
                     if (low == 0x05 || low == 0x06) return 2; // ON 点火就绪
                     if (low == 0x04 || low == 0x01) return 1; // ACC 通电
                     if (low == 0x03 || low == 0x00) return 0; // OFF 熄火下电
@@ -2194,6 +2206,8 @@ public class VehicleAutomationService extends Service {
                     .compile("key_state\\)?\\s*(?:value|=|:)\\s*\\(?\\s*(\\d{1,3})\\)?")
                     .matcher(l);
                 if (mBare.find()) {
+                    lastKeyRawByte = Integer.parseInt(mBare.group(1));
+                    lastKeyRawFull = lastKeyRawByte;
                     int v = Integer.parseInt(mBare.group(1));
                     // 实测 FaceIdService 在熄火瞬间上报 value(1)，属 ACC 档；只接受 0/1/2
                     if (v == 0 || v == 1 || v == 2) return v;
@@ -2227,13 +2241,27 @@ public class VehicleAutomationService extends Service {
         // KEY_STATE: 0=关 1=ACC 2=ON (原厂funValue=0x00200105末尾0x05解析为2，表示点火就绪)
         if (rawLine.toLowerCase().contains("info_id_vpowerinfo_key_state") || (rawLine.toLowerCase().contains("key_state") && (rawLine.toLowerCase().contains("power") || rawLine.toLowerCase().contains("peps")))) {
             int prevKey = lastKeyState;
+            int prevRaw = lastKeyRawByte;
             lastKeyState = val;
+            // 【2026-12-07】原始低字节变化但映射后档位不变时也要留证：
+            // 例：娱乐屏单亮与仪表屏双亮若都被压成 ACC(1)，仅靠档位跃变会漏掉，
+            // 必须按原始值独立留证，明天逐档实测才能看到每一个真实档位。
+            if (prevRaw != lastKeyRawByte) {
+                app.onepve.geely2022.utils.KeySignalRecorder.record(
+                        app.onepve.geely2022.utils.KeySignalRecorder.CH_POWER,
+                        "钥匙原始值变化 低字节 0x" + String.format(java.util.Locale.US, "%02x", prevRaw)
+                        + " -> 0x" + String.format(java.util.Locale.US, "%02x", lastKeyRawByte)
+                        + " 完整值=0x" + Integer.toHexString(lastKeyRawFull)
+                        + " 映射档位=" + val + " 车速=" + currentSpeedKmH);
+            }
             // 关键信号取证：钥匙位跃变（ACC/ON/OFF 是上下电判定的独立真源）
             if (prevKey != val) {
                 app.onepve.geely2022.utils.KeySignalRecorder.record(
                         app.onepve.geely2022.utils.KeySignalRecorder.CH_POWER,
                         "钥匙位=" + (val == 0 ? "OFF" : val == 1 ? "ACC" : val == 2 ? "ON" : String.valueOf(val))
-                        + "(原" + prevKey + ") 电源模式=" + lastPowerMode);
+                        + "(原" + prevKey + ") 原始值=0x" + Integer.toHexString(lastKeyRawFull)
+                        + " 低字节=0x" + String.format(java.util.Locale.US, "%02x", lastKeyRawByte)
+                        + " 电源模式=" + lastPowerMode + " 车速=" + currentSpeedKmH + " 挡位=" + lastGearPos);
             }
             if (val == 2) {
                 lastPowerMode = 1; // 钥匙 ON -> 点火就绪
