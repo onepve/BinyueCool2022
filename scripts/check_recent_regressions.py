@@ -43,8 +43,15 @@ CONTRACTS = [
  ('screen-not-poweroff', JAVA+'services/VehicleAutomationService.java', 'private void registerPowerStateReceiver()',
   [r'boolean realPowerOff\s*=[^;]+;', r'else if\s*\(screenOff\)'], [r'boolean realPowerOff\s*=[^;]*ACTION_SCREEN_OFF']),
  ('screen-no-reset', JAVA+'services/VehicleAutomationService.java', 'else if (screenOff)', [], [r'lastPowerMode\s*=',r'resetState\(',r'voicePlayer.play\(']),
+ # 【2026-12-07 实车日志 791364/377465 修正】原契约要求保留电压判据
+ # （latestBatteryVoltage >= 13.2f / currentSpeedKmH == 0），现已按实测结论移除：
+ #   · 冷启动瞬间起动机大电流把电压拉到 9V 以下 → 误判熄火；
+ #   · 熄火后发电机浮充可保持 13V 以上 → 误判点火；方向恰好与判断相反。
+ #   · 两份日志中 engine_state 报文出现 0 次，lastEngineState 恒为 -1，属死判据。
+ # 新契约：点火/熄火只认钥匙位与车速，且禁止再引入电压判据。
  ('engine-state', JAVA+'services/VehicleAutomationService.java', 'public boolean isEngineRunning()',
-  [r'if\s*\(lastPowerMode == 0\) return false',r'latestBatteryVoltage >= 13.2f',r'currentSpeedKmH == 0'], []),
+  [r'if\s*\(lastPowerMode == 0\) return false',r'currentSpeedKmH > 5',r'lastKeyState == 2'],
+  [r'latestBatteryVoltage',r'lastEngineState']),
  ('media-playing-no-audio-fallback', JAVA+'services/VehicleAutomationService.java', 'public boolean isAnyMediaPlaying()',
   [r'MEDIA_SESSION_SERVICE',r'STATE_PLAYING'], [r'isMusicActive']),
  ('idle-clamp', JAVA+'utils/IdleScreensaverManager.java', 'public static int clampSeconds(int v)',

@@ -73,7 +73,6 @@ public class VehicleAutomationService extends Service {
     private static final int NOTIF_ID = 1002;
 
     public static volatile boolean isRunning = false;
-    public static volatile float latestBatteryVoltage = 0.0f;
     public static volatile boolean voiceMasterSwitch = true;
     public static volatile boolean wheelMasterSwitch = true;
     private float lastSavedBatteryVoltage = -1.0f;
@@ -119,7 +118,6 @@ public class VehicleAutomationService extends Service {
     public static volatile int lastDriveMode = -1;
     public volatile int lastPowerMode = -1;
     private int lastKeyState = -1;
-    private int lastEngineState = -1;
     private int lastHeadlightSts = -1;
     public static volatile int currentSpeedKmH = 0;
     public static volatile int currentFuelPercent = -1; // 实时油箱剩余百分比 (-1 表示等待总线信号读取中)
@@ -894,16 +892,10 @@ public class VehicleAutomationService extends Service {
     private void reloadPreferences() {
         SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
 
-        // 启动兜底：读上次缓存电压，防热更新/崩溃重启后 latestBatteryVoltage=0 导致门控误判熄火
-        // 铁律：只在当前 latestBatteryVoltage 还未被 logcat 更新时才用缓存值（避免覆盖已读到的实时值）
-        if (latestBatteryVoltage < 9.0f) {
-            float cachedVolt = prefs.getFloat("vehicle_real_battery_volt", 0f);
-            if (cachedVolt >= 13.0f) {
-                latestBatteryVoltage = cachedVolt;
-                if (lastPowerMode < 0) lastPowerMode = 1; // 上次是运行状态，保守视为仍在运行
-                AppLogger.i("电源与系统", "启动兜底：读缓存电压=" + cachedVolt + "V，lastPowerMode→1");
-            }
-        }
+        // 【2026-12-07 实车日志修正】原「启动兜底：读缓存电压」已移除。
+        // 电压不再参与任何点火/熄火判定，缓存值无任何消费方；且原逻辑会把
+        // lastPowerMode 直接置 1（视为运行中），属于凭空捏造点火状态。
+        if (lastPowerMode < 0) lastPowerMode = 1; // 无信号时保守视为运行中，避免误判熄火
 
         voiceMasterSwitch = prefs.getBoolean("voice_master_switch", true);
         wheelMasterSwitch = prefs.getBoolean("wheel_master_switch", true);
@@ -1129,8 +1121,6 @@ public class VehicleAutomationService extends Service {
             Pattern.compile("peps_powermode[^0-9]*(\\d+)");
     private static final Pattern P_KEY_STATE =
             Pattern.compile("(?:funvalue|info_id_vpowerinfo_key_state|key_state)[^0-9a-f]*(?:0x)?([0-9a-f]+)");
-    private static final Pattern P_ENGINE_STATE =
-            Pattern.compile("(?:info_id_vpowerinfo_engine_state|engine_state)[^0-9]*(\\d+)");
     private static final Pattern P_BOOTUP_REASON =
             Pattern.compile("ap_power_bootup_reason[^0-9]*(\\d+)");
     private static final Pattern P_TURN_LIGHT =
@@ -1882,60 +1872,6 @@ public class VehicleAutomationService extends Service {
             } catch (Exception ignored) {}
         }
 
-        // 6. 解析 12V 蓄电池物理电压报文 (ecarx_core_server: vehicledata----callbacks---mModelBatteryVolt = 125)
-        if (line.contains("mModelBatteryVolt =")) {
-            try {
-                int idx = line.indexOf("mModelBatteryVolt =");
-                if (idx != -1) {
-                    String sub = line.substring(idx + 19).trim();
-                    // 【2026-12-07 补防线】原实现只认数字、遇到非数字就停，
-                    //   若报文出现负号（如 -125）会被丢掉符号，解析成 +12.5V 假正常值。
-                    //   实车报文恒为正数，当前无影响；此处遇到负号直接丢弃整条报文，
-                    //   避免脏值污染 latestBatteryVoltage 导致熄火判断出错。
-                    if (sub.startsWith("-")) {
-                        AppLogger.w("车身联动", "【电瓶电压】报文为负数，已丢弃: " + sub);
-                    } else {
-                    StringBuilder num = new StringBuilder();
-                    for (int i = 0; i < sub.length(); i++) {
-                        char c = sub.charAt(i);
-                        if (Character.isDigit(c)) num.append(c);
-                        else if (num.length() > 0) break;
-                    }
-                    if (num.length() > 0) {
-                        int rawVolt = Integer.parseInt(num.toString());
-                        // 12V 蓄电池车规真实数值判定 (有效区间 9.0V ~ 16.5V):
-                        // ecarx_core_server 原始为十进制 10 倍 (如 124 -> 12.4V, 136 -> 13.6V)
-                        // 若为毫伏级 (如 12400mV -> 12.4V)
-                        float volt = -1.0f;
-                        if (rawVolt >= 90 && rawVolt <= 165) {
-                            volt = rawVolt / 10.0f;
-                        } else if (rawVolt >= 900 && rawVolt <= 1650) {
-                            volt = rawVolt / 100.0f;
-                        } else if (rawVolt >= 9000 && rawVolt <= 16500) {
-                            volt = rawVolt / 1000.0f;
-                        } else if (rawVolt >= 9 && rawVolt <= 16) {
-                            // 整数伏报文（如 13 表示 13V）：
-                            // 【2026-12-07】电瓶显示功能已整体移除，此档仅影响后台电压值，
-                            //   而该值仍被 isEngineRunning() / isDrivingModeAllowed() 用于熄火判断，
-                            //   所以四档解析全部保留，只是再无任何界面读取它。
-                            volt = rawVolt;
-                        }
-
-                        // 只有在 9.0V ~ 16.5V 车规安全范围内才更新内存（纯内存流转，零高频磁盘擦写）
-                        if (volt >= 9.0f && volt <= 16.5f) {
-                            latestBatteryVoltage = volt;
-
-                            if (Math.abs(volt - lastSavedBatteryVoltage) >= 0.2f) {
-                                lastSavedBatteryVoltage = volt;
-                                getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE)
-                                        .edit().putFloat("vehicle_real_battery_volt", volt).commit(); // 铁律：防掉电丢失，禁用 apply
-                            }
-                        }
-                    }
-                    } // 【2026-12-07】负号丢弃分支的 else 闭合
-                }
-            } catch (Exception ignored) {}
-        }
 
         // 6.1 解析原厂油量报文 (ecarx_core_server: mModelFuel = xx 或 0x11600407 / FUEL_LEVEL)
         if (line.contains("mModelFuel =") || line.contains("mModelFuel=") || line.contains("0x11600407")) {
@@ -1965,12 +1901,13 @@ public class VehicleAutomationService extends Service {
      * 判定整车是否处于真正点火启动/行车就绪状态
      */
     public boolean isEngineRunning() {
-        if (currentSpeedKmH > 5) return true; // 车速大于5km/h是行驶的绝对证据，绝不因未收到点火报文而判定熄火
-        if (lastPowerMode == 0) return false;
-        if (currentSpeedKmH > 0) return true;
-        if (latestBatteryVoltage >= 13.2f) return true;
-        if (lastPowerMode == 1 || lastKeyState == 2) return true;
-        if (latestBatteryVoltage > 0 && latestBatteryVoltage < 12.8f && currentSpeedKmH == 0) return false;
+        // 【2026-12-07 实车日志修正】原实现把电瓶电压当主判据（≥13.2V 判运转、<12.8V 判熄火）。
+        // 电压法不可靠：冷启动瞬间起动机大电流会把电压拉到 9V 以下，而熄火后发电机仍在给
+        // 蓄电池浮充时电压可保持 13V 以上，方向恰好与判断相反。现改为纯钥匙位 + 车速判据。
+        if (currentSpeedKmH > 5) return true; // 车速大于5km/h是行驶的绝对证据
+        if (lastPowerMode == 0) return false; // 钥匙位已明确 OFF
+        if (currentSpeedKmH > 0) return true; // 车速大于0即行驶中
+        if (lastPowerMode == 1 || lastKeyState == 2) return true; // 钥匙 ON = 点火就绪
         return true;
     }
 
@@ -2084,13 +2021,14 @@ public class VehicleAutomationService extends Service {
     private boolean isDrivingModeAllowed() {
         if (lastPowerMode == 0) return false;
         if (lastKeyState == 0 || lastKeyState == 1) return false; // 0=关, 1=ACC (熄火只开车机听歌)
-        if (lastEngineState == 0 && currentSpeedKmH == 0 && lastGearPos == 5) return false; // 发动机明确停止且零车速且在P挡
         if (currentSpeedKmH > 0) return true; // 行驶中，必然处于运转工况
         if (lastGearPos == 2 || lastGearPos == 3 || lastGearPos == 4) return true; // 挂入行车挡位(D/N/R)，必然处于驾驶工况(消除等红灯自动启停哑巴窗口)
-        if (latestBatteryVoltage >= 13.0f) return true; // 发电机在充电，引擎必转（与isEngineRunning阈值统一）
-        if (lastEngineState == 3 || lastEngineState == 2) return true; // 发动机明确处于运行状态
-        if (lastPowerMode == 1 && (lastKeyState == 2 || lastKeyState == 3)) return true; // 整车处于 ON/START 行车就绪状态（消除初始冷启动电压爬升期的哑巴窗口）
-        // 蓄电池自然静置电压 (<13.0V) 且零车速且在P挡：属于熄火未点火驻车状态，旋钮无法切换模式，一律静默
+        // 【2026-12-07 实车日志修正】原实现有两条无效判据：
+        //   · 电瓶电压 >= 13.0V：电压法不可靠（冷启动掉到 9V 以下、熄火浮充可保持 13V 以上），已移除。
+        //   · 发动机状态字段：两份实车日志中 engine_state 报文出现 0 次，该字段恒为初始值 -1，
+        //     属恒不成立的死判据，已随字段一并移除。
+        if (lastPowerMode == 1 && (lastKeyState == 2 || lastKeyState == 3)) return true; // 整车处于 ON/START 行车就绪状态
+        // 钥匙位明确在 ACC/OFF 且零车速且在P挡：熄火未点火驻车，旋钮无法切换模式，一律静默
         return false;
     }
 
@@ -2212,37 +2150,44 @@ public class VehicleAutomationService extends Service {
                 if (m.find()) return Integer.parseInt(m.group(1));
             }
             if (l.contains("info_id_vpowerinfo_key_state") || l.contains("key_state")) {
-                // 优先匹配真实 SensorModule 格式：funValue(0x00200105)，低字节=状态
-                // 日志实测：0x002001xx，高位固定，低字节: 0x00=OFF 0x01=ACC 0x05=ON/点火就绪
+                // 【2026-12-07 实车日志 791364/377465 重大修正】
+                // 车机实测存在三种 KEY_STATE 报文形态，原主分支只认第一种，另两种落到兜底正则：
+                //   ① getFunctionValue ... return funValue(0x00200105)   ← 原主分支已覆盖
+                //   ② onFunctionValueChanged ... funcValue(0x00200104)  ← 落兜底
+                //   ③ FaceIdService onChangeEvent ... value(1)          ← 落兜底
+                // 而兜底正则 P_KEY_STATE = "key_state[^0-9a-f]*(?:0x)?([0-9a-f]+)" 会把
+                // key_state 之后**任何十六进制字母**当成数值：形态②抓到 "funcValue" 的 f=15，
+                // 形态③抓到 "value" 的 a=10。实测熄火瞬间 20 毫秒内来回跳 17 次 key=15/10/ACC/OFF，
+                // 根因就在这里——不是车机信号抖动，是正则把英文字母当十六进制数字。
+                // 现改为严格锚定数值位置，三种形态各自精确匹配，匹配不上一律不认。
+
+                // 形态①/②：funValue(0x...) 或 funcValue(0x...)
                 Matcher mFun = java.util.regex.Pattern
-                    .compile("funvalue\\(0x([0-9a-f]{6,8})\\)")
+                    .compile("(?:funcvalue|funvalue)\\(0x([0-9a-f]{6,8})\\)")
                     .matcher(l);
                 if (mFun.find()) {
                     int raw = (int) Long.parseLong(mFun.group(1), 16);
                     int low = raw & 0xFF;
-                    // 吉利缤越COOL (SX11-A3) 车机真实 SensorModule/FaceIdService 电源协议：
-                    // 0x00200105 = ON (点火行驶中)
-                    // 0x00200104 = ACC (仅通电)
-                    // 0x00200103 / 0x00200100 = OFF (熄火下电)
+                    // 吉利缤越COOL (SX11-A3) 车机真实 SensorModule 电源协议（实测低字节）：
+                    // 0x05 = ON (点火行驶中)   0x04 = ACC (仅通电)   0x03 / 0x00 = OFF (熄火下电)
                     if (low == 0x05 || low == 0x06) return 2; // ON 点火就绪
                     if (low == 0x04 || low == 0x01) return 1; // ACC 通电
                     if (low == 0x03 || low == 0x00) return 0; // OFF 熄火下电
                     return (low > 0x04) ? 2 : 0;
                 }
-                // 兜底：直接裸数字格式（如 key_state=2）
-                Matcher m = P_KEY_STATE.matcher(l);
-                if (m.find()) {
-                    int raw = Integer.parseInt(m.group(1), 16);
-                    int low = raw & 0xFF;
-                    if (low == 0x05 || low == 2) return 2; // ON 点火就绪
-                    if (low == 0x04 || low == 0x02 || low == 1) return 1; // ACC 通电
-                    if (low == 0x03 || low == 0) return 0; // 熄火下电
-                    return low;
+
+                // 形态③：FaceIdService 的 value(1) 裸数字格式
+                Matcher mBare = java.util.regex.Pattern
+                    .compile("key_state\\)?\\s*(?:value|=|:)\\s*\\(?\\s*(\\d{1,3})\\)?")
+                    .matcher(l);
+                if (mBare.find()) {
+                    int v = Integer.parseInt(mBare.group(1));
+                    // 实测 FaceIdService 在熄火瞬间上报 value(1)，属 ACC 档；只接受 0/1/2
+                    if (v == 0 || v == 1 || v == 2) return v;
+                    return -1; // 其它值一律不认，避免脏值污染钥匙位
                 }
-            }
-            if (l.contains("info_id_vpowerinfo_engine_state") || l.contains("engine_state")) {
-                Matcher m = P_ENGINE_STATE.matcher(l);
-                if (m.find()) return Integer.parseInt(m.group(1));
+                // 三种形态都不匹配：明确不认，绝不猜
+                return -1;
             }
             if (l.contains("ap_power_bootup_reason")) {
                 Matcher m = P_BOOTUP_REASON.matcher(l);
@@ -2288,38 +2233,20 @@ public class VehicleAutomationService extends Service {
             } else if (val == 0) {
                 if (prevKey != 0) {
                     // 仅在由非0状态变为0（状态跃变）时处理下电，彻底抑制行车中反复收到 key=0 释放报文的刷屏
+                    // 【2026-12-07 实车日志修正】原实现在车速非0且非P挡时用「电压<13.0V」判熄火。
+                    // 行驶中电压会被大灯/空调/音响负载拉低，误判熄火会导致行驶中整套状态机被重置，
+                    // 车门/挡位/方控语音全部失效。钥匙位 OFF 已是独立真源，不再需要电压旁证。
                     if (currentSpeedKmH == 0 || (gearStateMachine != null && gearStateMachine.getGear() == 5)) {
                         lastPowerMode = 0;
                         AppLogger.i("电源与系统", "检测到钥匙 OFF (key=0)，确认下电熄火");
-                        resetAllStateMachines();
-                    } else if (latestBatteryVoltage < 13.0f) {
-                        lastPowerMode = 0;
                         resetAllStateMachines();
                     }
                 }
             }
         }
-        // ENGINE_STATE: 0=停止 1=启动中 2=停止中 3=运行
-        if (rawLine.toLowerCase().contains("engine_state") || rawLine.toLowerCase().contains("info_id_vpowerinfo_engine_state")) {
-            int prevEngine = lastEngineState;
-            lastEngineState = val;
-            // 关键信号取证：发动机启停跃变（自动启停与真熄火必须分得清）
-            if (prevEngine != val) {
-                app.onepve.geely2022.utils.KeySignalRecorder.record(
-                        app.onepve.geely2022.utils.KeySignalRecorder.CH_POWER,
-                        "发动机=" + (val == 0 ? "停止" : val == 1 ? "启动中" : val == 2 ? "停止中" : val == 3 ? "运行" : String.valueOf(val))
-                        + "(原" + prevEngine + ") 电源模式=" + lastPowerMode + " 车速=" + currentSpeedKmH);
-            }
-            if (val == 3) {
-                lastPowerMode = 1;
-                if (prevEngine != 3) {
-                    doorStateManager.markDriverInside();
-                    doorStateManager.establishCurrentAsBaseline();
-                }
-            } else if (val == 0) {
-                // 引擎停止不一定熄火，等待 PEPS_PowerMode=0 或 KEY_STATE=0
-            }
-        }
+        // 【2026-12-07 实车日志修正】原 ENGINE_STATE 分支已整体移除：
+        // 两份实车日志（791364 / 377465）中 engine_state 报文出现 0 次，该分支恒不执行，
+        // 属死代码。点火/熄火判定改由 KEY_STATE 钥匙位 + 车速独立完成。
         // PEPS_PowerMode
         if (rawLine.toLowerCase().contains("peps_powermode")) {
             int prevPowerMode = lastPowerMode;
@@ -2330,8 +2257,8 @@ public class VehicleAutomationService extends Service {
                 app.onepve.geely2022.utils.KeySignalRecorder.record(
                         app.onepve.geely2022.utils.KeySignalRecorder.CH_POWER,
                         "电源模式=" + val + "(原" + prevPowerMode + ")"
-                        + " 钥匙=" + lastKeyState + " 发动机=" + lastEngineState
-                        + " 电压=" + latestBatteryVoltage + "V");
+                        + " 钥匙=" + lastKeyState);
+
             }
             if (val > 0) {
                 if (prevPowerMode <= 0) {
@@ -2344,7 +2271,7 @@ public class VehicleAutomationService extends Service {
         }
 
         // 仅在「电源聚合状态真正发生变化」时写一条，彻底杜绝熄火后 MCU 心跳每秒刷同一条
-        String aggregate = "key=" + lastKeyState + " engine=" + lastEngineState + " powerMode=" + lastPowerMode;
+        String aggregate = "key=" + lastKeyState + " powerMode=" + lastPowerMode;
         if (!aggregate.equals(lastPowerStateAggregate)) {
             lastPowerStateAggregate = aggregate;
             AppLogger.i("电源与系统", aggregate);

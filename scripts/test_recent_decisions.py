@@ -29,7 +29,7 @@ static String lastRawValue="";
 static class TextUtils {static boolean isEmpty(String s){return s==null||s.isEmpty();}}
 static class Log {static void i(String t,String m){}}
 static String TAG="test";
-int lastPowerMode=1; float latestBatteryVoltage=0; int currentSpeedKmH=0; int lastKeyState=0;
+int lastPowerMode=1; int currentSpeedKmH=0; int lastKeyState=0;
 %s
 boolean isEngineRunning(){%s}
 static void eq(Object want,Object got){if(!want.equals(got))throw new AssertionError(want+" != "+got);}
@@ -44,13 +44,17 @@ public static void main(String[] args)throws Exception{
    eq(5000L,parseIdleMs("mLastUserActivityTime="+new SimpleDateFormat(fmt).format(new Date(now-5000)),now,uptime));
  eq(-1L,parseIdleMs(null,now,uptime));
  DecisionTest t=new DecisionTest();
- t.lastPowerMode=0;t.latestBatteryVoltage=14f;eq(false,t.isEngineRunning());
- t.lastPowerMode=1;t.latestBatteryVoltage=12f;t.currentSpeedKmH=0;eq(true,t.isEngineRunning());
- t.lastPowerMode=-1;t.latestBatteryVoltage=10f;t.currentSpeedKmH=0;eq(false,t.isEngineRunning());
- t.lastPowerMode=-1;t.latestBatteryVoltage=0f;eq(true,t.isEngineRunning());
- t.lastPowerMode=-1;t.latestBatteryVoltage=13.5f;eq(true,t.isEngineRunning());
- t.lastPowerMode=-1;t.latestBatteryVoltage=10f;t.currentSpeedKmH=10;eq(true,t.isEngineRunning());
- System.out.println("PASS production Java: idle formats/clamp, engine decisions (pure audio architecture)");
+ // 【2026-12-07 实车日志 791364/377465 修正】原断言全部围绕电压判据编写，现已移除：
+ //   冷启动瞬间起动机把电压拉到 9V 以下会误判熄火；熄火后发电机浮充保持 13V 以上会误判点火。
+ //   两份日志中 engine_state 报文出现 0 次，lastEngineState 恒为 -1，属死判据。
+ // 新判据：钥匙位 + 车速，不含任何电压输入。
+ t.lastPowerMode=0;t.currentSpeedKmH=0;t.lastKeyState=0;eq(false,t.isEngineRunning()); // 钥匙明确 OFF → 熄火
+ t.lastPowerMode=1;t.currentSpeedKmH=0;t.lastKeyState=2;eq(true,t.isEngineRunning());  // 钥匙 ON → 点火就绪
+ t.lastPowerMode=1;t.currentSpeedKmH=0;t.lastKeyState=0;eq(true,t.isEngineRunning());  // 电源模式 ON
+ t.lastPowerMode=-1;t.currentSpeedKmH=0;t.lastKeyState=0;eq(true,t.isEngineRunning()); // 无任何信号 → 保守视为运行中，绝不误判熄火
+ t.lastPowerMode=-1;t.currentSpeedKmH=10;t.lastKeyState=0;eq(true,t.isEngineRunning());// 车速>5 是行驶的绝对证据
+ t.lastPowerMode=0;t.currentSpeedKmH=10;t.lastKeyState=0;eq(true,t.isEngineRunning()); // 即使钥匙报文异常，有车速就绝不判熄火
+ System.out.println("PASS production Java: idle formats/clamp, engine decisions (key+speed, no voltage)");
 }
 }
 ''' % (constants, methods, region(service,'public boolean isEngineRunning()'))

@@ -2124,8 +2124,8 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 obj.put("expert_rabbit_enabled", prefs.getBoolean("expert_rabbit_theme_enabled", false));
                 // 【2026-12-07 已删除】real_battery_volt / battery_volt 字段
                 //   前端电瓶功能（弹窗 + 顶栏胶囊 + 悬浮窗模式）已整体移除，无人再读这两个字段。
-                //   后台采集 latestBatteryVoltage 保留：isEngineRunning() / isDrivingModeAllowed()
-                //   仍依赖它做熄火判断，与显示无关。
+                //   后台电压采集与判定也已整体移除：实车日志证实电压法判断点火/熄火不可靠
+                //   （冷启动掉到 9V 以下、熄火浮充可保持 13V 以上），现改由钥匙位 + 车速判定。
                 obj.put("door_fl", VehicleAutomationService.currentDoorFL);
                 obj.put("door_fr", VehicleAutomationService.currentDoorFR);
                 obj.put("door_rl", VehicleAutomationService.currentDoorRL);
