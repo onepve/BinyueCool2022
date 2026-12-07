@@ -76,7 +76,7 @@ public class DriveModeManager {
         lastDriveMode = MODE_SMART;
         isSmartModeArmed = false;
         if (changed) {
-            AppLogger.i("驾驶模式", "熄火休眠复位: 重置归位基准为出厂默认【智能模式】(lastMode=MODE_SMART, smartArmed=false)");
+            AppLogger.i("挡位与模式", "熄火休眠复位: 重置归位基准为出厂默认【智能模式】(lastMode=MODE_SMART, smartArmed=false)");
         }
     }
 
@@ -115,7 +115,7 @@ public class DriveModeManager {
                     pendingTargetMode = -1;
                     if (targetMode == lastDriveMode) return;
 
-                    AppLogger.i("驾驶模式", "模式确认切换: " + getModeName(lastDriveMode) + " -> " + getModeName(targetMode) + ", smartArmed=" + isSmartModeArmed);
+                    AppLogger.i("挡位与模式", "模式确认切换: " + getModeName(lastDriveMode) + " -> " + getModeName(targetMode) + ", smartArmed=" + isSmartModeArmed);
 
                     // 【M3 修正】智能模式武装/归零是状态机自己的事，绝不能被语音总开关包住。
                     // 原来整段都在 if (voiceMasterSwitch) 里面：车主关过一次语音（或行车中
@@ -153,9 +153,9 @@ public class DriveModeManager {
                                     if (enableSmart && voicePlayer != null) {
                                         voicePlayer.play("mode_smart.mp3", "智能");
                                     }
-                                    AppLogger.i("驾驶模式", "切回智能模式并播报一次，立即闭锁为锁定值(false)，防止驻车循环误报");
+                                    AppLogger.i("挡位与模式", "切回智能模式并播报一次，立即闭锁为锁定值(false)，防止驻车循环误报");
                                 } else {
-                                    AppLogger.i("驾驶模式", "智能模式处于锁定状态 (未从其他模式主动切回)，保持绝对静默");
+                                    AppLogger.i("挡位与模式", "智能模式处于锁定状态 (未从其他模式主动切回)，保持绝对静默");
                                 }
                                 break;
                         }

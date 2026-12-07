@@ -59,9 +59,9 @@ public final class FrameLearningRecorder {
         boolean was = active.getAndSet(on);
         if (on && !was) {
             clear();
-            AppLogger.diag("报文学习", "开始观察（无限时，操作车门/引擎盖/挡杆即可看到数值变化）");
+            AppLogger.diag("方控按键", "开始观察（无限时，操作车门/引擎盖/挡杆即可看到数值变化）");
         } else if (!on && was) {
-            AppLogger.diag("报文学习", "结束观察，共记录 " + frames.length() + " 条变化帧");
+            AppLogger.diag("方控按键", "结束观察，共记录 " + frames.length() + " 条变化帧");
         }
     }
 
@@ -131,7 +131,7 @@ public final class FrameLearningRecorder {
                 frames = trimmed;
             }
         }
-        AppLogger.diag("报文学习", "变化帧 #" + frameSeq + " b6=" + String.format("%02x", b6)
+        AppLogger.diag("方控按键", "变化帧 #" + frameSeq + " b6=" + String.format("%02x", b6)
                 + " b7=" + String.format("%02x", b7) + " → " + describeDoors(b6)
                 + " 引擎盖" + (((b7 >> 2) & 0x01) == 1 ? "闭合" : "开启"));
         schedulePush();

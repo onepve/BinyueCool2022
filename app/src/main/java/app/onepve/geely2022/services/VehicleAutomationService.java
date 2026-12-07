@@ -462,7 +462,7 @@ public class VehicleAutomationService extends Service {
         int gear = gearStateMachine.getGear();
         if (gear != 5) {
             if (isEngineRunning()) {
-                AppLogger.w("安全守护", "【安全提示】挡位[" + gear + "]未挂驻车挡开门，提醒请挂入驻车挡");
+                AppLogger.w("车身联动", "【安全提示】挡位[" + gear + "]未挂驻车挡开门，提醒请挂入驻车挡");
                 if (voicePlayer != null) {
                     voicePlayer.play("gear_park_alarm.mp3", "请挂入驻车挡", VehicleVoicePlayer.PRIORITY_P0_ALARM);
                 }
@@ -625,7 +625,7 @@ public class VehicleAutomationService extends Service {
 
                 if ((uptimeOk && playerIdle && carInUse) || forced) {
                     idleVoiceSynced = true;
-                    AppLogger.i("系统启动", "语音资产空闲核对 | 已等 " + (elapsed / 1000)
+                    AppLogger.i("电源与系统", "语音资产空闲核对 | 已等 " + (elapsed / 1000)
                             + "s | 车速=" + currentSpeedKmH + " | 电源=" + lastPowerMode
                             + " | 挡位=" + lastGearPos + (forced ? " | 超时强制" : ""));
                     if (voicePlayer != null) voicePlayer.onIdleSyncVoice();
@@ -652,7 +652,7 @@ public class VehicleAutomationService extends Service {
                 }
             }
             if (mp3 >= 15) return;  // 资产齐全，走空闲流程即可
-            AppLogger.i("系统启动", "语音资产缺失(现有 " + mp3 + " 个)，立即后台补齐");
+            AppLogger.i("电源与系统", "语音资产缺失(现有 " + mp3 + " 个)，立即后台补齐");
             if (voicePlayer != null) voicePlayer.onIdleSyncVoice();
         } catch (Throwable ignored) {
         }
@@ -715,7 +715,7 @@ public class VehicleAutomationService extends Service {
                 android.os.UserManager um = (android.os.UserManager) getSystemService(Context.USER_SERVICE);
                 unlocked = um == null || um.isUserUnlocked();
             } catch (Throwable ignored) {}
-            app.onepve.geely2022.utils.AppLogger.i("开机守护",
+            app.onepve.geely2022.utils.AppLogger.i("电源与系统",
                     "启动来源取证 | 开机已过 " + (android.os.SystemClock.elapsedRealtime() / 1000) + " 秒"
                             + " | 用户存储=" + (unlocked ? "已解锁" : "锁定中")
                             + " | 本行由服务自身写入，说明进程确实被拉起了");
@@ -837,7 +837,7 @@ public class VehicleAutomationService extends Service {
         cachedPlatformCode = currentPlatform != null ? currentPlatform.getPlatformCode() : "";
         boolean useVhal = cachedPlatform != null && cachedPlatform.usesVhalSensorDriver();
         // 【保留】有诊断价值：换车型/信号通道异常时一眼看出走的是 VHAL 还是 logcat
-        AppLogger.summary("系统启动", "信号通道选型 | 平台=" + cachedPlatformCode + " | 用VHAL驱动=" + useVhal);
+        AppLogger.summary("电源与系统", "信号通道选型 | 平台=" + cachedPlatformCode + " | 用VHAL驱动=" + useVhal);
         if (useVhal) {
             AppLogger.i("车身联动", "检测到 " + cachedPlatform.getPlatformName() + "，通过 HAL 启动 VHAL 感知驱动 (免 logcat)");
             cachedPlatform.getSensorAdapter(this).startListening(this, null);
@@ -893,17 +893,17 @@ public class VehicleAutomationService extends Service {
         String welcomeTimeStr = sdf.format(new java.util.Date(vehicleWakeupTime));
         String startupTimeStr = sdf.format(new java.util.Date(now));
 
-        AppLogger.i("车辆迎宾", "车辆迎宾时间: " + welcomeTimeStr);
-        AppLogger.i("车辆迎宾", "钥匙开门/靠近唤醒生效，物理基准已建立 (登车态)");
+        AppLogger.i("电源与系统", "车辆迎宾时间: " + welcomeTimeStr);
+        AppLogger.i("电源与系统", "钥匙开门/靠近唤醒生效，物理基准已建立 (登车态)");
 
-        AppLogger.i("系统启动", "软件启动时间: " + startupTimeStr);
-        AppLogger.i("系统启动", "缤越COOL守护就绪 (PID: " + android.os.Process.myPid() + " | VHAL/Logcat双通道)");
+        AppLogger.i("电源与系统", "软件启动时间: " + startupTimeStr);
+        AppLogger.i("电源与系统", "缤越COOL守护就绪 (PID: " + android.os.Process.myPid() + " | VHAL/Logcat双通道)");
         String verName = app.onepve.geely2022.BuildConfig.VERSION_NAME;
         try {
             verName = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception ignored) {}
-        AppLogger.i("系统启动", "软件版本: " + verName);
-        AppLogger.i("系统启动", "车型平台: " + currentPlatform.getPlatformName() + " (" + currentPlatform.getPlatformCode() + ")");
+        AppLogger.i("电源与系统", "软件版本: " + verName);
+        AppLogger.i("电源与系统", "车型平台: " + currentPlatform.getPlatformName() + " (" + currentPlatform.getPlatformCode() + ")");
 
         // ── 语音资产空闲检测（不再开机第一刻就抢资源）──────────────────────────
         // 用户定的规矩：升级检测不是急事。刚开始上车那几十秒是要秒出声的时候，
@@ -962,7 +962,7 @@ public class VehicleAutomationService extends Service {
             if (cachedVolt >= 13.0f) {
                 latestBatteryVoltage = cachedVolt;
                 if (lastPowerMode < 0) lastPowerMode = 1; // 上次是运行状态，保守视为仍在运行
-                AppLogger.i("电源状态", "启动兜底：读缓存电压=" + cachedVolt + "V，lastPowerMode→1");
+                AppLogger.i("电源与系统", "启动兜底：读缓存电压=" + cachedVolt + "V，lastPowerMode→1");
             }
         }
 
@@ -1124,7 +1124,7 @@ public class VehicleAutomationService extends Service {
                     // 行程彻底结束：复位单次行程加油判定锁，为下次点火重新就绪
                     tripRefuelEvaluatedInThisTrip = false;
                     consecutiveValidOilSamples = 0;
-                    AppLogger.i("加油感知", "车辆已熄火下电，复位单次点火判定锁，等待下次点火判定。");
+                    AppLogger.i("行程油耗", "车辆已熄火下电，复位单次点火判定锁，等待下次点火判定。");
                     if (gearStateMachine != null) gearStateMachine.resetState();
                     if (driveModeManager != null) driveModeManager.resetState();
                     if (doorStateManager != null) doorStateManager.resetState();
@@ -1278,7 +1278,7 @@ public class VehicleAutomationService extends Service {
                         // 「通道根本没建起来」。这里如实记账，订阅缓冲区与实际建立次数一并留证。
                         sLogcatBuildCount++;
                         sLogcatBuf = "all";
-                        AppLogger.i("系统日志", "Logcat 实时监听守护线程已建立就绪");
+                        AppLogger.i("电源与系统", "Logcat 实时监听守护线程已建立就绪");
 
                         BufferedReader reader = new BufferedReader(new InputStreamReader(logcatProcess.getInputStream()), 1024);
                         String line;
@@ -1290,13 +1290,13 @@ public class VehicleAutomationService extends Service {
                                 //兜底10万行：远大于环形缓冲历史上限，正常绝不触发；只在时间戳格式异常时放行，避免通道永久静默
                                 if (drainLinesCount > 100000) {
                                     bufferDrained = true;
-                                    AppLogger.i("系统日志", "Logcat 历史缓冲抽干就绪 (跳过 " + drainLinesCount + " 行旧日志，时间栅栏兜底放行)，正式进入实时信号监听");
+                                    AppLogger.i("电源与系统", "Logcat 历史缓冲抽干就绪 (跳过 " + drainLinesCount + " 行旧日志，时间栅栏兜底放行)，正式进入实时信号监听");
                                 } else if (line.length() >= 18 && line.charAt(2) == '-' && line.charAt(5) == ' ') {
                                     // logcat -v time每行前18字符是 "MM-dd HH:mm:ss.SSS"，固定格式下字典序即时间序，直接字符串比较
                                     String stamp = line.substring(0, 18);
                                     if (stamp.compareTo(streamStartStamp) >= 0) {
                                         bufferDrained = true;
-                                        AppLogger.i("系统日志", "Logcat 历史缓冲抽干就绪 (跳过 " + drainLinesCount + " 行旧日志)，正式进入实时信号监听");
+                                        AppLogger.i("电源与系统", "Logcat 历史缓冲抽干就绪 (跳过 " + drainLinesCount + " 行旧日志)，正式进入实时信号监听");
                                     }
                                 }
                                 // 【v1.8.36 补回】历史段的行不参与实时信号解析，但它们正是开机以来的
@@ -1414,7 +1414,7 @@ public class VehicleAutomationService extends Service {
                             wheelHalFallbackActive = false;
                             Log.w(TAG, "方控 HAL 通道: CarPropertyManager 不可用，等待重试");
                             // v1.8.32.11：注册结果必须进助手自己的日志，否则车里看不到 HAL 到底有没有生效
-                            AppLogger.diag("方控通道", "HAL 未就绪：CarPropertyManager 拿不到，等 CarService 后再试");
+                            AppLogger.diag("方控按键", "HAL 未就绪：CarPropertyManager 拿不到，等 CarService 后再试");
                             return;
                         }
                         if (wheelHalChannel == null) {
@@ -1427,14 +1427,14 @@ public class VehicleAutomationService extends Service {
                             // 441825 实测抛的是 ClassNotFoundException（ROM 没这套 Car API），
                             // 却被写成「属性不可用」，等于把死路包装成可修的路。现在按真实原因分开记。
                             Log.w(TAG, "方控 HAL 通道: " + wheelHalChannel.getHealthSummary());
-                            AppLogger.diag("方控通道", "HAL 注册失败[" + app.onepve.geely2022.hal.HwKeyInputChannel.errorCodeName(err)
+                            AppLogger.diag("方控按键", "HAL 注册失败[" + app.onepve.geely2022.hal.HwKeyInputChannel.errorCodeName(err)
                                     + "] " + wheelHalChannel.getLastErrorDetail());
                             if (err == app.onepve.geely2022.hal.HwKeyInputChannel.ERR_CLASS_NOT_FOUND
                                     || err == app.onepve.geely2022.hal.HwKeyInputChannel.ERR_NO_SUCH_METHOD) {
                                 // 死路：本车 ROM 没有这套 Car API / 签名完全不匹配。
                                 // 再重试一万次也还是同样结果，只会白烧 CPU，直接标记永久不可用。
                                 wheelHalPermanentlyUnavailable = true;
-                                AppLogger.diag("方控通道", "HAL 判定为永久不可用（"
+                                AppLogger.diag("方控按键", "HAL 判定为永久不可用（"
                                         + app.onepve.geely2022.hal.HwKeyInputChannel.errorCodeName(err)
                                         + "），不再重试；方控只走日志管道+原厂广播");
                             }
@@ -1455,7 +1455,7 @@ public class VehicleAutomationService extends Service {
                         }, true);
                         Log.i(TAG, "方控 HAL 通道: HW_KEY_INPUT 常开监听已就位（与日志管道互为冗余）");
                         // v1.8.32.11：注册成功也必须留痕，否则从包里无法判断 HAL 到底走没走
-                        AppLogger.diag("方控通道", "HAL 注册成功：HW_KEY_INPUT 常开监听已就位，与日志管道互为冗余");
+                        AppLogger.diag("方控按键", "HAL 注册成功：HW_KEY_INPUT 常开监听已就位，与日志管道互为冗余");
                         app.onepve.geely2022.utils.KeySignalRecorder.recordChannelEvent(
                                 "方控 HAL 通道已就位（HW_KEY_INPUT 常开）");
                     } catch (Throwable t) {
@@ -1769,7 +1769,7 @@ public class VehicleAutomationService extends Service {
             } catch (Throwable t) {
                 // 铁律：时间栅栏解析失败 = 本行时间不可信。一律保守丢弃，绝不放行，
                 // 否则开机前的陈旧日志会趁格式异常倒灌进状态机翻旧账（门、车门、挡位全部误触发）。
-                app.onepve.geely2022.utils.AppLogger.w("日志管道",
+                app.onepve.geely2022.utils.AppLogger.w("电源与系统",
                         "时间栅栏解析失败，本行已丢弃: " + t.getMessage());
                 return;
             }
@@ -1943,7 +1943,7 @@ public class VehicleAutomationService extends Service {
                     // 【M12 修正】解析前先卡宽度：P_VEHICLE_GEAR 已限定 1~4 位十六进制，
                     // 这里再挡一道，超宽脏值直接记日志告警并弃用，不再交给 parseInt 抛异常被空 catch 吞掉。
                     if (hexStr.length() > 4) {
-                        AppLogger.w("挡位状态", "换挡报文十六进制宽度越界(" + hexStr.length() + " 位)，本行已弃用: " + hexStr);
+                        AppLogger.w("挡位与模式", "换挡报文十六进制宽度越界(" + hexStr.length() + " 位)，本行已弃用: " + hexStr);
                     } else {
                         int rawHex = Integer.parseInt(hexStr, 16);
                         int low = rawHex & 0x0F;
@@ -1959,7 +1959,7 @@ public class VehicleAutomationService extends Service {
                         // 改为「记录但不阻塞」：照常按低 4 位识别挡位，同时把完整原始值留痕，
                         // 等实车采到更多形态后即可凭日志判断高位到底是不是状态位。
                         if ((rawHex & 0xF0) != 0) {
-                            AppLogger.i("挡位状态", "换挡报文高位非零(原始值=" + hexStr + "，高位=0x"
+                            AppLogger.i("挡位与模式", "换挡报文高位非零(原始值=" + hexStr + "，高位=0x"
                                     + Integer.toHexString((rawHex >> 4) & 0x0F) + ")：按低 4 位识别为【"
                                     + (gearVal > 0 ? String.valueOf(gearVal) : "无效") + "】，高位语义未知仅留痕不拦截");
                         }
@@ -1968,7 +1968,7 @@ public class VehicleAutomationService extends Service {
             } catch (Exception e) {
                 // 【M12 修正】原来空 catch 静默吞异常，挡位报文解析失败时无迹可循。
                 // 换挡是车身联动与 360 的触发源，解析失败必须留痕才能定位。
-                AppLogger.w("挡位状态", "换挡报文解析异常，本行已弃用: " + e.getMessage());
+                AppLogger.w("挡位与模式", "换挡报文解析异常，本行已弃用: " + e.getMessage());
             }
         }
 
@@ -2046,7 +2046,7 @@ public class VehicleAutomationService extends Service {
                     return;
                 }
             } catch (Exception e) {
-                AppLogger.w("车门状态", "解析串口车门报文异常: " + e.getMessage() + " | line=" + line);
+                AppLogger.w("车门与尾门", "解析串口车门报文异常: " + e.getMessage() + " | line=" + line);
             }
         }
 
@@ -2196,7 +2196,7 @@ public class VehicleAutomationService extends Service {
                     //   实车报文恒为正数，当前无影响；此处遇到负号直接丢弃整条报文，
                     //   避免脏值污染 latestBatteryVoltage 导致熄火判断出错。
                     if (sub.startsWith("-")) {
-                        AppLogger.w("车身自动化", "【电瓶电压】报文为负数，已丢弃: " + sub);
+                        AppLogger.w("车身联动", "【电瓶电压】报文为负数，已丢弃: " + sub);
                     } else {
                     StringBuilder num = new StringBuilder();
                     for (int i = 0; i < sub.length(); i++) {
@@ -2545,7 +2545,7 @@ public class VehicleAutomationService extends Service {
     private void handlePowerState(int val, String rawLine) {
         if (val >= 100) {
             int bootReason = val - 100;
-            AppLogger.i("电源状态", "AP 冷启动原因=" + bootReason + " | " + rawLine.trim());
+            AppLogger.i("电源与系统", "AP 冷启动原因=" + bootReason + " | " + rawLine.trim());
             if (bootReason == 0 || bootReason == 1) {
                 // 用户上电或解锁 -> 默认认为主驾将登车，座椅状态机准备
                 doorStateManager.markDriverMayEnter();
@@ -2573,7 +2573,7 @@ public class VehicleAutomationService extends Service {
                 if (prevKey != 2) {
                     doorStateManager.markDriverInside();
                     doorStateManager.establishCurrentAsBaseline();
-                    AppLogger.i("电源状态", "钥匙 ON (key=2) -> 点火启动就绪 (尊重车速阈值，绝不提前起播)");
+                    AppLogger.i("电源与系统", "钥匙 ON (key=2) -> 点火启动就绪 (尊重车速阈值，绝不提前起播)");
                 }
             } else if (val == 0) {
                 if (prevKey != 0) {
@@ -2637,7 +2637,7 @@ public class VehicleAutomationService extends Service {
         String aggregate = "key=" + lastKeyState + " engine=" + lastEngineState + " powerMode=" + lastPowerMode;
         if (!aggregate.equals(lastPowerStateAggregate)) {
             lastPowerStateAggregate = aggregate;
-            AppLogger.i("电源状态", aggregate);
+            AppLogger.i("电源与系统", aggregate);
         }
     }
 
@@ -2888,13 +2888,13 @@ public class VehicleAutomationService extends Service {
                 JSONObject state = FuelManager.getLastFuelState(this);
                 double savedOil = state.optDouble("oil", -1.0);
                 if (savedOil > 0 && currentRemainingOilLiters >= savedOil + 4.0) {
-                    AppLogger.i("加油基准", "【保护低位基准】检测到当前油位(" + currentRemainingOilLiters + "L)显著高于上次快照(" + savedOil + "L)，跳过覆写防止抹平加油跃变！");
+                    AppLogger.i("行程油耗", "【保护低位基准】检测到当前油位(" + currentRemainingOilLiters + "L)显著高于上次快照(" + savedOil + "L)，跳过覆写防止抹平加油跃变！");
                     return;
                 }
             } catch (Throwable ignored) {}
 
             FuelManager.saveLastFuelState(this, currentRemainingOilLiters, currentTotalOdoKm);
-            AppLogger.i("加油基准", "【双保险第1重】" + triggerReason + "，预热保存当前油位快照: " + currentRemainingOilLiters + "L, 里程=" + currentTotalOdoKm + "km");
+            AppLogger.i("行程油耗", "【双保险第1重】" + triggerReason + "，预热保存当前油位快照: " + currentRemainingOilLiters + "L, 里程=" + currentTotalOdoKm + "km");
         }
     }
 
@@ -2935,20 +2935,20 @@ public class VehicleAutomationService extends Service {
                 double savedOil = state.optDouble("oil", -1.0);
                 if (savedOil > 0 && savedOil <= MAX_REASONABLE_FUEL_CAPACITY) {
                     double delta = currentOil - savedOil;
-                    AppLogger.i("加油感知", "【点火初检】读取上次熄火双保险基准=" + savedOil + "L，本次点火稳定油位=" + currentOil + "L (差值=" + delta + "L)");
+                    AppLogger.i("行程油耗", "【点火初检】读取上次熄火双保险基准=" + savedOil + "L，本次点火稳定油位=" + currentOil + "L (差值=" + delta + "L)");
                     if (delta >= MIN_REFUEL_DELTA_LITERS) {
                         double addedLiters = Math.round(delta * 10.0) / 10.0;
-                        AppLogger.i("加油感知", "【命中冷启动加油事件】检测到熄火加注: " + addedLiters + "L，静默入账！");
+                        AppLogger.i("行程油耗", "【命中冷启动加油事件】检测到熄火加注: " + addedLiters + "L，静默入账！");
                         autoRecordRefuelSilently(addedLiters, currentOil);
                         lastRefuelAutoRecordTime = now;
                     } else {
-                        AppLogger.i("加油感知", "【正常点火】未检测到有效加油跃变 (差值 " + delta + "L < " + MIN_REFUEL_DELTA_LITERS + "L)");
+                        AppLogger.i("行程油耗", "【正常点火】未检测到有效加油跃变 (差值 " + delta + "L < " + MIN_REFUEL_DELTA_LITERS + "L)");
                     }
                 } else {
-                    AppLogger.i("加油感知", "【首次启动/无历史基准】当前有效油位 " + currentOil + "L 已作为下次基准");
+                    AppLogger.i("行程油耗", "【首次启动/无历史基准】当前有效油位 " + currentOil + "L 已作为下次基准");
                 }
             } catch (Throwable t) {
-                AppLogger.w("加油感知", "读取上次油位基准失败: " + t.getMessage());
+                AppLogger.w("行程油耗", "读取上次油位基准失败: " + t.getMessage());
             }
             parkedBaselineOil = currentOil;
             return;
@@ -2984,7 +2984,7 @@ public class VehicleAutomationService extends Service {
                                 provisionalRefuelRecordId = autoRecordRefuelSilently(addedLiters, currentOil);
                                 provisionalRecordedFuelAfter = currentOil;
                                 lastRefuelAutoRecordTime = now;
-                                AppLogger.i("加油感知", "【P挡稳态15秒初次微记账已生成】加前=" + parkedBaselineOil + "L, 加后=" + currentOil + "L, 加注量=" + addedLiters + "L (待离场D挡终审)");
+                                AppLogger.i("行程油耗", "【P挡稳态15秒初次微记账已生成】加前=" + parkedBaselineOil + "L, 加后=" + currentOil + "L, 加注量=" + addedLiters + "L (待离场D挡终审)");
                             }
                         }
                     }
@@ -3013,11 +3013,11 @@ public class VehicleAutomationService extends Service {
                 // 离场前加油员又追加了注油量（例如轮流一圈后补枪凑整）
                 double newAdded = Math.round((currentOil - parkedBaselineOil) * 10.0) / 10.0;
                 updateAutoRecordSilently(provisionalRefuelRecordId, newAdded, currentOil);
-                AppLogger.i("加油感知", "【" + triggerSource + "】检测到油量追加，自动微调更新台账: " + provisionalRecordedFuelAfter + "L -> " + currentOil + "L, 修正加注量=" + newAdded + "L");
+                AppLogger.i("行程油耗", "【" + triggerSource + "】检测到油量追加，自动微调更新台账: " + provisionalRecordedFuelAfter + "L -> " + currentOil + "L, 修正加注量=" + newAdded + "L");
                 parkedBaselineOil = currentOil;
             } else {
                 // 油量一致或微小晃动波动（±0.5L 内），终审确认无误！
-                AppLogger.i("加油感知", "【" + triggerSource + "】油量与微记账一致，终审归档确认: 加注=" + provisionalRecordedFuelAfter + "L");
+                AppLogger.i("行程油耗", "【" + triggerSource + "】油量与微记账一致，终审归档确认: 加注=" + provisionalRecordedFuelAfter + "L");
                 parkedBaselineOil = Math.max(provisionalRecordedFuelAfter, currentOil);
             }
             FuelManager.saveLastFuelState(this, parkedBaselineOil, currentTotalOdoKm);
@@ -3031,7 +3031,7 @@ public class VehicleAutomationService extends Service {
             double delta = highOil - parkedBaselineOil;
             if (delta >= MIN_REFUEL_DELTA_LITERS && delta <= MAX_REASONABLE_FUEL_CAPACITY) {
                 double addedLiters = Math.round(delta * 10.0) / 10.0;
-                AppLogger.i("加油感知", "【" + triggerSource + "·秒级保底入账】加前基准=" + parkedBaselineOil + "L, 加后基准=" + highOil + "L, 加注量=" + addedLiters + "L");
+                AppLogger.i("行程油耗", "【" + triggerSource + "·秒级保底入账】加前基准=" + parkedBaselineOil + "L, 加后基准=" + highOil + "L, 加注量=" + addedLiters + "L");
                 autoRecordRefuelSilently(addedLiters, highOil);
                 lastRefuelAutoRecordTime = System.currentTimeMillis();
                 parkedBaselineOil = highOil;
@@ -3091,7 +3091,7 @@ public class VehicleAutomationService extends Service {
 
             FuelManager.addRecord(this, record);
             app.onepve.geely2022.MainActivity.requestFuelDataRefresh();
-            AppLogger.i("加油感知", "【智能静默微记账成功】ID=" + recordId + ", 加油=" + addedLiters + "L, 当前总里程=" + odo + "km, 预估金额=" + amount + "元(免打扰入账)");
+            AppLogger.i("行程油耗", "【智能静默微记账成功】ID=" + recordId + ", 加油=" + addedLiters + "L, 当前总里程=" + odo + "km, 预估金额=" + amount + "元(免打扰入账)");
             return recordId;
         } catch (Throwable t) {
             Log.e(TAG, "静默生成加油记录失败: " + t.getMessage());
@@ -3120,7 +3120,7 @@ public class VehicleAutomationService extends Service {
                     r.put("is_full", newCurrentOil >= (capacity - 3.0));
                     FuelManager.updateRecord(this, r);
                     app.onepve.geely2022.MainActivity.requestFuelDataRefresh();
-                    AppLogger.i("加油感知", "【D挡起步终审校准完成】台账 ID=" + recordId + " 微调更新: 加油=" + newAddedLiters + "L, 修正金额=" + amount + "元");
+                    AppLogger.i("行程油耗", "【D挡起步终审校准完成】台账 ID=" + recordId + " 微调更新: 加油=" + newAddedLiters + "L, 修正金额=" + amount + "元");
                     break;
                 }
             }
@@ -3635,7 +3635,7 @@ public class VehicleAutomationService extends Service {
     public void resumeSpecificMediaPackage(String targetPkg) {
         if (targetPkg == null || targetPkg.isEmpty()) return;
         try {
-            AppLogger.i("音频通道", "正在定向恢复此前播放的媒体应用: " + targetPkg);
+            AppLogger.i("音频与蓝牙", "正在定向恢复此前播放的媒体应用: " + targetPkg);
             // 1. 尝试 MediaController.play()
             try {
                 MediaSessionManager msm = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
@@ -3645,57 +3645,57 @@ public class VehicleAutomationService extends Service {
                         for (MediaController mc : controllers) {
                             if (mc != null && targetPkg.equals(mc.getPackageName())) {
                                 mc.getTransportControls().play();
-                                AppLogger.i("音频通道", "已通过 MediaController 下发 play(): " + targetPkg);
+                                AppLogger.i("音频与蓝牙", "已通过 MediaController 下发 play(): " + targetPkg);
                                 break;
                             }
                         }
                     }
                 }
             } catch (Throwable t) {
-                AppLogger.w("音频通道", "MediaController play 异常: " + t.getMessage());
+                AppLogger.w("音频与蓝牙", "MediaController play 异常: " + t.getMessage());
             }
 
             // 2. 针对第三方播放器（如 QQ 音乐车机版）下发专属广播与 AIDL 直通起播，确保 100% 成功起播
             if ("com.tencent.qqmusiccar".equals(targetPkg)) {
                 try {
                     QQMusicCarController.getInstance(this).resumeMusic();
-                    AppLogger.i("音频通道", "已向 QQ 音乐发送 AIDL resumeMusic 直通播放指令");
+                    AppLogger.i("音频与蓝牙", "已向 QQ 音乐发送 AIDL resumeMusic 直通播放指令");
                 } catch (Throwable t) {
-                    AppLogger.w("音频通道", "QQ 音乐 AIDL resumeMusic 异常: " + t.getMessage());
+                    AppLogger.w("音频与蓝牙", "QQ 音乐 AIDL resumeMusic 异常: " + t.getMessage());
                 }
                 try {
                     Intent playIntent = new Intent("com.tencent.qqmusiccar.action.PLAY");
                     playIntent.setPackage("com.tencent.qqmusiccar");
                     sendBroadcast(playIntent);
-                    AppLogger.i("音频通道", "已向 QQ 音乐发送 com.tencent.qqmusiccar.action.PLAY 专属播放广播");
+                    AppLogger.i("音频与蓝牙", "已向 QQ 音乐发送 com.tencent.qqmusiccar.action.PLAY 专属播放广播");
                 } catch (Throwable t) {
-                    AppLogger.w("音频通道", "发送 QQ 音乐播放广播异常: " + t.getMessage());
+                    AppLogger.w("音频与蓝牙", "发送 QQ 音乐播放广播异常: " + t.getMessage());
                 }
             }
 
             // 3. 通用兜底：下发 KEYCODE_MEDIA_PLAY 播放按键
             try {
                 new SteeringWheelKeyManager(this).sendMediaKeyEventPublic(KeyEvent.KEYCODE_MEDIA_PLAY);
-                AppLogger.i("音频通道", "已向系统下发 KEYCODE_MEDIA_PLAY 确认播放恢复");
+                AppLogger.i("音频与蓝牙", "已向系统下发 KEYCODE_MEDIA_PLAY 确认播放恢复");
             } catch (Throwable t) {
-                AppLogger.w("音频通道", "下发 KEYCODE_MEDIA_PLAY 异常: " + t.getMessage());
+                AppLogger.w("音频与蓝牙", "下发 KEYCODE_MEDIA_PLAY 异常: " + t.getMessage());
             }
         } catch (Throwable t) {
-            AppLogger.w("音频通道", "定向恢复异常: " + t.getMessage());
+            AppLogger.w("音频与蓝牙", "定向恢复异常: " + t.getMessage());
         }
     }
 
     public void pauseMediaPlaybackForAudioInterruption() {
         try {
             new SteeringWheelKeyManager(this).sendMediaKeyEventPublic(KeyEvent.KEYCODE_MEDIA_PAUSE);
-            AppLogger.i("音频通道", "微信发语音/录音建立，已下发 KEYCODE_MEDIA_PAUSE 保证环境安静");
+            AppLogger.i("音频与蓝牙", "微信发语音/录音建立，已下发 KEYCODE_MEDIA_PAUSE 保证环境安静");
         } catch (Throwable t) {
-            AppLogger.w("音频通道", "pauseMediaPlaybackForAudioInterruption 异常: " + t.getMessage());
+            AppLogger.w("音频与蓝牙", "pauseMediaPlaybackForAudioInterruption 异常: " + t.getMessage());
         }
     }
 
     public void resumeMediaPlaybackAfterAudioInterruption() {
-        AppLogger.i("音频通道", "微信语音结束，保持当前播放器既有状态，绝不强行起播");
+        AppLogger.i("音频与蓝牙", "微信语音结束，保持当前播放器既有状态，绝不强行起播");
     }
 
     public void warmUpTargetMediaService() {

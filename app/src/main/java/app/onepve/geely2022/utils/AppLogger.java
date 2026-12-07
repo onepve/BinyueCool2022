@@ -50,132 +50,35 @@ public class AppLogger {
         DEFAULT_MODULE_STATES.put("音频与蓝牙", false);
         DEFAULT_MODULE_STATES.put("专车语音", false);
         DEFAULT_MODULE_STATES.put("屏保与主题", false);
-        DEFAULT_MODULE_STATES.put("电源与系统", false);
+        // 【2026-12-07 D 步】电源与系统升为开机自检基线，必须常驻（开机记录不受开关过滤）
+        DEFAULT_MODULE_STATES.put("电源与系统", true);
         DEFAULT_MODULE_STATES.put("行程油耗", false);
     }
 
     // 旧标签智能收敛映射表：杜绝散落的 40+ 标签脱离开关管控
-    private static final java.util.Map<String, String> MODULE_MAPPING = new java.util.HashMap<>();
-    static {
-        // 车身联动
-        MODULE_MAPPING.put("安全守护", "车身联动");
-        MODULE_MAPPING.put("车身状态", "车身联动");
-
-        // 挡位与模式
-        MODULE_MAPPING.put("挡位状态", "挡位与模式");
-        MODULE_MAPPING.put("驾驶模式", "挡位与模式");
-
-        // 车门与尾门
-        MODULE_MAPPING.put("车门状态", "车门与尾门");
-
-        // 方控按键
-        MODULE_MAPPING.put("方控设置", "方控按键");
-
-        // 音频与蓝牙
-        MODULE_MAPPING.put("蓝牙音频", "音频与蓝牙");
-        MODULE_MAPPING.put("音频通道", "音频与蓝牙");
-        MODULE_MAPPING.put("音频路由", "音频与蓝牙");
-        MODULE_MAPPING.put("声音设置", "音频与蓝牙");
-
-        // 专车语音
-        MODULE_MAPPING.put("语音播报", "专车语音");
-        MODULE_MAPPING.put("语音资产", "专车语音");
-
-        // 屏保与主题 (纠正原先屏保跑到电源状态的错位)
-        MODULE_MAPPING.put("车机屏保", "屏保与主题");
-        MODULE_MAPPING.put("兔子主题", "屏保与主题");
-        MODULE_MAPPING.put("车机主题", "屏保与主题");
-        MODULE_MAPPING.put("开机自愈", "屏保与主题");
-
-        // 电源与系统
-        MODULE_MAPPING.put("电源状态", "电源与系统");
-        MODULE_MAPPING.put("系统电源", "电源与系统");
-        MODULE_MAPPING.put("开机守护", "电源与系统");
-        MODULE_MAPPING.put("更新守护", "电源与系统");
-        MODULE_MAPPING.put("更新下载", "电源与系统");
-        MODULE_MAPPING.put("应用管理", "电源与系统");
-        MODULE_MAPPING.put("应用冻结", "电源与系统");
-        MODULE_MAPPING.put("应用安装", "电源与系统");
-        MODULE_MAPPING.put("应用商店", "电源与系统");
-        MODULE_MAPPING.put("应用权限", "电源与系统");
-        MODULE_MAPPING.put("应用启动", "电源与系统");
-        MODULE_MAPPING.put("应用监听", "电源与系统");
-        MODULE_MAPPING.put("安装自愈", "电源与系统");
-        MODULE_MAPPING.put("白名单", "电源与系统");
-        MODULE_MAPPING.put("防覆写锁", "电源与系统");
-        MODULE_MAPPING.put("系统导航", "电源与系统");
-        MODULE_MAPPING.put("系统状态", "电源与系统");
-        MODULE_MAPPING.put("系统设置", "电源与系统");
-        MODULE_MAPPING.put("系统退出", "电源与系统");
-        MODULE_MAPPING.put("悬浮胶囊", "电源与系统");
-        MODULE_MAPPING.put("座舱自动化", "电源与系统");
-        MODULE_MAPPING.put("系统日志", "电源与系统");
-
-        // 【2026-12-07 守护日志整理 A 步补全】
-        // 实测全仓 57 个标签里有 19 个没进映射表，全部静默落到「电源与系统」默认桶：
-        // 后果是「行程油耗」「加油感知」被当成电源日志，开关一关就丢，
-        // 而「方控通道/方控按键学习」与「方控按键」分家，搜方控看不全。
-        // 这里按职责边界图的 L2 功能域归位，标签与功能域包名一一对应。
-
-        // 车身联动（引擎盖属车身，车身自动化与车身联动同域）
-        MODULE_MAPPING.put("车身自动化", "车身联动");
-        MODULE_MAPPING.put("引擎盖", "车身联动");
-
-        // 挡位与模式
-        MODULE_MAPPING.put("挡位状态", "挡位与模式");
-
-        // 车门与尾门（预留）
-
-        // 方控按键（方控 5 个名字全部归一，搜一个词看全）
-        MODULE_MAPPING.put("方控通道", "方控按键");
-        MODULE_MAPPING.put("方控按键学习", "方控按键");
-        MODULE_MAPPING.put("方控自定义列表", "方控按键");
-        MODULE_MAPPING.put("报文学习", "方控按键");
-
-        // 专车语音
-        MODULE_MAPPING.put("语音试听", "专车语音");
-        MODULE_MAPPING.put("语音主题包迁移", "专车语音");
-
-        // 屏保与主题（下载目录迁移属主题文件操作）
-        MODULE_MAPPING.put("下载目录迁移", "屏保与主题");
-
-        // 电源与系统
-        MODULE_MAPPING.put("启动耗时", "电源与系统");
-        MODULE_MAPPING.put("日志管道", "电源与系统");
-        MODULE_MAPPING.put("命令执行", "电源与系统");
-        MODULE_MAPPING.put("特权执行", "电源与系统");
-        MODULE_MAPPING.put("ADB", "电源与系统");
-        MODULE_MAPPING.put("手机指令", "电源与系统");
-        MODULE_MAPPING.put("网络中枢", "电源与系统");
-
-        // 行程油耗（原本无对应开关项，新增独立域）
-        MODULE_MAPPING.put("行程油耗", "行程油耗");
-        MODULE_MAPPING.put("加油感知", "行程油耗");
-        MODULE_MAPPING.put("加油基准", "行程油耗");
-    }
+    // 【2026-12-07 D 步】旧标签映射表已整体删除。
+    // 全仓 383 处调用点已全部改用 9 大规范分类名，不再需要运行时兜底映射。
+    // 映射表原本是为「散乱标签脱离开关管控」兜底，现在标签已收敛，映射表即死代码。
 
     /**
      * 判断是否为每次开机自检必显的基准模块（不受任何开关控制，永久记录）
+     * 【2026-12-07 D 步】标签已收敛为 9 大规范分类，开机自启相关记录统一归入
+     * 「电源与系统」。本车型专用版不存在跨车型自启兼容问题，无需再为旧标签单独常驻；
+     * 但「电源与系统」本身必须常驻，否则开机记录会被开关过滤掉。
      */
     public static boolean isSystemBaseline(String module) {
-        // 冷启动取证必须无条件常驻：车主反馈「开机没自启」时，
-        // 唯一能回答这个问题的就是开机那几行记录。
-        // 原先「自启判定」「开机守护」被折进「电源与系统」，而该模块默认关闭，
-        // 结果是自启了也没留下任何痕迹，问题永远查不清。这几类归入基础自检，不受开关过滤。
         if (module == null) return false;
-        String norm = module.trim();
-        if ("车辆迎宾".equals(norm) || "系统启动".equals(norm) || "屏幕采集".equals(norm)) return true;
-        // 开机/自启/解锁相关的取证标签一律常驻
-        return norm.startsWith("开机") || norm.startsWith("自启") || norm.startsWith("解锁");
+        return "电源与系统".equals(module.trim());
     }
 
+    /**
+     * 【2026-12-07 D 步】分类名规范化：只接受 9 大规范分类，其余一律归入「电源与系统」。
+     * 调用点已全部改用规范名，此处仅为防御——防止将来有人手写散乱标签脱离开关管控。
+     */
     public static String normalizeModule(String module) {
-        if (module == null || module.trim().isEmpty()) return "系统启动";
+        if (module == null || module.trim().isEmpty()) return "电源与系统";
         String trimmed = module.trim();
-        if (isSystemBaseline(trimmed)) return trimmed;
-        if (KNOWN_MODULES.contains(trimmed)) return trimmed;
-        String mapped = MODULE_MAPPING.get(trimmed);
-        return mapped != null ? mapped : "电源与系统";
+        return KNOWN_MODULES.contains(trimmed) ? trimmed : "电源与系统";
     }
 
     public static void init(android.content.Context ctx) {
@@ -230,6 +133,8 @@ public class AppLogger {
     public static void setModuleEnabled(String module, boolean enabled) {
         if (appContext == null) return;
         String norm = normalizeModule(module);
+        // 开机自检基线常驻：不允许通过接口关闭，否则开机记录丢失，问题无法排查
+        if (!enabled && isSystemBaseline(norm)) return;
         android.content.SharedPreferences prefs = app.onepve.geely2022.utils.PrefUtils.getAppPreferences(appContext);
         if (prefs == null) return;
         prefs.edit().putBoolean(norm, enabled).apply();

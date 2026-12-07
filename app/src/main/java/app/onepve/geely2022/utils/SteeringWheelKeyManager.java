@@ -462,7 +462,7 @@ public class SteeringWheelKeyManager {
                 }
             }
         } catch (Throwable t) {
-            AppLogger.w("方控自定义列表", "解析自定义映射表异常: " + t.getMessage());
+            AppLogger.w("方控按键", "解析自定义映射表异常: " + t.getMessage());
         }
 
         if (targetAction == null || targetAction.isEmpty() || ACTION_DEFAULT.equals(targetAction)) {

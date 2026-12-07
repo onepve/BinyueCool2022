@@ -68,7 +68,7 @@ public class NetworkPolicyManager {
                 break;
         }
         ed.apply();
-        AppLogger.i("网络中枢", "已更新开机连接策略: type=" + type + ", policy=" + policy);
+        AppLogger.i("电源与系统", "已更新开机连接策略: type=" + type + ", policy=" + policy);
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -139,7 +139,7 @@ public class NetworkPolicyManager {
                     attempted = true;
                 }
             } catch (Throwable t) {
-                AppLogger.w("网络中枢", "WifiManager 切换失败，改走系统命令: " + t.getMessage());
+                AppLogger.w("电源与系统", "WifiManager 切换失败，改走系统命令: " + t.getMessage());
             }
         }
         if (!attempted) {
@@ -148,7 +148,7 @@ public class NetworkPolicyManager {
         }
         // 一律回读真实状态：没切成功就如实返回 false，由前端展示「车机拒绝切换」
         boolean actual = isWifiEnabled(ctx);
-        AppLogger.i("网络中枢", "主动切换 Wi-Fi -> " + enable + "，实际状态=" + actual);
+        AppLogger.i("电源与系统", "主动切换 Wi-Fi -> " + enable + "，实际状态=" + actual);
         return actual == enable;
     }
 
@@ -168,20 +168,20 @@ public class NetworkPolicyManager {
                 if (enable) adapter.enable();
                 else adapter.disable();
             } catch (Throwable t) {
-                AppLogger.w("网络中枢", "蓝牙适配器切换失败，改走系统命令: " + t.getMessage());
+                AppLogger.w("电源与系统", "蓝牙适配器切换失败，改走系统命令: " + t.getMessage());
             }
         } else {
             // Android 13+ / 无适配器：只能走车机 root 通道
             SystemUtils.executeWithTimeout(ctx, "service call bluetooth_manager " + (enable ? "6" : "8"), 600);
         }
         boolean actual = isBluetoothEnabled();
-        AppLogger.i("网络中枢", "主动切换蓝牙 -> " + enable + "，实际状态=" + actual);
+        AppLogger.i("电源与系统", "主动切换蓝牙 -> " + enable + "，实际状态=" + actual);
         return actual == enable;
     }
 
     public static boolean setHotspotEnabled(Context ctx, boolean enable) {
         if (ctx == null) return false;
-        AppLogger.i("网络中枢", "主动切换热点分享 -> " + enable);
+        AppLogger.i("电源与系统", "主动切换热点分享 -> " + enable);
         try {
             ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (enable) {
@@ -366,9 +366,9 @@ public class NetworkPolicyManager {
 
                     // 热点由原厂设置管控，开机策略仅管理 Wi-Fi 与蓝牙
 
-                    AppLogger.i("网络中枢", "开机网络与外设连接策略执行完成，线程退出");
+                    AppLogger.i("电源与系统", "开机网络与外设连接策略执行完成，线程退出");
                 } catch (Throwable t) {
-                    AppLogger.w("网络中枢", "开机策略执行异常: " + t.getMessage());
+                    AppLogger.w("电源与系统", "开机策略执行异常: " + t.getMessage());
                 } finally {
                     sBootWorkerRunning.set(false);
                 }

@@ -700,7 +700,7 @@ public class VehicleVoicePlayer {
             }
             Log.i(TAG, "Builtin voice assets synced (force=" + force + ", verChanged=" + versionChanged
                     + "), updated=" + count + ", skipped=" + skipped);
-            AppLogger.i("语音资产", "内置语音升级核对完成: 重写=" + count + "个, 大小一致跳过=" + skipped
+            AppLogger.i("专车语音", "内置语音升级核对完成: 重写=" + count + "个, 大小一致跳过=" + skipped
                     + "个, 版本号=" + code);
             return count;
         } catch (Exception e) {
@@ -858,12 +858,12 @@ public class VehicleVoicePlayer {
             File f = resolveExistingAudioFile(path);
             if (f != null && f.exists() && f.length() > 0) {
                 Log.i(TAG, "Playing explicit custom audio file: " + f.getAbsolutePath());
-                AppLogger.i("语音播报", "试听用户指定文件: " + f.getAbsolutePath());
+                AppLogger.i("专车语音", "试听用户指定文件: " + f.getAbsolutePath());
                 playAudioFile(f, f.getName());
                 return;
             }
             Log.w(TAG, "Custom audio file missing: " + path);
-            AppLogger.w("语音播报", "用户指定试听文件不存在: " + path);
+            AppLogger.w("专车语音", "用户指定试听文件不存在: " + path);
             return;
         }
 
@@ -918,15 +918,15 @@ public class VehicleVoicePlayer {
                 File customPrefFile = resolveExistingAudioFile(customPath);
                 if (customPrefFile != null && customPrefFile.exists() && customPrefFile.length() > 0) {
                     Log.i(TAG, "Playing resolved custom user audio file: " + customPrefFile.getAbsolutePath());
-                    AppLogger.i("语音播报", "触发播放[自定义绑定]: " + customPrefFile.getName() + " (" + fallbackText + ")");
+                    AppLogger.i("专车语音", "触发播放[自定义绑定]: " + customPrefFile.getName() + " (" + fallbackText + ")");
                     playAudioFile(customPrefFile, voiceFileName);
                     return;
                 } else {
-                    AppLogger.w("语音播报", "用户绑定的自定义音频物理文件未找到: " + customPath);
+                    AppLogger.w("专车语音", "用户绑定的自定义音频物理文件未找到: " + customPath);
                 }
             }
         } catch (Exception e) {
-            AppLogger.w("语音播报", "解析用户自定义音频异常: " + e.getMessage());
+            AppLogger.w("专车语音", "解析用户自定义音频异常: " + e.getMessage());
         }
 
         // 2. 外部独立专属座舱语音目录优先 (/sdcard/GeelyPilot/voices/ 物理隔离，永不受 Download 清空影响)
@@ -976,7 +976,7 @@ public class VehicleVoicePlayer {
 
         if (targetFile != null && targetFile.length() > 0) {
             Log.i(TAG, "Playing external audio file: " + targetFile.getAbsolutePath());
-            AppLogger.i("语音播报", "触发播放[主题音频]: " + targetFile.getName() + " (" + fallbackText + ")");
+            AppLogger.i("专车语音", "触发播放[主题音频]: " + targetFile.getName() + " (" + fallbackText + ")");
             playAudioFile(targetFile, voiceFileName);
             return;
         }
@@ -985,7 +985,7 @@ public class VehicleVoicePlayer {
         File localAssetFile = getLocalAssetFile(voiceFileName);
         if (localAssetFile != null && localAssetFile.exists() && localAssetFile.length() > 0) {
             Log.i(TAG, "Playing local asset audio: " + localAssetFile.getAbsolutePath());
-            AppLogger.i("语音播报", "触发播放[官方原声]: " + voiceFileName + " (" + fallbackText + ")");
+            AppLogger.i("专车语音", "触发播放[官方原声]: " + voiceFileName + " (" + fallbackText + ")");
             playAudioFile(localAssetFile, voiceFileName);
             return;
         }
@@ -1017,7 +1017,7 @@ public class VehicleVoicePlayer {
                 }
             }
             if (target.exists() && target.length() > 0) {
-                AppLogger.i("语音资产", "按需补齐缺失音频: " + voiceFileName);
+                AppLogger.i("专车语音", "按需补齐缺失音频: " + voiceFileName);
                 return target;
             }
         } catch (Exception ignored) {}
@@ -1120,7 +1120,7 @@ public class VehicleVoicePlayer {
                     } catch (Exception ignored) {}
                     mp.start();
                     notifyArbiterStarted(arbiterGen);
-                    AppLogger.i("语音播报", "真实音频起播 | 文件=" + file.getName());
+                    AppLogger.i("专车语音", "真实音频起播 | 文件=" + file.getName());
                     Log.i(TAG, "MediaPlayer started successfully for " + file.getName());
                 } catch (Exception e) {
                     Log.e(TAG, "playAudioFile failed: " + e.getMessage(), e);
@@ -1156,7 +1156,7 @@ public class VehicleVoicePlayer {
                 @Override
                 public void onStarted() {
                     notifyArbiterStarted(arbiterGen);
-                    AppLogger.i("语音播报", "纯软解播放启动[JLayer]: " + file.getName());
+                    AppLogger.i("专车语音", "纯软解播放启动[JLayer]: " + file.getName());
                 }
 
                 @Override
@@ -1169,7 +1169,7 @@ public class VehicleVoicePlayer {
                 public void onError(String message) {
                     abandonAudioFocus();
                     notifyArbiterFinishedIfCurrent(arbiterGen);
-                    AppLogger.w("语音播报", "纯软解播放异常: " + message);
+                    AppLogger.w("专车语音", "纯软解播放异常: " + message);
                 }
             });
         } catch (Throwable t) {

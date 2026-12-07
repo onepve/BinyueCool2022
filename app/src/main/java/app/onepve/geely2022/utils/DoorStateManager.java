@@ -95,7 +95,7 @@ public class DoorStateManager {
         // 铁律：绝对不清除 lastVoiceTime 和 lastTimeFL/FR/RL/RR 硬件物理防抖！
         // 彻底杜绝点火熄火电源模式跳变时防抖被清空导致连续连报！
         if (changed) {
-            AppLogger.i("车门状态", "熄火休眠复位: 四门乘员感知状态机重置归位");
+            AppLogger.i("车门与尾门", "熄火休眠复位: 四门乘员感知状态机重置归位");
         }
     }
 
@@ -108,7 +108,7 @@ public class DoorStateManager {
         lastTimeRR = now;
         isBaselineEstablished = true;
         isDriverInside = true;
-        AppLogger.i("车门状态", "点火通电基准吸收对齐: FL=" + currentFL + ", FR=" + currentFR + ", RL=" + currentRL + ", RR=" + currentRR);
+        AppLogger.i("车门与尾门", "点火通电基准吸收对齐: FL=" + currentFL + ", FR=" + currentFR + ", RL=" + currentRL + ", RR=" + currentRR);
     }
 
     /** 车辆点火/上电/运行中：主驾一定在车内，避免"车门已打开"被误判为上车 */
@@ -116,7 +116,7 @@ public class DoorStateManager {
         if (!isDriverInside) {
             isDriverInside = true;
             doorActionIntent.put("FL", INTENT_NONE);
-            AppLogger.i("车门状态", "点火/上电确认 -> 主驾已就坐基准建立");
+            AppLogger.i("车门与尾门", "点火/上电确认 -> 主驾已就坐基准建立");
         }
     }
 
@@ -124,7 +124,7 @@ public class DoorStateManager {
     public synchronized void markDriverMayEnter() {
         isDriverInside = false;
         doorActionIntent.put("FL", INTENT_NONE);
-        AppLogger.i("车门状态", "冷启动/解锁 -> 主驾待登车基准建立");
+        AppLogger.i("车门与尾门", "冷启动/解锁 -> 主驾待登车基准建立");
     }
 
     /**
@@ -156,7 +156,7 @@ public class DoorStateManager {
             lastTimeRL = now;
             lastTimeRR = now;
             isBaselineEstablished = true;
-            AppLogger.i("车门状态", "四门物理基准静默建立: FL=" + currentFL + ", FR=" + currentFR + ", RL=" + currentRL + ", RR=" + currentRR);
+            AppLogger.i("车门与尾门", "四门物理基准静默建立: FL=" + currentFL + ", FR=" + currentFR + ", RL=" + currentRL + ", RR=" + currentRR);
             if (listener != null) {
                 listener.onDoorStateChanged(currentFL, currentFR, currentRL, currentRR);
             }
@@ -169,7 +169,7 @@ public class DoorStateManager {
         if (fl >= 0 && fl != currentFL && (now - lastTimeFL > DOOR_PHYSICAL_DEBOUNCE_MS)) {
             lastTimeFL = now;
             changed = true;
-            AppLogger.i("车门状态", "FL 状态跃变: " + currentFL + " -> " + fl + " | 防抖窗口已过=" + (now - lastTimeFL) + "ms");
+            AppLogger.i("车门与尾门", "FL 状态跃变: " + currentFL + " -> " + fl + " | 防抖窗口已过=" + (now - lastTimeFL) + "ms");
             handleDoorTransition("FL", "主驾", fl, currentFL, universalMode, voiceMasterSwitch, prefs);
             currentFL = fl;
         }
@@ -178,7 +178,7 @@ public class DoorStateManager {
         if (fr >= 0 && fr != currentFR && (now - lastTimeFR > DOOR_PHYSICAL_DEBOUNCE_MS)) {
             lastTimeFR = now;
             changed = true;
-            AppLogger.i("车门状态", "FR 状态跃变: " + currentFR + " -> " + fr + " | 防抖窗口已过=" + (now - lastTimeFR) + "ms");
+            AppLogger.i("车门与尾门", "FR 状态跃变: " + currentFR + " -> " + fr + " | 防抖窗口已过=" + (now - lastTimeFR) + "ms");
             handleDoorTransition("FR", "副驾", fr, currentFR, universalMode, voiceMasterSwitch, prefs);
             currentFR = fr;
         }
@@ -187,7 +187,7 @@ public class DoorStateManager {
         if (rl >= 0 && rl != currentRL && (now - lastTimeRL > DOOR_PHYSICAL_DEBOUNCE_MS)) {
             lastTimeRL = now;
             changed = true;
-            AppLogger.i("车门状态", "RL 状态跃变: " + currentRL + " -> " + rl + " | 防抖窗口已过=" + (now - lastTimeRL) + "ms");
+            AppLogger.i("车门与尾门", "RL 状态跃变: " + currentRL + " -> " + rl + " | 防抖窗口已过=" + (now - lastTimeRL) + "ms");
             handleDoorTransition("RL", "左后", rl, currentRL, universalMode, voiceMasterSwitch, prefs);
             currentRL = rl;
         }
@@ -196,7 +196,7 @@ public class DoorStateManager {
         if (rr >= 0 && rr != currentRR && (now - lastTimeRR > DOOR_PHYSICAL_DEBOUNCE_MS)) {
             lastTimeRR = now;
             changed = true;
-            AppLogger.i("车门状态", "RR 状态跃变: " + currentRR + " -> " + rr + " | 防抖窗口已过=" + (now - lastTimeRR) + "ms");
+            AppLogger.i("车门与尾门", "RR 状态跃变: " + currentRR + " -> " + rr + " | 防抖窗口已过=" + (now - lastTimeRR) + "ms");
             handleDoorTransition("RR", "右后", rr, currentRR, universalMode, voiceMasterSwitch, prefs);
             currentRR = rr;
         }
@@ -220,7 +220,7 @@ public class DoorStateManager {
         String voiceKey = doorCode + "_" + newSts;
         Long last = lastVoiceTime.get(voiceKey);
         if (last != null && (now - last) < DOOR_VOICE_DEBOUNCE_MS) {
-            AppLogger.i("车门状态", "同门同动作 1.5s 内重复触发，已抑制: " + doorName + (newSts == 1 ? "开" : "关"));
+            AppLogger.i("车门与尾门", "同门同动作 1.5s 内重复触发，已抑制: " + doorName + (newSts == 1 ? "开" : "关"));
             return;
         }
         lastVoiceTime.put(voiceKey, now);
@@ -230,14 +230,14 @@ public class DoorStateManager {
 
         if (newSts == 1) { // ============ 【开门动作】 ============
             if (isDriving) {
-                AppLogger.w("车门状态", "【安全提示】行车中 " + doorName + "车门打开！触发安全提醒");
+                AppLogger.w("车门与尾门", "【安全提示】行车中 " + doorName + "车门打开！触发安全提醒");
                 if (voiceMasterSwitch && voicePlayer != null) {
                     voicePlayer.play("door_open.mp3", doorName + "车门未关好");
                 }
                 return;
             }
 
-            AppLogger.i("车门状态", doorName + "车门已打开 | 即将触发迎宾音");
+            AppLogger.i("车门与尾门", doorName + "车门已打开 | 即将触发迎宾音");
 
             if (universalMode) {
                 boolean enableOpen = PrefUtils.getBoolean(prefs, "voice_enable_door_universal_open", true);
@@ -266,7 +266,7 @@ public class DoorStateManager {
                 }
             }
         } else { // ============ 【关门动作】 ============
-            AppLogger.i("车门状态", doorName + "车门已关闭");
+            AppLogger.i("车门与尾门", doorName + "车门已关闭");
 
             if (universalMode) {
                 boolean enableClose = PrefUtils.getBoolean(prefs, "voice_enable_door_universal_close", true);

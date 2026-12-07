@@ -118,18 +118,18 @@ public class SystemUtils {
             android.content.SharedPreferences sp = ctx.getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
             committed = sp.edit().putBoolean(KEY_ADB_MASTER_SWITCH, enabled).commit();
         } catch (Throwable t) {
-            AppLogger.w("特权执行", "ADB 总开关写入失败，保持原状态: " + t.getMessage());
+            AppLogger.w("电源与系统", "ADB 总开关写入失败，保持原状态: " + t.getMessage());
             return false;
         }
         if (!committed) {
-            AppLogger.w("特权执行", "ADB 总开关未能落盘（存储已满或配置损坏），保持原状态");
+            AppLogger.w("电源与系统", "ADB 总开关未能落盘（存储已满或配置损坏），保持原状态");
             return false;
         }
         if (!enabled) {
             // 只有真的写成功才断连接：否则内存/连接状态与磁盘不一致，重启后开关会「复活」
             AdbClient.closeAllConnections();
         }
-        AppLogger.i("特权执行", "ADB 总开关已" + (enabled ? "打开" : "关闭"));
+        AppLogger.i("电源与系统", "ADB 总开关已" + (enabled ? "打开" : "关闭"));
         return true;
     }
 
@@ -174,7 +174,7 @@ public class SystemUtils {
             info.usedBytes = 0;
             info.freeBytes = 0;
             info.percentUsed = 0;
-            AppLogger.w("系统状态", "内存占用读取失败，界面将显示「未知」: " + e.getMessage());
+            AppLogger.w("电源与系统", "内存占用读取失败，界面将显示「未知」: " + e.getMessage());
         }
         return info;
     }
@@ -202,7 +202,7 @@ public class SystemUtils {
             info.usedBytes = 0;
             info.freeBytes = 0;
             info.percentUsed = 0;
-            AppLogger.w("系统状态", "存储占用读取失败，界面将显示「未知」: " + e.getMessage());
+            AppLogger.w("电源与系统", "存储占用读取失败，界面将显示「未知」: " + e.getMessage());
         }
         return info;
     }
@@ -473,7 +473,7 @@ public class SystemUtils {
             } catch (Exception ignored) {
             }
         }
-        AppLogger.action("防覆写锁", "写入占位防覆写锁文件", ok, "clock.boat.xtz (带空格)");
+        AppLogger.action("电源与系统", "写入占位防覆写锁文件", ok, "clock.boat.xtz (带空格)");
         return ok;
     }
 
@@ -497,7 +497,7 @@ public class SystemUtils {
             }
         } catch (Exception ignored) {
         }
-        AppLogger.action("防覆写锁", "清除占位防覆写锁文件", deleted, "clock.boat.xtz (解除拦截)");
+        AppLogger.action("电源与系统", "清除占位防覆写锁文件", deleted, "clock.boat.xtz (解除拦截)");
         return deleted;
     }
 
@@ -638,16 +638,16 @@ public class SystemUtils {
         // 【2026-12-07】ctx 为空时 isAdbMasterSwitchEnabled 会 fail-open 返回 true，
         // 等于绕过总开关直接执行。严格版必须拒绝：拿不到上下文就无法确认开关状态。
         if (ctx == null) {
-            AppLogger.w("特权执行", "缺少上下文，无法确认 ADB 授权通道状态，已拒绝执行");
+            AppLogger.w("电源与系统", "缺少上下文，无法确认 ADB 授权通道状态，已拒绝执行");
             return null;
         }
         if (!isAdbMasterSwitchEnabled(ctx)) {
-            AppLogger.w("特权执行", "ADB 授权通道已关闭，已拒绝执行（不回落普通 shell）");
+            AppLogger.w("电源与系统", "ADB 授权通道已关闭，已拒绝执行（不回落普通 shell）");
             return null;
         }
         try {
             if (!AdbClient.isAdbPortOpenCached()) {
-                AppLogger.w("特权执行", "ADB 端口未开放，已拒绝执行");
+                AppLogger.w("电源与系统", "ADB 端口未开放，已拒绝执行");
                 return null;
             }
             AdbClient.AdbResult adbRes = AdbClient.execute(ctx, cmd);
@@ -655,7 +655,7 @@ public class SystemUtils {
                 return adbRes.output;
             }
         } catch (Exception e) {
-            AppLogger.w("特权执行", "ADB 执行异常: " + e.getMessage());
+            AppLogger.w("电源与系统", "ADB 执行异常: " + e.getMessage());
         }
         return null;
     }
@@ -809,12 +809,12 @@ public class SystemUtils {
             if (!process.waitFor(SHELL_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly();
                 process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS);
-                AppLogger.w("命令执行", "普通命令执行超时，已强制结束");
+                AppLogger.w("电源与系统", "普通命令执行超时，已强制结束");
                 return null;
             }
             return sb.toString().trim();
         } catch (Exception e) {
-            AppLogger.w("命令执行", "普通命令执行失败: " + e.getMessage());
+            AppLogger.w("电源与系统", "普通命令执行失败: " + e.getMessage());
             return null;
         } finally {
             if (process != null) {
@@ -994,7 +994,7 @@ public class SystemUtils {
                                     of.delete();
                                 } else {
                                     allMoved = false;
-                                    AppLogger.w("语音主题包迁移", "部分文件未能迁移，已保留旧目录：" + of.getAbsolutePath());
+                                    AppLogger.w("专车语音", "部分文件未能迁移，已保留旧目录：" + of.getAbsolutePath());
                                 }
                             } else {
                                 File target = new File(dir, of.getName());
@@ -1004,7 +1004,7 @@ public class SystemUtils {
                                 }
                                 if (!of.renameTo(target)) {
                                     allMoved = false;
-                                    AppLogger.w("下载目录迁移", "迁移失败已保留源文件：" + of.getAbsolutePath());
+                                    AppLogger.w("屏保与主题", "迁移失败已保留源文件：" + of.getAbsolutePath());
                                 }
                             }
                         }
@@ -1013,11 +1013,11 @@ public class SystemUtils {
                     if (allMoved) {
                         deleteRecursive(oldDedicatedDir);
                     } else {
-                        AppLogger.w("下载目录迁移", "存在未迁移文件，已保留旧目录，不执行删除");
+                        AppLogger.w("屏保与主题", "存在未迁移文件，已保留旧目录，不执行删除");
                     }
                 }
             } catch (Exception e) {
-                AppLogger.w("下载目录迁移", "迁移过程异常，已保留旧目录：" + e.getMessage());
+                AppLogger.w("屏保与主题", "迁移过程异常，已保留旧目录：" + e.getMessage());
             }
 
             if (context != null) {
@@ -2586,7 +2586,7 @@ public class SystemUtils {
             //   （ThemePatcher:439）这三条自动路径都没有查总开关，会在车主已关闭 ADB 时
             //   仍然尝试写系统属性。此处与调用方的检查形成双保险。
             if (ctx == null || !isAdbMasterSwitchEnabled(ctx)) {
-                AppLogger.action("白名单", "放行系统安装校验", false,
+                AppLogger.action("电源与系统", "放行系统安装校验", false,
                         "ADB 授权通道未开启，已拒绝执行（请到车机：应用生态 → 特权安装通道 → ADB 授权通道）");
                 return false;
             }
@@ -2596,7 +2596,7 @@ public class SystemUtils {
             String r = executePrivilegedStrict(ctx,
                     "setprop sys.jsbd.apk_verify 1 && setprop persist.sys.jsbd.apk_verify 1 && setprop sys.geely.apk_verify 1 && setprop persist.sys.geely.apk_verify 1");
             if (r == null) {
-                AppLogger.action("白名单", "放行系统安装校验", false,
+                AppLogger.action("电源与系统", "放行系统安装校验", false,
                         "ADB 通道未连通或执行失败，已拒绝执行（请到车机：应用生态 → 特权安装通道 → ADB 授权通道）");
                 return false;
             }
@@ -2619,7 +2619,7 @@ public class SystemUtils {
         } catch (Exception e) {
             ok = false;
         }
-        AppLogger.action("白名单", "放行系统安装校验 (sys.jsbd.apk_verify=1)", ok, ok ? "已放行生效" : "写入受限");
+        AppLogger.action("电源与系统", "放行系统安装校验 (sys.jsbd.apk_verify=1)", ok, ok ? "已放行生效" : "写入受限");
         return ok;
     }
 

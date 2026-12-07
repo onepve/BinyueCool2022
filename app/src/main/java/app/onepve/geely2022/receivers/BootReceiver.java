@@ -65,11 +65,11 @@ public class BootReceiver extends BroadcastReceiver {
                     sUnlockReceiver = null;
                     started[0] = true;
                     handler.removeCallbacksAndMessages(null);
-                    AppLogger.i("开机守护", "用户存储已解锁，补拉常驻服务");
+                    AppLogger.i("电源与系统", "用户存储已解锁，补拉常驻服务");
                     try {
                         VehicleAutomationService.syncState(appCtx);
                     } catch (Throwable t) {
-                        AppLogger.e("开机守护", "解锁补拉服务异常: " + t.getMessage());
+                        AppLogger.e("电源与系统", "解锁补拉服务异常: " + t.getMessage());
                     }
                 }
             };
@@ -97,7 +97,7 @@ public class BootReceiver extends BroadcastReceiver {
                         } catch (Throwable ignored) {}
                         sUnlockReceiver = null;
                         started[0] = true;
-                        AppLogger.w("开机守护", "等待解锁超时，放弃本次补拉（等下次唤醒广播再拉）");
+                        AppLogger.w("电源与系统", "等待解锁超时，放弃本次补拉（等下次唤醒广播再拉）");
                         return;
                     }
                     handler.postDelayed(this, 5000);
@@ -105,7 +105,7 @@ public class BootReceiver extends BroadcastReceiver {
             };
             handler.postDelayed(poll, 2000);
         } catch (Throwable t) {
-            AppLogger.w("开机守护", "解锁补拉注册失败: " + t.getMessage());
+            AppLogger.w("电源与系统", "解锁补拉注册失败: " + t.getMessage());
         }
     }
 
@@ -119,7 +119,7 @@ public class BootReceiver extends BroadcastReceiver {
 
         // 场景 A：本应用热更新覆盖完成 (ACTION_MY_PACKAGE_REPLACED)
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
-            AppLogger.i("更新守护", "检测到缤越COOL自身覆盖安装完成，秒级重启后台联动守护服务");
+            AppLogger.i("电源与系统", "检测到缤越COOL自身覆盖安装完成，秒级重启后台联动守护服务");
             try {
                 VehicleAutomationService.syncState(context);
                 Log.i(TAG, "VehicleAutomationService synced immediately on MY_PACKAGE_REPLACED");
@@ -133,17 +133,17 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_PACKAGE_ADDED.equals(action) || Intent.ACTION_PACKAGE_REPLACED.equals(action)) {
             try {
                 String pkg = intent.getData() != null ? intent.getData().getSchemeSpecificPart() : null;
-                AppLogger.action("应用监听", "捕获应用安装/更新广播", true, "包名: " + pkg);
+                AppLogger.action("电源与系统", "捕获应用安装/更新广播", true, "包名: " + pkg);
                 if ("com.autonavi.amapauto".equals(pkg) || "com.baidu.BaiduMap.auto".equals(pkg)) {
                     Log.i(TAG, "Nav package installed/replaced: " + pkg + ", auto-healing rabbit theme immediately!");
-                    AppLogger.action("安装自愈", "检测到目标专车导航安装完成，触发官方原版时钟还原", true, "目标包: " + pkg);
+                    AppLogger.action("电源与系统", "检测到目标专车导航安装完成，触发官方原版时钟还原", true, "目标包: " + pkg);
                     ThemePatcher.restoreOfficialRabbitTheme(context);
                 } else if ("com.maxmpz.equalizer".equals(pkg)) {
-                    AppLogger.i("应用监听", "检测到 Poweramp 均衡器安装完成");
+                    AppLogger.i("电源与系统", "检测到 Poweramp 均衡器安装完成");
                 }
             } catch (Exception e) {
                 Log.w(TAG, "Failed package install cleanup: " + e.getMessage());
-                AppLogger.e("安装自愈", "处理安装广播异常: " + e.getMessage());
+                AppLogger.e("电源与系统", "处理安装广播异常: " + e.getMessage());
             }
             return;
         }
@@ -156,7 +156,7 @@ public class BootReceiver extends BroadcastReceiver {
         // 引导阶段取证：锁定引导（Direct Boot）期读到的偏好可能与解锁后不是同一份存储，
         // 一旦这里读到 false 就永久不自启，车主会觉得「必须手点一次才有用」。
         // 所以把「哪份存储、读到什么」一并记进守护日志，下次冷启动失败可一眼定位。
-        AppLogger.i("开机守护", "自启判定 | 存储=" + (bootPrefs == null ? "读取失败" : "已读到")
+        AppLogger.i("电源与系统", "自启判定 | 存储=" + (bootPrefs == null ? "读取失败" : "已读到")
                 + " | autostart_enabled=" + autostartEnabled
                 + " | temp_autostart_for_rabbit=" + tempAutostartForRabbit
                 + " | 用户已解锁=" + isUserUnlocked(context));
@@ -165,11 +165,11 @@ public class BootReceiver extends BroadcastReceiver {
             // 锁屏引导阶段读到的 false 属于「还没解锁、读不到真实偏好」，不能当成车主主动关闭，
             // 否则车主每次冷启动都不会自启，只能手点一次，正是「必须手动点击才有效」的成因。
             if (!isUserUnlocked(context)) {
-                AppLogger.i("开机守护", "用户存储尚未解锁，偏好未就绪，改在解锁后补拉服务");
+                AppLogger.i("电源与系统", "用户存储尚未解锁，偏好未就绪，改在解锁后补拉服务");
                 scheduleStartAfterUnlock(context);
                 return;
             }
-            AppLogger.i("开机守护", "车主已关闭开机自启动守护，车辆启动时不自动拉起工具箱后台服务");
+            AppLogger.i("电源与系统", "车主已关闭开机自启动守护，车辆启动时不自动拉起工具箱后台服务");
             return;
         }
 
@@ -177,7 +177,7 @@ public class BootReceiver extends BroadcastReceiver {
         // 服务自身多处依赖偏好，硬拉只会启动即失败，车主感知仍是「不开机自启」。
         // 因此未解锁一律推迟到解锁后再拉，服务在完整环境下一次到位。
         if (!isUserUnlocked(context)) {
-            AppLogger.i("开机守护", "用户存储尚未解锁，推迟到解锁后拉起服务");
+            AppLogger.i("电源与系统", "用户存储尚未解锁，推迟到解锁后拉起服务");
             scheduleStartAfterUnlock(context);
             return;
         }
@@ -204,7 +204,7 @@ public class BootReceiver extends BroadcastReceiver {
                     Log.i(TAG, "Theme boot auto-heal executed: disguise and lock cleared");
                 } catch (Exception e) {
                     Log.w(TAG, "Theme boot auto-heal error: " + e.getMessage());
-                    AppLogger.e("开机守护", "开机自愈清理异常: " + e.getMessage());
+                    AppLogger.e("电源与系统", "开机自愈清理异常: " + e.getMessage());
                 }
             }
         }, "Geely_BootThemeHealThread").start();

@@ -98,7 +98,7 @@ public class HoodStateManager {
         if (!baselineEstablished) {
             currentHood = hood;
             baselineEstablished = true;
-            AppLogger.diag("引擎盖", "引擎盖基线建立: " + (hood == HOOD_OPEN ? "开启" : "闭合")
+            AppLogger.diag("车身联动", "引擎盖基线建立: " + (hood == HOOD_OPEN ? "开启" : "闭合")
                     + " (b7=0x" + String.format("%02x", b7) + ")");
             return;
         }
@@ -113,7 +113,7 @@ public class HoodStateManager {
         lastChangeAtMs = now;
         currentHood = hood;
 
-        AppLogger.diag("引擎盖", "引擎盖状态变化: " + (hood == HOOD_OPEN ? "开启" : "闭合")
+        AppLogger.diag("车身联动", "引擎盖状态变化: " + (hood == HOOD_OPEN ? "开启" : "闭合")
                 + " (b7=0x" + String.format("%02x", b7) + ")");
         KeySignalRecorder.record(KeySignalRecorder.CH_HOOD,
                 hood == HOOD_OPEN ? "引擎盖=开" : "引擎盖=关");

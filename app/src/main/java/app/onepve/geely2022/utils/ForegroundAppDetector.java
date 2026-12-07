@@ -296,7 +296,7 @@ public final class ForegroundAppDetector {
                 if (dumpsysFailStreak >= 3) {
                     dumpsysFailStreak = 0;
                     dumpsysPausedUntil = System.currentTimeMillis() + 5 * 60 * 1000L;
-                    AppLogger.w("电源状态", "主页面判定：dumpsys 兜底通道读取失败，已自动暂停 5 分钟"
+                    AppLogger.w("电源与系统", "主页面判定：dumpsys 兜底通道读取失败，已自动暂停 5 分钟"
                             + "（请为工具箱开启「使用情况访问」或 ADB 调试）");
                 }
             } else {

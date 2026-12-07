@@ -83,7 +83,7 @@ public class EasMediaBridge {
     private final AudioManager.OnAudioFocusChangeListener frozenFallbackFocusListener = new AudioManager.OnAudioFocusChangeListener() {
         @Override
         public void onAudioFocusChange(int focusChange) {
-            AppLogger.i("蓝牙音频", "【冻结托底】MAY_DUCK 音频焦点状态变更: " + focusChange);
+            AppLogger.i("音频与蓝牙", "【冻结托底】MAY_DUCK 音频焦点状态变更: " + focusChange);
             if (focusChange < 0) {
                 isFrozenFallbackFocusHeld = false;
             } else if (focusChange == AudioManager.AUDIOFOCUS_GAIN) {
@@ -140,7 +140,7 @@ public class EasMediaBridge {
                     break;
             }
             sp.edit().putString(PREF_MEDIA_MODE, migrated).commit();
-            AppLogger.i("音频通道", "蓝牙接管配置迁移: " + legacy + " -> " + migrated);
+            AppLogger.i("音频与蓝牙", "蓝牙接管配置迁移: " + legacy + " -> " + migrated);
             return migrated;
         } catch (Throwable t) {
             return MEDIA_MODE_TAKEOVER;
@@ -188,7 +188,7 @@ public class EasMediaBridge {
     public synchronized void syncVoiceCompensationConfig(boolean enabled, int offset) {
         this.voiceCompensationEnabled = enabled;
         this.voiceCompensationOffset = Math.max(-10, Math.min(25, offset));
-        AppLogger.i("蓝牙音频", "同步微信语音补偿配置: enabled=" + enabled + ", offset=" + this.voiceCompensationOffset);
+        AppLogger.i("音频与蓝牙", "同步微信语音补偿配置: enabled=" + enabled + ", offset=" + this.voiceCompensationOffset);
     }
 
     /**
@@ -210,7 +210,7 @@ public class EasMediaBridge {
      */
     public synchronized void syncConfig(String mode) {
         String mediaMode = getMediaMode(appContext);
-        AppLogger.i("音频通道", "同步 EAS 桥接配置: 方控档位=" + mode + "，蓝牙档位=" + mediaMode);
+        AppLogger.i("音频与蓝牙", "同步 EAS 桥接配置: 方控档位=" + mode + "，蓝牙档位=" + mediaMode);
 
         if (MEDIA_MODE_TAKEOVER.equals(mediaMode)) {
             ensureEasReady();
@@ -242,10 +242,10 @@ public class EasMediaBridge {
                 @Override
                 public void onAPIReady(boolean ready) {
                     if (ready) {
-                        AppLogger.i("音频通道", "ECARX EAS API 就绪，执行媒体客户端注册...");
+                        AppLogger.i("音频与蓝牙", "ECARX EAS API 就绪，执行媒体客户端注册...");
                         performRegistration();
                     } else {
-                        AppLogger.w("音频通道", "ECARX EAS API 初始化返回失败");
+                        AppLogger.w("音频与蓝牙", "ECARX EAS API 初始化返回失败");
                         mInitStarted = false;
                     }
                 }
@@ -277,25 +277,25 @@ public class EasMediaBridge {
                 // 方控按键已由 SteeringWheelKeyManager.executeAction 独立处理，此处仅记录状态。
                 @Override
                 public boolean onPlay() {
-                    AppLogger.i("音频通道", "EAS 回调: onPlay（仅记录，不回流媒体键）");
+                    AppLogger.i("音频与蓝牙", "EAS 回调: onPlay（仅记录，不回流媒体键）");
                     return true;
                 }
 
                 @Override
                 public boolean onPause() {
-                    AppLogger.i("音频通道", "EAS 回调: onPause（仅记录，不回流媒体键）");
+                    AppLogger.i("音频与蓝牙", "EAS 回调: onPause（仅记录，不回流媒体键）");
                     return true;
                 }
 
                 @Override
                 public boolean onNext() {
-                    AppLogger.i("音频通道", "EAS 回调: onNext（仅记录，不回流媒体键）");
+                    AppLogger.i("音频与蓝牙", "EAS 回调: onNext（仅记录，不回流媒体键）");
                     return true;
                 }
 
                 @Override
                 public boolean onPrevious() {
-                    AppLogger.i("音频通道", "EAS 回调: onPrevious（仅记录，不回流媒体键）");
+                    AppLogger.i("音频与蓝牙", "EAS 回调: onPrevious（仅记录，不回流媒体键）");
                     return true;
                 }
             };
@@ -308,7 +308,7 @@ public class EasMediaBridge {
                 mApi.declareMediaCenterCapability(mToken, new int[]{0, 2, 3});
                 mApi.declareSupportCollectTypes(mToken, new int[]{0, 3, 4});
                 mApi.updateCurrentSourceType(mToken, SOURCE_TYPE_BLUETOOTH);
-                AppLogger.i("音频通道", "EAS 注册成功，已声明并选通 2 号蓝牙物理声道");
+                AppLogger.i("音频与蓝牙", "EAS 注册成功，已声明并选通 2 号蓝牙物理声道");
 
                 // 若手机蓝牙处于连接或推流状态，仅选通声道，严禁主动下发播放指令
                 if (a2dpSinkConnected) {
@@ -316,7 +316,7 @@ public class EasMediaBridge {
                 }
             }
         } catch (Throwable t) {
-            AppLogger.e("音频通道", "EAS 注册异常: " + t.getMessage());
+            AppLogger.e("音频与蓝牙", "EAS 注册异常: " + t.getMessage());
         }
     }
 
@@ -339,9 +339,9 @@ public class EasMediaBridge {
             Intent i = new Intent("ecarx.intent.broadcast.action.ECARX_WIDGET_BLUETOOTH_PLAY");
             i.setPackage("com.ecarx.multimedia");
             appContext.sendBroadcast(i);
-            AppLogger.i("蓝牙音频", "【冻结托底】已下发 ECARX_WIDGET_BLUETOOTH_PLAY 广播保持原厂多媒体在蓝牙音源");
+            AppLogger.i("音频与蓝牙", "【冻结托底】已下发 ECARX_WIDGET_BLUETOOTH_PLAY 广播保持原厂多媒体在蓝牙音源");
         } catch (Throwable t) {
-            AppLogger.w("蓝牙音频", "sendKeepSourceBroadcastWhenFrozen 失败: " + t.getMessage());
+            AppLogger.w("音频与蓝牙", "sendKeepSourceBroadcastWhenFrozen 失败: " + t.getMessage());
         }
     }
 
@@ -371,9 +371,9 @@ public class EasMediaBridge {
         try {
             int r = audioManager.requestAudioFocus(frozenFallbackFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
             isFrozenFallbackFocusHeld = (r == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
-            AppLogger.i("蓝牙音频", "【冻结托底】已申请常驻 MAY_DUCK 蓝牙闪避焦点 (保障多媒体冻结时功放选通)，result=" + r + " held=" + isFrozenFallbackFocusHeld);
+            AppLogger.i("音频与蓝牙", "【冻结托底】已申请常驻 MAY_DUCK 蓝牙闪避焦点 (保障多媒体冻结时功放选通)，result=" + r + " held=" + isFrozenFallbackFocusHeld);
         } catch (Throwable t) {
-            AppLogger.w("蓝牙音频", "requestDuckingFocusWhenFrozen 异常: " + t.getMessage());
+            AppLogger.w("音频与蓝牙", "requestDuckingFocusWhenFrozen 异常: " + t.getMessage());
         }
     }
 
@@ -387,9 +387,9 @@ public class EasMediaBridge {
         try {
             audioManager.abandonAudioFocus(frozenFallbackFocusListener);
             isFrozenFallbackFocusHeld = false;
-            AppLogger.i("蓝牙音频", "【冻结托底】已释放常驻 MAY_DUCK 蓝牙闪避焦点");
+            AppLogger.i("音频与蓝牙", "【冻结托底】已释放常驻 MAY_DUCK 蓝牙闪避焦点");
         } catch (Throwable t) {
-            AppLogger.w("蓝牙音频", "abandonBluetoothFocus 异常: " + t.getMessage());
+            AppLogger.w("音频与蓝牙", "abandonBluetoothFocus 异常: " + t.getMessage());
         }
     }
 
@@ -411,7 +411,7 @@ public class EasMediaBridge {
         btMediaBrowser = null;
         btMediaController = null;
         btMediaBrowserConnected = false;
-        AppLogger.i("蓝牙音频", "已断开底层 A2DP MediaBrowser 连接，蓝牙会话完整交还原厂");
+        AppLogger.i("音频与蓝牙", "已断开底层 A2DP MediaBrowser 连接，蓝牙会话完整交还原厂");
     }
 
     /**
@@ -445,23 +445,23 @@ public class EasMediaBridge {
                         MediaSession.Token token = btMediaBrowser.getSessionToken();
                         if (token != null) {
                             btMediaController = new MediaController(appContext, token);
-                            AppLogger.i("蓝牙音频", "成功连接 A2dpMediaBrowserService 并获取 MediaController!");
+                            AppLogger.i("音频与蓝牙", "成功连接 A2dpMediaBrowserService 并获取 MediaController!");
                         }
                     } catch (Throwable t) {
-                        AppLogger.w("蓝牙音频", "初始化 MediaController 异常: " + t.getMessage());
+                        AppLogger.w("音频与蓝牙", "初始化 MediaController 异常: " + t.getMessage());
                     }
                 }
 
                 @Override
                 public void onConnectionFailed() {
                     btMediaBrowserConnected = false;
-                    AppLogger.w("蓝牙音频", "连接 A2dpMediaBrowserService 失败");
+                    AppLogger.w("音频与蓝牙", "连接 A2dpMediaBrowserService 失败");
                 }
             }, null);
             btMediaBrowser.connect();
-            AppLogger.i("蓝牙音频", "发起连接系统蓝牙 A2dpMediaBrowserService...");
+            AppLogger.i("音频与蓝牙", "发起连接系统蓝牙 A2dpMediaBrowserService...");
         } catch (Throwable t) {
-            AppLogger.w("蓝牙音频", "connectBtMediaBrowser 异常: " + t.getMessage());
+            AppLogger.w("音频与蓝牙", "connectBtMediaBrowser 异常: " + t.getMessage());
         }
     }
 
@@ -469,7 +469,7 @@ public class EasMediaBridge {
     private final AudioManager.OnAudioFocusChangeListener voiceDuckingListener = new AudioManager.OnAudioFocusChangeListener() {
         @Override
         public void onAudioFocusChange(int focusChange) {
-            AppLogger.i("蓝牙音频", "方案B: voiceDuckingListener 焦点状态变更: " + focusChange);
+            AppLogger.i("音频与蓝牙", "方案B: voiceDuckingListener 焦点状态变更: " + focusChange);
         }
     };
 
@@ -493,10 +493,10 @@ public class EasMediaBridge {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && voiceDuckingFocusRequest != null) {
                 audioManager.abandonAudioFocusRequest(voiceDuckingFocusRequest);
                 voiceDuckingFocusRequest = null;
-                AppLogger.i("蓝牙音频", "已释放残留 MAY_DUCK 焦点");
+                AppLogger.i("音频与蓝牙", "已释放残留 MAY_DUCK 焦点");
             }
         } catch (Throwable t) {
-            AppLogger.w("蓝牙音频", "abandonDuckingFocus 异常: " + t.getMessage());
+            AppLogger.w("音频与蓝牙", "abandonDuckingFocus 异常: " + t.getMessage());
         }
     }
 
@@ -517,7 +517,7 @@ public class EasMediaBridge {
                 audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 12, 0);
             }
         } catch (Throwable t) {
-            AppLogger.w("蓝牙音频", "duckMediaVolume 异常: " + t.getMessage());
+            AppLogger.w("音频与蓝牙", "duckMediaVolume 异常: " + t.getMessage());
         }
     }
 
@@ -538,7 +538,7 @@ public class EasMediaBridge {
             ensureEasReady();
             if (mApi != null && mRegistered && mToken != null) {
                 mApi.updateCurrentSourceType(mToken, SOURCE_TYPE_BLUETOOTH);
-                AppLogger.i("蓝牙音频", "已下发 updateCurrentSourceType(2)，原车 2 号蓝牙音频物理通道已选通！");
+                AppLogger.i("音频与蓝牙", "已下发 updateCurrentSourceType(2)，原车 2 号蓝牙音频物理通道已选通！");
             }
 
             sendKeepSourceBroadcastWhenFrozen();
@@ -554,11 +554,11 @@ public class EasMediaBridge {
                 if (curVol == 0) {
                     int maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
                     am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.max(1, maxVol / 2), 0);
-                    AppLogger.i("蓝牙音频", "检测到媒体音量为0，已自动恢复适中音量以保障放声");
+                    AppLogger.i("音频与蓝牙", "检测到媒体音量为0，已自动恢复适中音量以保障放声");
                 }
             }
         } catch (Throwable t) {
-            AppLogger.w("蓝牙音频", "选通蓝牙音频物理通道失败: " + t.getMessage());
+            AppLogger.w("音频与蓝牙", "选通蓝牙音频物理通道失败: " + t.getMessage());
         }
     }
 
@@ -593,13 +593,13 @@ public class EasMediaBridge {
         }
         requestDuckingFocusWhenFrozen();
         if (isAutoWakeSuppressed()) {
-            AppLogger.i("蓝牙音频", "处于用户暂停抑制窗口内，跳过下发 play() (尊重用户暂停意图)");
+            AppLogger.i("音频与蓝牙", "处于用户暂停抑制窗口内，跳过下发 play() (尊重用户暂停意图)");
             return;
         }
 
         try {
             if (btMediaController != null) {
-                AppLogger.i("蓝牙音频", "【冻结托底】通过 A2dpMediaBrowserService MediaController 唤醒底层 A2DP Sink AudioFocus");
+                AppLogger.i("音频与蓝牙", "【冻结托底】通过 A2dpMediaBrowserService MediaController 唤醒底层 A2DP Sink AudioFocus");
                 btMediaController.getTransportControls().play();
             } else {
                 MediaSessionManager mm = (MediaSessionManager) appContext.getSystemService(Context.MEDIA_SESSION_SERVICE);
@@ -608,7 +608,7 @@ public class EasMediaBridge {
                     if (controllers != null) {
                         for (MediaController mc : controllers) {
                             if ("com.android.bluetooth".equals(mc.getPackageName())) {
-                                AppLogger.i("蓝牙音频", "【冻结托底】命中系统蓝牙 MediaSession，下发 play() 唤醒底层 A2DP AudioFocus！");
+                                AppLogger.i("音频与蓝牙", "【冻结托底】命中系统蓝牙 MediaSession，下发 play() 唤醒底层 A2DP AudioFocus！");
                                 mc.getTransportControls().play();
                                 break;
                             }
@@ -617,7 +617,7 @@ public class EasMediaBridge {
                 }
             }
         } catch (Throwable t) {
-            AppLogger.w("蓝牙音频", "【冻结托底】唤醒底层 A2DP AudioFocus 异常: " + t.getMessage());
+            AppLogger.w("音频与蓝牙", "【冻结托底】唤醒底层 A2DP AudioFocus 异常: " + t.getMessage());
         }
         connectBtMediaBrowser();
     }
@@ -631,7 +631,7 @@ public class EasMediaBridge {
         }
         try {
             if (btMediaController != null) {
-                AppLogger.i("蓝牙音频", "【冻结托底】推流停止，通过 btMediaController 下发 pause() 掐灭手机排队播放");
+                AppLogger.i("音频与蓝牙", "【冻结托底】推流停止，通过 btMediaController 下发 pause() 掐灭手机排队播放");
                 btMediaController.getTransportControls().pause();
             } else {
                 MediaSessionManager mm = (MediaSessionManager) appContext.getSystemService(Context.MEDIA_SESSION_SERVICE);
@@ -640,7 +640,7 @@ public class EasMediaBridge {
                     if (controllers != null) {
                         for (MediaController mc : controllers) {
                             if ("com.android.bluetooth".equals(mc.getPackageName())) {
-                                AppLogger.i("蓝牙音频", "【冻结托底】推流停止，通过系统蓝牙 MediaSession 下发 pause() 掐灭手机排队播放");
+                                AppLogger.i("音频与蓝牙", "【冻结托底】推流停止，通过系统蓝牙 MediaSession 下发 pause() 掐灭手机排队播放");
                                 mc.getTransportControls().pause();
                                 break;
                             }
@@ -649,7 +649,7 @@ public class EasMediaBridge {
                 }
             }
         } catch (Throwable t) {
-            AppLogger.w("蓝牙音频", "【冻结托底】pauseBluetoothSinkWhenFrozen 异常: " + t.getMessage());
+            AppLogger.w("音频与蓝牙", "【冻结托底】pauseBluetoothSinkWhenFrozen 异常: " + t.getMessage());
         }
     }
 
@@ -674,7 +674,7 @@ public class EasMediaBridge {
             appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .edit().putLong(PREFS_AUTO_WAKE_SUPPRESS, until).apply();
         } catch (Throwable ignored) {}
-        AppLogger.i("蓝牙音频", "用户主动暂停，已开启 " + (ms / 1000) + " 秒自动唤醒抑制窗口 (已落盘)");
+        AppLogger.i("音频与蓝牙", "用户主动暂停，已开启 " + (ms / 1000) + " 秒自动唤醒抑制窗口 (已落盘)");
     }
 
     /**
@@ -686,7 +686,7 @@ public class EasMediaBridge {
             appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .edit().remove(PREFS_AUTO_WAKE_SUPPRESS).apply();
         } catch (Throwable ignored) {}
-        AppLogger.i("蓝牙音频", "用户主动恢复播放，已立即解除自动唤醒抑制窗口");
+        AppLogger.i("音频与蓝牙", "用户主动恢复播放，已立即解除自动唤醒抑制窗口");
     }
 
     /** 当前是否处于「用户主动暂停后的自动唤醒抑制窗口」内（供车身联动等自动 play() 前守卫查询） */
@@ -773,7 +773,7 @@ public class EasMediaBridge {
         try {
             if (mApi != null && mRegistered && mToken != null) {
                 mApi.unregister(mToken);
-                AppLogger.i("音频通道", "已注销 EAS Token，将蓝牙通道仲裁权退让给米小江/原厂");
+                AppLogger.i("音频与蓝牙", "已注销 EAS Token，将蓝牙通道仲裁权退让给米小江/原厂");
             }
         } catch (Throwable ignored) {
         } finally {
@@ -794,9 +794,9 @@ public class EasMediaBridge {
                 this.a2dpSinkConnected = (ba.getProfileConnectionState(11) == 2);
                 if (this.a2dpSinkConnected) {
                     if (isOriginalMediaActive()) {
-                        AppLogger.i("蓝牙音频", "初始化探测到蓝牙已连接，原厂多媒体正常活跃，放弃接管");
+                        AppLogger.i("音频与蓝牙", "初始化探测到蓝牙已连接，原厂多媒体正常活跃，放弃接管");
                     } else {
-                        AppLogger.i("蓝牙音频", "【冻结托底】初始化探测到蓝牙已连接，就绪底层链路与焦点守护");
+                        AppLogger.i("音频与蓝牙", "【冻结托底】初始化探测到蓝牙已连接，就绪底层链路与焦点守护");
                         connectBtMediaBrowser();
                         requestDuckingFocusWhenFrozen();
                     }
@@ -814,9 +814,9 @@ public class EasMediaBridge {
                     if (state == 2) {
                         a2dpSinkConnected = true;
                         if (isOriginalMediaActive()) {
-                            AppLogger.i("蓝牙音频", "监听到蓝牙已连接，原厂多媒体正常活跃，放弃接管，全权由原厂多媒体调度");
+                            AppLogger.i("音频与蓝牙", "监听到蓝牙已连接，原厂多媒体正常活跃，放弃接管，全权由原厂多媒体调度");
                         } else {
-                            AppLogger.i("蓝牙音频", "【冻结托底】监听到蓝牙已连接，静默就绪底层链路与焦点守护");
+                            AppLogger.i("音频与蓝牙", "【冻结托底】监听到蓝牙已连接，静默就绪底层链路与焦点守护");
                             connectBtMediaBrowser();
                             requestDuckingFocusWhenFrozen();
                         }
@@ -824,14 +824,14 @@ public class EasMediaBridge {
                         a2dpSinkConnected = false;
                         a2dpStreaming = false;
                         abandonBluetoothFocus();
-                        AppLogger.i("蓝牙音频", "监听到蓝牙已断开，释放焦点");
+                        AppLogger.i("音频与蓝牙", "监听到蓝牙已断开，释放焦点");
                     }
                 } else if ("android.bluetooth.a2dp-sink.profile.action.AUDIO_STATE_CHANGED".equals(action)) {
                     int state = intent.getIntExtra("android.bluetooth.profile.extra.STATE", -1);
                     boolean streaming = (state == A2DP_AUDIO_STATE_STARTED);
                     if (streaming != a2dpStreaming) {
                         a2dpStreaming = streaming;
-                        AppLogger.i("蓝牙音频", "蓝牙推流状态跃变: streaming=" + streaming);
+                        AppLogger.i("音频与蓝牙", "蓝牙推流状态跃变: streaming=" + streaming);
                     }
                     if (streaming) {
                         if (!isOriginalMediaActive()) {
@@ -849,7 +849,7 @@ public class EasMediaBridge {
                     } else {
                         // 微信推流结束：释放压低焦点，触发 QQ 音乐/本地音乐音量回弹
                         abandonDuckingFocus();
-                        AppLogger.i("蓝牙音频", "监听到推流停止，已释放压低焦点并保持通道守护");
+                        AppLogger.i("音频与蓝牙", "监听到推流停止，已释放压低焦点并保持通道守护");
                     }
                 } else if ("android.bluetooth.avrcp-controller.profile.action.TRACK_EVENT".equals(action)) {
                     try {
@@ -858,7 +858,7 @@ public class EasMediaBridge {
                             boolean isPlaying = (pbState.getState() == android.media.session.PlaybackState.STATE_PLAYING);
                             if (isPlaying && !a2dpStreaming) {
                                 a2dpStreaming = true;
-                                AppLogger.i("蓝牙音频", "监听到 AVRCP 推流起播，选通声道");
+                                AppLogger.i("音频与蓝牙", "监听到 AVRCP 推流起播，选通声道");
                                 if (!isOriginalMediaActive()) {
                                     ensureNoDuckingFocus();
                                     wakeBluetoothSinkWhenFrozen();
@@ -867,16 +867,16 @@ public class EasMediaBridge {
                             } else if (!isPlaying && a2dpStreaming) {
                                 a2dpStreaming = false;
                                 abandonDuckingFocus();
-                                AppLogger.i("蓝牙音频", "监听到 AVRCP 推流停止，已释放压低焦点并保持通道守护");
+                                AppLogger.i("音频与蓝牙", "监听到 AVRCP 推流停止，已释放压低焦点并保持通道守护");
                             }
                         }
                     } catch (Throwable ignored) {}
                 } else if ("android.bluetooth.headsetclient.profile.action.AUDIO_STATE_CHANGED".equals(action)) {
                     int state = intent.getIntExtra("android.bluetooth.profile.extra.STATE", -1);
                     if (state == 2) {
-                        AppLogger.i("蓝牙音频", "监听到蓝牙免提/麦克风建立 (SCO Connected)");
+                        AppLogger.i("音频与蓝牙", "监听到蓝牙免提/麦克风建立 (SCO Connected)");
                     } else if (state == 0) {
-                        AppLogger.i("蓝牙音频", "监听到蓝牙免提/麦克风断开 (SCO Disconnected)");
+                        AppLogger.i("音频与蓝牙", "监听到蓝牙免提/麦克风断开 (SCO Disconnected)");
                     }
                 }
             }
@@ -899,10 +899,10 @@ public class EasMediaBridge {
             ensureEasReady();
             if (mApi != null && mRegistered && mToken != null) {
                 mApi.updateCurrentSourceType(mToken, SOURCE_TYPE_LOCAL);
-                AppLogger.i("音频通道", "已下发 updateCurrentSourceType(6)，原车本地多媒体物理通道已选通！");
+                AppLogger.i("音频与蓝牙", "已下发 updateCurrentSourceType(6)，原车本地多媒体物理通道已选通！");
             }
         } catch (Throwable t) {
-            AppLogger.w("音频通道", "选通本地多媒体物理通道失败: " + t.getMessage());
+            AppLogger.w("音频与蓝牙", "选通本地多媒体物理通道失败: " + t.getMessage());
         }
     }
     public synchronized void switchSourceTypeManually(int sourceType) {
@@ -910,10 +910,10 @@ public class EasMediaBridge {
             ensureEasReady();
             if (mApi != null && mRegistered && mToken != null) {
                 mApi.updateCurrentSourceType(mToken, sourceType);
-                AppLogger.i("音频通道", "手动下发 updateCurrentSourceType(" + sourceType + ")");
+                AppLogger.i("音频与蓝牙", "手动下发 updateCurrentSourceType(" + sourceType + ")");
             }
         } catch (Throwable t) {
-            AppLogger.e("音频通道", "手动切换音源异常: " + t.getMessage());
+            AppLogger.e("音频与蓝牙", "手动切换音源异常: " + t.getMessage());
         }
     }
 }

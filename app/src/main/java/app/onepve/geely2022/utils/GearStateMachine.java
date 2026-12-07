@@ -107,7 +107,7 @@ public class GearStateMachine {
         isGearVoiceArmed = 0;
         bootInitTimeMs = System.currentTimeMillis();
         if (changed) {
-            AppLogger.i("挡位状态", "熄火休眠: 换挡状态机重置归零 (armed=0, lastGear=-1)");
+            AppLogger.i("挡位与模式", "熄火休眠: 换挡状态机重置归零 (armed=0, lastGear=-1)");
         }
     }
 
@@ -127,7 +127,7 @@ public class GearStateMachine {
             // 开机冷启动：无论首包收到的是物理 P 挡还是当前静止状态，统一静默确立基准，开机绝对不误播任何挡位声音！
             lastGearPos = (gear >= 2 && gear <= 7) ? gear : 5;
             isGearVoiceArmed = (lastGearPos == 5) ? 0 : 1;
-            AppLogger.i("挡位状态", "开机基准初始化: 确立当前基准为【" + getGearName(lastGearPos) + "】(静默建立基准，开机绝不误播，armed=" + isGearVoiceArmed + ")");
+            AppLogger.i("挡位与模式", "开机基准初始化: 确立当前基准为【" + getGearName(lastGearPos) + "】(静默建立基准，开机绝不误播，armed=" + isGearVoiceArmed + ")");
             if (listener != null) {
                 listener.onGearChanged(lastGearPos);
             }
@@ -142,7 +142,7 @@ public class GearStateMachine {
                 mainHandler.removeCallbacks(pendingGearTask);
                 pendingGearTask = null;
                 pendingTargetGear = -1;
-                AppLogger.i("挡位状态", "瞬态自检毛刺已吸收: 挡位已恢复为当前稳定挡位 " + getGearName(lastGearPos) + "，撤销未到期防抖任务");
+                AppLogger.i("挡位与模式", "瞬态自检毛刺已吸收: 挡位已恢复为当前稳定挡位 " + getGearName(lastGearPos) + "，撤销未到期防抖任务");
             }
             return;
         }
@@ -179,7 +179,7 @@ public class GearStateMachine {
                     pendingTargetGear = -1;
                     if (gear == lastGearPos) return;
 
-                    AppLogger.i("挡位状态", "挡位确认跃变: " + getGearName(lastGearPos) + " -> " + getGearName(gear) + ", armed=" + isGearVoiceArmed);
+                    AppLogger.i("挡位与模式", "挡位确认跃变: " + getGearName(lastGearPos) + " -> " + getGearName(gear) + ", armed=" + isGearVoiceArmed);
 
                     // 1. 换出 P 挡真正进入行车/运行挡 (D挡2, N挡3, R挡4, S挡6/7)，才允许武装状态机
                     if (gear == 2 || gear == 3 || gear == 4 || gear == 6 || gear == 7) {

@@ -40,14 +40,17 @@
             v-for="item in moduleSwitches"
             :key="item.key"
             @click="toggleModule(item.key)"
+            :disabled="item.locked"
+            :title="item.locked ? '开机自检记录，常驻开启，不可关闭' : ''"
             :class="[
-              'mr-2 mb-2 px-3 py-1.5 rounded-lg border-2 text-[13px] font-black cursor-pointer transition-all',
+              'mr-2 mb-2 px-3 py-1.5 rounded-lg border-2 text-[13px] font-black transition-all',
+              item.locked ? 'cursor-not-allowed opacity-90' : 'cursor-pointer',
               item.enabled
                 ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
                 : 'bg-car-card border-car-border text-car-sub hover:border-car-border-light'
             ]"
           >
-            {{ item.enabled ? '●' : '○' }} {{ item.label }}
+            {{ item.enabled ? '●' : '○' }} {{ item.label }}{{ item.locked ? ' ·常驻' : '' }}
           </button>
         </div>
       </div>
@@ -461,6 +464,8 @@ const MODULE_LABELS = {
   '行程油耗': '行程油耗'
 };
 const moduleSwitches = ref([]);
+// 开机自检基线分类：常驻开启，不可关闭（否则开机记录丢失，问题无法排查）
+const LOCKED_MODULES = ['电源与系统'];
 
 function loadModuleSwitches() {
   try {
@@ -469,29 +474,38 @@ function loadModuleSwitches() {
     moduleSwitches.value = Object.keys(MODULE_LABELS).map(key => ({
       key,
       label: MODULE_LABELS[key],
-      enabled: !!obj[key]
+      enabled: LOCKED_MODULES.includes(key) ? true : !!obj[key],
+      locked: LOCKED_MODULES.includes(key)
     }));
   } catch (e) {
     moduleSwitches.value = Object.keys(MODULE_LABELS).map(key => ({
       key,
       label: MODULE_LABELS[key],
-      enabled: false
+      enabled: LOCKED_MODULES.includes(key),
+      locked: LOCKED_MODULES.includes(key)
     }));
   }
 }
 
 function setAllModules(enabled) {
+  let changed = 0;
   moduleSwitches.value.forEach(item => {
+    if (item.locked) return;   // 常驻基线不参与批量开关
     item.enabled = enabled;
     bridge.call('setLogModuleSwitch', item.key, enabled);
+    changed++;
   });
-  showToast(`8大业务日志已全部${enabled ? '开启' : '关闭'}`);
+  showToast(`${changed} 个分类日志已全部${enabled ? '开启' : '关闭'}（开机自检记录常驻）`);
   fetchLogs(true);
 }
 
 function toggleModule(key) {
   const item = moduleSwitches.value.find(m => m.key === key);
   if (!item) return;
+  if (item.locked) {
+    showToast('开机自检记录常驻开启，不可关闭');
+    return;
+  }
   item.enabled = !item.enabled;
   bridge.call('setLogModuleSwitch', key, item.enabled);
   showToast(`${item.label} 日志已${item.enabled ? '开启' : '关闭'}`);

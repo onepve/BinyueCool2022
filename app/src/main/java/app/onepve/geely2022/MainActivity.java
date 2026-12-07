@@ -263,10 +263,10 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         try {
             long procStart = android.os.Process.getStartElapsedRealtime();
             // 【保留】有诊断价值：区分「进程加载慢」与「onCreate 慢」
-            AppLogger.summary("系统启动", "界面进程已就绪 | 进程启动到 onCreate 耗时 "
+            AppLogger.summary("电源与系统", "界面进程已就绪 | 进程启动到 onCreate 耗时 "
                     + (SystemClock.elapsedRealtime() - procStart) + "ms");
         } catch (Throwable t) {
-            AppLogger.summary("系统启动", "界面进程已就绪 | 取进程启动时间失败: " + t.getMessage());
+            AppLogger.summary("电源与系统", "界面进程已就绪 | 取进程启动时间失败: " + t.getMessage());
         }
         // 2) 谁把界面拉起来的：点火后本应只在后台跑服务，界面被拉起必须查清来源。
         try {
@@ -279,7 +279,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             String ref = "null";
             try { ref = String.valueOf(getReferrer()); } catch (Throwable ignored) {}
         } catch (Throwable t) {
-            AppLogger.summary("系统启动", "界面被拉起 | 取启动来源失败: " + t.getMessage());
+            AppLogger.summary("电源与系统", "界面被拉起 | 取启动来源失败: " + t.getMessage());
         }
         // 启动分段计时：车主反馈「开机后要等很久界面才出来」，但旧日志只有「界面启动完成」
         // 一个总耗时，无法判断卡在哪一段。这里按段打点，每段都带累计毫秒，
@@ -289,16 +289,16 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         hideSystemUI();
         setContentView(R.layout.activity_main);
         splashView = findViewById(R.id.splash_view);
-        AppLogger.i("启动耗时", "段1 布局与启动层就绪: " + (SystemClock.elapsedRealtime() - bootT0) + "ms");
+        AppLogger.i("电源与系统", "段1 布局与启动层就绪: " + (SystemClock.elapsedRealtime() - bootT0) + "ms");
 
         long tSplash = SystemClock.elapsedRealtime();
         if (splashView != null) splashView.setVisibility(android.view.View.VISIBLE);
-        AppLogger.i("启动耗时", "段2 启动画面与主题应用: " + (SystemClock.elapsedRealtime() - tSplash) + "ms（累计 "
+        AppLogger.i("电源与系统", "段2 启动画面与主题应用: " + (SystemClock.elapsedRealtime() - tSplash) + "ms（累计 "
                 + (SystemClock.elapsedRealtime() - bootT0) + "ms）");
 
         long t2 = SystemClock.elapsedRealtime();
         initWebView();
-        AppLogger.i("启动耗时", "段3 WebView 初始化与首屏装载: " + (SystemClock.elapsedRealtime() - t2) + "ms（累计 "
+        AppLogger.i("电源与系统", "段3 WebView 初始化与首屏装载: " + (SystemClock.elapsedRealtime() - t2) + "ms（累计 "
                 + (SystemClock.elapsedRealtime() - bootT0) + "ms）");
 
         long t3 = SystemClock.elapsedRealtime();
@@ -327,7 +327,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             pkgFilter.addDataScheme("package");
             registerReceiver(packageChangeReceiver, pkgFilter);
         } catch (Exception ignored) {}
-        AppLogger.i("启动耗时", "段4 权限与广播注册: " + (SystemClock.elapsedRealtime() - t3) + "ms（累计 "
+        AppLogger.i("电源与系统", "段4 权限与广播注册: " + (SystemClock.elapsedRealtime() - t3) + "ms（累计 "
                 + (SystemClock.elapsedRealtime() - bootT0) + "ms）");
 
         // 【v1.8.33】界面被打开 = 用户在车机前面，不会同时换挡/听迎宾播报，
@@ -579,7 +579,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         // 【2026-12-07 C 步】改走 eventOnce：实测同一事件被记 4 次占 4 行零新信息，
         // 现在 60 秒内只写一次，重复只更新计数。
         try {
-            AppLogger.eventOnce("系统启动", "界面onResume可见", "启动取证 | 界面 onResume 可见 | 进程已运行 "
+            AppLogger.eventOnce("电源与系统", "界面onResume可见", "启动取证 | 界面 onResume 可见 | 进程已运行 "
                     + (SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()) + "ms");
         } catch (Throwable ignored) {}
         isForeground = true;
@@ -660,7 +660,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 if (attempts <= 10) {
                     mainHandler.postDelayed(this, 1500);
                 } else {
-                    AppLogger.i("悬浮胶囊", "连续多拍检测到系统界面在前台，本轮放弃自动挂载，等待下次回到前台再触发");
+                    AppLogger.i("电源与系统", "连续多拍检测到系统界面在前台，本轮放弃自动挂载，等待下次回到前台再触发");
                 }
             }
 
@@ -696,7 +696,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     Intent showPill = new Intent(MainActivity.this, FloatingWindowService.class);
                     showPill.setAction(FloatingWindowService.ACTION_SHOW);
                     startService(showPill);
-                    AppLogger.i("悬浮胶囊", "已稳定处于外部桌面或第三方应用，平滑挂载悬浮小胶囊");
+                    AppLogger.i("电源与系统", "已稳定处于外部桌面或第三方应用，平滑挂载悬浮小胶囊");
                 } catch (Exception ignored) {}
             }
         };
@@ -709,7 +709,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             if (intent != null && intent.getData() != null) {
                 String pkg = intent.getData().getSchemeSpecificPart();
                 if ("com.maxmpz.equalizer".equals(pkg)) {
-                    AppLogger.i("应用权限", "检测到 Poweramp 均衡器安装");
+                    AppLogger.i("电源与系统", "检测到 Poweramp 均衡器安装");
                 }
             }
             if (webView != null) {
@@ -728,7 +728,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
     @Override
     public void onBackPressed() {
         try {
-            AppLogger.i("系统导航", "按返回键安全退回桌面，避免任务栈回弹原厂多媒体");
+            AppLogger.i("电源与系统", "按返回键安全退回桌面，避免任务栈回弹原厂多媒体");
             moveTaskToBack(true);
             Intent home = new Intent(Intent.ACTION_MAIN);
             home.addCategory(Intent.CATEGORY_HOME);
@@ -745,7 +745,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         try {
             int currentNightMode = newConfig.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
             final boolean isNight = currentNightMode == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-            AppLogger.i("系统状态", "昼夜模式平滑切换: isNight=" + isNight + "，无感刷新无需重启 Activity");
+            AppLogger.i("电源与系统", "昼夜模式平滑切换: isNight=" + isNight + "，无感刷新无需重启 Activity");
             if (webView != null) {
                 mainHandler.post(new Runnable() {
                     @Override
@@ -757,7 +757,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 });
             }
         } catch (Throwable t) {
-            AppLogger.e("系统状态", "onConfigurationChanged 异常", t);
+            AppLogger.e("电源与系统", "onConfigurationChanged 异常", t);
         }
     }
 
@@ -843,7 +843,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     open = false;
                 }
                 if (open) return;  // 正常，什么也不做
-                AppLogger.w("ADB", "ADB 受限：总开关为开但 5555 端口探测不通，已提示车主重置无线 ADB");
+                AppLogger.w("电源与系统", "ADB 受限：总开关为开但 5555 端口探测不通，已提示车主重置无线 ADB");
                 mainHandler.post(new Runnable() {
                     @Override
                     public void run() {
@@ -922,7 +922,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 if (fresh != null) {
                     screenInfoCache = fresh;
                     try {
-                        AppLogger.i("屏幕采集", "启动首次采集 wm: " + fresh.optString("screen_wm")
+                        AppLogger.i("电源与系统", "启动首次采集 wm: " + fresh.optString("screen_wm")
                             + " | 实测: " + fresh.optString("screen_real_size")
                             + " | density: " + fresh.optString("screen_density")
                             + " | appBounds: " + fresh.optString("screen_app_bounds")
@@ -1527,7 +1527,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         }
                     }).start();
                 }
-                AppLogger.action("手机指令", "收到手机推送的终端指令", true, autoExec ? "已自动执行" : "未开启自动执行");
+                AppLogger.action("电源与系统", "收到手机推送的终端指令", true, autoExec ? "已自动执行" : "未开启自动执行");
                 String tip = autoExec ? "已执行手机推送的指令" : "已收到指令，但未开启自动执行";
                 Toast.makeText(MainActivity.this, tip, Toast.LENGTH_SHORT).show();
             }
@@ -1921,11 +1921,11 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 if (enabled != null && !enabled) {
                     IdleScreensaverManager.stop();
                 }
-                AppLogger.action("电源状态", "闲置自动屏保配置已保存", ok,
+                AppLogger.action("电源与系统", "闲置自动屏保配置已保存", ok,
                         "enabled=" + enabled + " seconds=" + seconds + " home_only=" + homeOnly);
                 return ok;
             } catch (Throwable e) {
-                AppLogger.action("电源状态", "闲置自动屏保配置保存失败", false, String.valueOf(e.getMessage()));
+                AppLogger.action("电源与系统", "闲置自动屏保配置保存失败", false, String.valueOf(e.getMessage()));
                 return false;
             }
         }
@@ -1938,9 +1938,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 public void run() {
                     try {
                         ForegroundAppDetector.openUsageAccessSettings(context);
-                        AppLogger.action("电源状态", "跳转使用情况访问授权页", true, "ACTION_USAGE_ACCESS_SETTINGS");
+                        AppLogger.action("电源与系统", "跳转使用情况访问授权页", true, "ACTION_USAGE_ACCESS_SETTINGS");
                     } catch (Throwable e) {
-                        AppLogger.action("电源状态", "跳转使用情况访问授权页失败", false, String.valueOf(e.getMessage()));
+                        AppLogger.action("电源与系统", "跳转使用情况访问授权页失败", false, String.valueOf(e.getMessage()));
                     }
                 }
             });
@@ -2349,7 +2349,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                         if (expectedMd5 != null && !expectedMd5.trim().isEmpty()) {
                                             String fileMd5 = SystemUtils.calculateMD5(savedFile);
                                             if (fileMd5 != null && !fileMd5.equalsIgnoreCase(expectedMd5.trim())) {
-                                                AppLogger.e("更新下载", "MD5 校验不匹配! 期望=" + expectedMd5 + ", 实际=" + fileMd5);
+                                                AppLogger.e("电源与系统", "MD5 校验不匹配! 期望=" + expectedMd5 + ", 实际=" + fileMd5);
                                                 mainHandler.post(new Runnable() {
                                                     @Override
                                                     public void run() {
@@ -2383,7 +2383,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                             }
                                         });
                                     } catch (Throwable t) {
-                                        AppLogger.e("更新下载", "安装包处理异常: " + t.getMessage());
+                                        AppLogger.e("电源与系统", "安装包处理异常: " + t.getMessage());
                                     }
                                 }
                             }).start();
@@ -2926,7 +2926,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         }
                         MainActivity.this.startActivity(intent);
                     } catch (Exception e) {
-                        AppLogger.w("系统设置", "直接拉起设置页失败，转 ADB 兜底: " + e.getMessage());
+                        AppLogger.w("电源与系统", "直接拉起设置页失败，转 ADB 兜底: " + e.getMessage());
                         new Thread(new Runnable() {
                             @Override
                             public void run() {
@@ -2999,9 +2999,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         }
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                         MainActivity.this.startActivity(intent);
-                        AppLogger.i("系统设置", "已直接拉起原厂整车设置 ecarx.settings.setting.CarSettingActivity");
+                        AppLogger.i("电源与系统", "已直接拉起原厂整车设置 ecarx.settings.setting.CarSettingActivity");
                     } catch (Exception e) {
-                        AppLogger.w("系统设置", "直接拉起原厂设置失败，转 ADB 兜底: " + e.getMessage());
+                        AppLogger.w("电源与系统", "直接拉起原厂设置失败，转 ADB 兜底: " + e.getMessage());
                         new Thread(new Runnable() {
                             @Override
                             public void run() {
@@ -3072,7 +3072,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                 @Override
                                 public void run() {
                                     boolean launched = SystemUtils.installApkViaProvider(MainActivity.this, apkFile);
-                                    AppLogger.action("应用安装", "调起系统安装器: " + filename, launched, launched ? "已调起系统安装界面" : "调起失败，需手动安装");
+                                    AppLogger.action("电源与系统", "调起系统安装器: " + filename, launched, launched ? "已调起系统安装界面" : "调起失败，需手动安装");
                                     if (!launched) {
                                         Toast.makeText(context, "调起系统安装器失败，请前往【原生文件管理】手动点击安装", Toast.LENGTH_LONG).show();
                                     }
@@ -3156,7 +3156,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 @Override
                 public void run() {
                     try {
-                        AppLogger.i("系统退出", "车主点击退出，安全停止后台服务并彻底杀死自身进程");
+                        AppLogger.i("电源与系统", "车主点击退出，安全停止后台服务并彻底杀死自身进程");
 
                         // 1. 显式停止所有后台守护服务
                         try {
@@ -3318,9 +3318,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         android.content.SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
                         prefs.edit().putString(key, value).apply();
                         VehicleAutomationService.syncState(MainActivity.this);
-                        AppLogger.i("方控设置", "更新字符设置: " + key + " -> " + value);
+                        AppLogger.i("方控按键", "更新字符设置: " + key + " -> " + value);
                     } catch (Exception e) {
-                        AppLogger.e("方控设置", "更新失败: " + e.getMessage());
+                        AppLogger.e("方控按键", "更新失败: " + e.getMessage());
                     }
                 }
             });
@@ -3330,7 +3330,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         @JavascriptInterface
         public boolean refreshInstalledApps() {
             SystemUtils.clearAppsCache();
-            AppLogger.i("应用管理", "手动清除已装应用缓存，触发全仓重新扫描");
+            AppLogger.i("电源与系统", "手动清除已装应用缓存，触发全仓重新扫描");
             return true;
         }
 
@@ -3345,9 +3345,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     String v = "notification".equals(channel) ? "notification" : ("nav".equals(channel) ? "nav" : "music");
                     getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE)
                             .edit().putString("voice_item_channel_" + key, v).apply();
-                    AppLogger.i("声音设置", "声道[" + key + "] -> " + v);
+                    AppLogger.i("音频与蓝牙", "声道[" + key + "] -> " + v);
                 } catch (Exception e) {
-                    AppLogger.e("声音设置", "声道更新失败: " + e.getMessage());
+                    AppLogger.e("音频与蓝牙", "声道更新失败: " + e.getMessage());
                 }
             });
             return true;
@@ -3394,9 +3394,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         android.content.SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
                         prefs.edit().putInt(key, value).apply();
                         VehicleAutomationService.syncState(MainActivity.this);
-                        AppLogger.i("座舱自动化", "更新数值设置: " + key + " -> " + value);
+                        AppLogger.i("电源与系统", "更新数值设置: " + key + " -> " + value);
                     } catch (Exception e) {
-                        AppLogger.e("座舱自动化", "更新设置失败: " + e.getMessage());
+                        AppLogger.e("电源与系统", "更新设置失败: " + e.getMessage());
                     }
                 }
             });
@@ -3415,9 +3415,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         if ("wheel_master_switch".equals(key)) {
                             new SteeringWheelKeyManager(MainActivity.this).refreshRuntimeCache();
                         }
-                        AppLogger.i("座舱自动化", "更新设置项: " + key + " -> " + enabled);
+                        AppLogger.i("电源与系统", "更新设置项: " + key + " -> " + enabled);
                     } catch (Exception e) {
-                        AppLogger.e("座舱自动化", "更新设置失败: " + e.getMessage());
+                        AppLogger.e("电源与系统", "更新设置失败: " + e.getMessage());
                     }
                 }
             });
@@ -3437,9 +3437,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                             prefs.edit().remove(key).putString(key, value).apply();
                         }
                         VehicleAutomationService.syncState(MainActivity.this);
-                        AppLogger.i("座舱自动化", "更新字符串设置项: " + key + " -> " + value);
+                        AppLogger.i("电源与系统", "更新字符串设置项: " + key + " -> " + value);
                     } catch (Exception e) {
-                        AppLogger.e("座舱自动化", "更新字符串设置失败: " + e.getMessage());
+                        AppLogger.e("电源与系统", "更新字符串设置失败: " + e.getMessage());
                     }
                 }
             });
@@ -3459,10 +3459,10 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                             prefs.edit().putString("wheel_action_" + key, action).apply();
                         }
                         VehicleAutomationService.syncState(MainActivity.this);
-                        AppLogger.i("方控设置", "设置按键手势: " + key + " [" + gesture + "] -> " + action);
+                        AppLogger.i("方控按键", "设置按键手势: " + key + " [" + gesture + "] -> " + action);
                         pushDeviceInfoToWeb();
                     } catch (Exception e) {
-                        AppLogger.e("方控设置", "设置手势失败: " + e.getMessage());
+                        AppLogger.e("方控按键", "设置手势失败: " + e.getMessage());
                     }
                 }
             });
@@ -3478,9 +3478,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         android.content.SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
                         prefs.edit().putString(key, value).apply();
                         VehicleAutomationService.syncState(MainActivity.this);
-                        AppLogger.i("座舱自动化", "更新字符串设置项: " + key + " -> " + value);
+                        AppLogger.i("电源与系统", "更新字符串设置项: " + key + " -> " + value);
                     } catch (Exception e) {
-                        AppLogger.e("座舱自动化", "更新字符串设置失败: " + e.getMessage());
+                        AppLogger.e("电源与系统", "更新字符串设置失败: " + e.getMessage());
                     }
                 }
             });
@@ -3837,7 +3837,7 @@ public void importVoiceZipFromDownload(final String fileName) {
                         // 导致新增了 hood_open/hood_close 却忘了加分支时，
                         // 点试听会莫名其妙听到"智能"两个字，极难排查。
                         // 现在改为不播 + 留日志，缺分支就立刻暴露，绝不静默顶替。
-                        AppLogger.diag("语音试听", "未识别的试听类型: " + type + "（未播放任何音频）");
+                        AppLogger.diag("专车语音", "未识别的试听类型: " + type + "（未播放任何音频）");
                     }
                 }
             });
@@ -4028,17 +4028,17 @@ public void importVoiceZipFromDownload(final String fileName) {
                                     notifyWheelKeyLearned(code);
                                 }
                             }, true);
-                            AppLogger.i("方控按键学习", "HW_KEY_INPUT 车规属性通道注册成功");
+                            AppLogger.i("方控按键", "HW_KEY_INPUT 车规属性通道注册成功");
                         } else {
-                            AppLogger.i("方控按键学习", "HW_KEY_INPUT 通道不可用，回退纯 logcat 抓取");
+                            AppLogger.i("方控按键", "HW_KEY_INPUT 通道不可用，回退纯 logcat 抓取");
                         }
                     }
                 } catch (Throwable t) {
-                    AppLogger.w("方控按键学习", "HW_KEY_INPUT 注册异常(不影响学习): " + t.getMessage());
+                    AppLogger.w("方控按键", "HW_KEY_INPUT 注册异常(不影响学习): " + t.getMessage());
                 }
                 return true;
             } catch (Throwable t) {
-                AppLogger.e("方控按键学习", "开启学习失败: " + t.getMessage());
+                AppLogger.e("方控按键", "开启学习失败: " + t.getMessage());
                 return false;
             }
         }
@@ -4064,7 +4064,7 @@ public void importVoiceZipFromDownload(final String fileName) {
         public boolean startFrameLearning() {
             try {
                 FrameLearningRecorder.setActive(true);
-                AppLogger.diag("报文学习", "车主打开了报文学习界面");
+                AppLogger.diag("方控按键", "车主打开了报文学习界面");
                 // 立刻推一次全量快照，让界面不用等下一次变化就有内容
                 mainHandler.post(new Runnable() {
                     @Override
@@ -4118,7 +4118,7 @@ public void importVoiceZipFromDownload(final String fileName) {
                 getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE)
                         .edit().putInt("wheel_learned_key_code", keyCode).apply();
             } catch (Throwable ignored) {}
-            AppLogger.i("方控按键学习", "已学习按键键码: " + keyCode);
+            AppLogger.i("方控按键", "已学习按键键码: " + keyCode);
             try {
                 org.json.JSONObject obj = new org.json.JSONObject();
                 obj.put("keyCode", keyCode);

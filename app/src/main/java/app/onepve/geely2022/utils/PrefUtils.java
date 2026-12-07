@@ -127,7 +127,7 @@ public class PrefUtils {
             }
             if (changed) {
                 editor.apply();
-                AppLogger.i("座舱自动化", "【自愈防护】已成功物理清除历史残留旧版语音增益/声道键，恢复权威主项管控");
+                AppLogger.i("电源与系统", "【自愈防护】已成功物理清除历史残留旧版语音增益/声道键，恢复权威主项管控");
             }
         } catch (Exception ignored) {}
     }

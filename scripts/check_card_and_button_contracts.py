@@ -181,7 +181,7 @@ CARD_BUTTON_CONTRACTS = [
         "public synchronized void requestDuckingFocusWhenFrozen",
         [r"AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK", r"requestAudioFocus"],
         [r"abandonBluetoothFocus"],
-        "526b7faa225d8a24c86ee2b7d14c131b8cbe97f8bcd074a56ccc35f101549f4a"
+        "393b17b25bc40c459e4c8144f1698f5d0fdbf9fed6551a3e056320ec638cabe7"
     ),
     (
         "多媒体接管卡片", "原厂部件蓝牙声道保持广播 (ECARX_WIDGET_BLUETOOTH_PLAY)",
@@ -189,7 +189,7 @@ CARD_BUTTON_CONTRACTS = [
         "public void sendKeepSourceBroadcastWhenFrozen",
         [r"ECARX_WIDGET_BLUETOOTH_PLAY", r"com\.ecarx\.multimedia"],
         [],
-        "dc5b168345e5315c62e73873812040138dea7ee3199419a0bcfee5e546c6c810"
+        "3d950febe82a984fdf1d6313aed817b121683c327c844b58a6a5e0fd0bc9781f"
     ),
     (
         "多媒体接管卡片", "微信语音推流防误杀与静默守护 (A2DP Streaming 保护与免抢播)",
@@ -204,7 +204,7 @@ CARD_BUTTON_CONTRACTS = [
         "private synchronized void connectBtMediaBrowser",
         [r"A2dpMediaBrowserService", r"com\.android\.bluetooth"],
         [],
-        "8d0903f34f84255d060b5edac0165879937c506aebef699d121de620189cdbb2"
+        "b3f493348f72f461c25cb8336b70f72a21f20669b95def25df469fdd88c2710d"
     ),
     (
         "多媒体接管卡片", "国科 GOC 驱动解静音唤醒锁死 (wakeBluetoothAudioSink)",
@@ -212,7 +212,7 @@ CARD_BUTTON_CONTRACTS = [
         "public void wakeBluetoothSinkWhenFrozen",
         [r"requestDuckingFocusWhenFrozen\(\)", r"btMediaController\.getTransportControls\(\)\.play\(\)", r"mc\.getTransportControls\(\)\.play\(\)"],
         [],
-        "986cd80952cc78fedbcefcaf2da33d6d86a7535356373963c3ea38aaf687f03d"
+        "f716c321e840eff4faa0d75e6792d90b208f1c0b573e482b2b112525e9527cea"
     ),
     (
         "多媒体接管卡片", "微信推流绝不抢占压低焦点硬哈希刚性锁死 (requestDuckingFocusForIncomingVoice)",
@@ -228,7 +228,7 @@ CARD_BUTTON_CONTRACTS = [
         "public synchronized void abandonDuckingFocus",
         [r"abandonAudioFocusRequest"],
         [],
-        "8f0fa25d7849594c9218117be47972b175fa39940b6c21e7cb7c7d7ec9701b08"
+        "0d655b739f6b2956aed537981cfc953801487abf6d6d60863de18b721d3abde3"
     ),
     (
         "多媒体接管卡片", "微信语音推流广播监听与通道守护锁死 (A2DP / AVRCP)",
@@ -236,7 +236,7 @@ CARD_BUTTON_CONTRACTS = [
         "private void registerA2dpReceiver",
         [r"ensureNoDuckingFocus", r"abandonDuckingFocus", r"wakeBluetoothSinkWhenFrozen"],
         [],
-        "fc7f7a04eac01acef811d73b288249a44f0bafd90401a1b91dc384054987729a"
+        "08a8b5bd85d8d230800935a96089cc9f83b13db15d13615b39cdde9e6ecfea5c"
     ),
     (
         "多媒体接管卡片", "推流停止即时掐灭手机排队播放锁死 (pauseBluetoothAudioSink)",
@@ -244,7 +244,7 @@ CARD_BUTTON_CONTRACTS = [
         "public void pauseBluetoothSinkWhenFrozen",
         [r"btMediaController\.getTransportControls\(\)\.pause\(\)", r"mc\.getTransportControls\(\)\.pause\(\)"],
         [],
-        "e36161f12ed6bdd7d4538a03cdebc0bcbcd925a6a8e6144223c8e305d3367f01"
+        "85b060a2d416e5e7406fded251c8868a40cf606123924edc09c8f7620fa3d1d3"
     ),
     (
         "多媒体接管卡片", "微信音频平滑压低与自动恢复音量锁死 (duckMediaVolume)",
