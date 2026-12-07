@@ -1901,14 +1901,25 @@ public class VehicleAutomationService extends Service {
      * 判定整车是否处于真正点火启动/行车就绪状态
      */
     public boolean isEngineRunning() {
-        // 【2026-12-07 实车日志修正】原实现把电瓶电压当主判据（≥13.2V 判运转、<12.8V 判熄火）。
-        // 电压法不可靠：冷启动瞬间起动机大电流会把电压拉到 9V 以下，而熄火后发电机仍在给
-        // 蓄电池浮充时电压可保持 13V 以上，方向恰好与判断相反。现改为纯钥匙位 + 车速判据。
-        if (currentSpeedKmH > 5) return true; // 车速大于5km/h是行驶的绝对证据
-        if (lastPowerMode == 0) return false; // 钥匙位已明确 OFF
+        // 【2026-12-07 实车日志 791364/377465 修正】原实现把电瓶电压当主判据
+        // （≥13.2V 判运转、<12.8V 判熄火）。电压法不可靠：冷启动瞬间起动机大电流会把电压
+        // 拉到 9V 以下，而熄火后发电机浮充可保持 13V 以上，方向恰好与判断相反。已整体移除。
+        //
+        // 现判据 = 钥匙位（主）+ 车速（辅）。实测怠速场景已验证：
+        //   日志 19:19:22~19:20:39 为「点火后驻车怠速」，该区间 148 条车速报文取值全为 0，
+        //   而钥匙位稳定停在低字节 0x05（ON）。即怠速等人在车上时车速恒为 0，
+        //   唯一能区分「点火怠速」与「熄火」的就是钥匙位——钥匙 ON 即点火就绪。
+        //   熄火瞬间钥匙位在 20ms 内依次变为 0x04(ACC) → 0x03(OFF)，判据随之翻转。
+        //
+        // 实测电源报文只有 KEY_STATE 一个真源：两份日志中 PEPS_PowerMode 出现 0 次，
+        // engine_state 出现 0 次，故 lastPowerMode 无独立报文来源，仅由钥匙位旁路写入。
+        if (currentSpeedKmH > 5) return true; // 车速大于5km/h是行驶的绝对证据，绝不误判熄火
+        if (lastKeyState == 0) return false; // 钥匙明确 OFF = 熄火下电
         if (currentSpeedKmH > 0) return true; // 车速大于0即行驶中
-        if (lastPowerMode == 1 || lastKeyState == 2) return true; // 钥匙 ON = 点火就绪
-        return true;
+        if (lastKeyState == 2) return true; // 钥匙 ON = 点火就绪（含怠速驻车，车速为 0）
+        if (lastKeyState == 1) return false; // 钥匙 ACC = 只通电听歌，引擎未启动
+        if (lastPowerMode == 0) return false; // 电源模式已明确 OFF
+        return true; // 无任何信号时保守视为运行中，宁可少播不可误判熄火导致功能全哑
     }
 
     /**
@@ -2019,16 +2030,18 @@ public class VehicleAutomationService extends Service {
      * 熄火下电、钥匙关/ACC(熄火只开车机听歌)、驻车未启动等状态下，物理旋钮被吉利底层锁定，任何日志均为假信号，绝对静默！
      */
     private boolean isDrivingModeAllowed() {
-        if (lastPowerMode == 0) return false;
+        // 【2026-12-07 实车日志 791364/377465 修正】
+        // 1. 电压判据已移除：冷启动掉到 9V 以下、熄火浮充保持 13V 以上，方向与判断相反。
+        // 2. 发动机状态字段已移除：两份日志中 engine_state 出现 0 次，恒为初始值 -1。
+        // 3. 怠速漏洞已修复：实测「点火后驻车怠速」区间车速恒为 0，且 PEPS_PowerMode 出现 0 次
+        //    （lastPowerMode 无独立报文源）。原实现要求 lastPowerMode == 1 才放行，
+        //    怠速时该条件可能不成立 → 驾驶模式旋钮在怠速时哑巴。现改为只认钥匙位。
         if (lastKeyState == 0 || lastKeyState == 1) return false; // 0=关, 1=ACC (熄火只开车机听歌)
+        if (lastPowerMode == 0 && lastKeyState != 2) return false; // 电源模式明确 OFF 且钥匙不在 ON
         if (currentSpeedKmH > 0) return true; // 行驶中，必然处于运转工况
         if (lastGearPos == 2 || lastGearPos == 3 || lastGearPos == 4) return true; // 挂入行车挡位(D/N/R)，必然处于驾驶工况(消除等红灯自动启停哑巴窗口)
-        // 【2026-12-07 实车日志修正】原实现有两条无效判据：
-        //   · 电瓶电压 >= 13.0V：电压法不可靠（冷启动掉到 9V 以下、熄火浮充可保持 13V 以上），已移除。
-        //   · 发动机状态字段：两份实车日志中 engine_state 报文出现 0 次，该字段恒为初始值 -1，
-        //     属恒不成立的死判据，已随字段一并移除。
-        if (lastPowerMode == 1 && (lastKeyState == 2 || lastKeyState == 3)) return true; // 整车处于 ON/START 行车就绪状态
-        // 钥匙位明确在 ACC/OFF 且零车速且在P挡：熄火未点火驻车，旋钮无法切换模式，一律静默
+        if (lastKeyState == 2) return true; // 钥匙 ON = 点火就绪，含怠速驻车（车速 0 也能切换模式）
+        // 钥匙位无信号(-1) 且零车速且在P挡：无法确认点火，一律静默
         return false;
     }
 

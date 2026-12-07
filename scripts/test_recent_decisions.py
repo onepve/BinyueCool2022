@@ -48,12 +48,15 @@ public static void main(String[] args)throws Exception{
  //   冷启动瞬间起动机把电压拉到 9V 以下会误判熄火；熄火后发电机浮充保持 13V 以上会误判点火。
  //   两份日志中 engine_state 报文出现 0 次，lastEngineState 恒为 -1，属死判据。
  // 新判据：钥匙位 + 车速，不含任何电压输入。
- t.lastPowerMode=0;t.currentSpeedKmH=0;t.lastKeyState=0;eq(false,t.isEngineRunning()); // 钥匙明确 OFF → 熄火
+ t.lastPowerMode=1;t.currentSpeedKmH=0;t.lastKeyState=0;eq(false,t.isEngineRunning()); // 钥匙明确 OFF → 熄火
  t.lastPowerMode=1;t.currentSpeedKmH=0;t.lastKeyState=2;eq(true,t.isEngineRunning());  // 钥匙 ON → 点火就绪
- t.lastPowerMode=1;t.currentSpeedKmH=0;t.lastKeyState=0;eq(true,t.isEngineRunning());  // 电源模式 ON
- t.lastPowerMode=-1;t.currentSpeedKmH=0;t.lastKeyState=0;eq(true,t.isEngineRunning()); // 无任何信号 → 保守视为运行中，绝不误判熄火
- t.lastPowerMode=-1;t.currentSpeedKmH=10;t.lastKeyState=0;eq(true,t.isEngineRunning());// 车速>5 是行驶的绝对证据
+ t.lastPowerMode=1;t.currentSpeedKmH=0;t.lastKeyState=1;eq(false,t.isEngineRunning()); // 钥匙 ACC → 只通电听歌，引擎未启动
+ t.lastPowerMode=-1;t.currentSpeedKmH=0;t.lastKeyState=-1;eq(true,t.isEngineRunning());// 无任何信号 → 保守视为运行中，绝不误判熄火
+ t.lastPowerMode=-1;t.currentSpeedKmH=10;t.lastKeyState=-1;eq(true,t.isEngineRunning());// 车速>5 是行驶的绝对证据
  t.lastPowerMode=0;t.currentSpeedKmH=10;t.lastKeyState=0;eq(true,t.isEngineRunning()); // 即使钥匙报文异常，有车速就绝不判熄火
+ t.lastPowerMode=0;t.currentSpeedKmH=0;t.lastKeyState=0;eq(false,t.isEngineRunning()); // 车速0 且钥匙 OFF → 熄火
+ // 怠速场景（实测 791364：点火后驻车怠速 148 条车速报文取值全为 0，钥匙位稳定 ON）
+ t.lastPowerMode=-1;t.currentSpeedKmH=0;t.lastKeyState=2;eq(true,t.isEngineRunning()); // 怠速：车速0 但钥匙 ON → 必须是点火态
  System.out.println("PASS production Java: idle formats/clamp, engine decisions (key+speed, no voltage)");
 }
 }
