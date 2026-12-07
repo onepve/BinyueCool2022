@@ -10,6 +10,7 @@ import org.json.JSONObject;
 
 import java.lang.reflect.Method;
 import java.net.NetworkInterface;
+import app.onepve.geely2022.utils.PrivilegedExec;
 
 /**
  * 车载网络与外设连接策略中枢 (Wi-Fi / 热点 / 蓝牙三合一)
@@ -144,7 +145,7 @@ public class NetworkPolicyManager {
         }
         if (!attempted) {
             // Android 10+：setWifiEnabled 是空实现，只能走车机 root 通道
-            SystemUtils.executeWithTimeout(ctx, "svc wifi " + (enable ? "enable" : "disable"), 600);
+            PrivilegedExec.executeWithTimeout(ctx, "svc wifi " + (enable ? "enable" : "disable"), 600);
         }
         // 一律回读真实状态：没切成功就如实返回 false，由前端展示「车机拒绝切换」
         boolean actual = isWifiEnabled(ctx);
@@ -172,7 +173,7 @@ public class NetworkPolicyManager {
             }
         } else {
             // Android 13+ / 无适配器：只能走车机 root 通道
-            SystemUtils.executeWithTimeout(ctx, "service call bluetooth_manager " + (enable ? "6" : "8"), 600);
+            PrivilegedExec.executeWithTimeout(ctx, "service call bluetooth_manager " + (enable ? "6" : "8"), 600);
         }
         boolean actual = isBluetoothEnabled();
         AppLogger.i("电源与系统", "主动切换蓝牙 -> " + enable + "，实际状态=" + actual);
@@ -198,14 +199,14 @@ public class NetworkPolicyManager {
             }
         } catch (Throwable t) {
             if (enable) {
-                String res = SystemUtils.executeWithTimeout(ctx, "cmd connectivity start-tethering wifi", 600);
+                String res = PrivilegedExec.executeWithTimeout(ctx, "cmd connectivity start-tethering wifi", 600);
                 if (res == null || res.contains("Error")) {
-                    SystemUtils.executeWithTimeout(ctx, "svc wifi setWifiApEnabled true", 600);
+                    PrivilegedExec.executeWithTimeout(ctx, "svc wifi setWifiApEnabled true", 600);
                 }
             } else {
-                String res = SystemUtils.executeWithTimeout(ctx, "cmd connectivity stop-tethering wifi", 600);
+                String res = PrivilegedExec.executeWithTimeout(ctx, "cmd connectivity stop-tethering wifi", 600);
                 if (res == null || res.contains("Error")) {
-                    SystemUtils.executeWithTimeout(ctx, "svc wifi setWifiApEnabled false", 600);
+                    PrivilegedExec.executeWithTimeout(ctx, "svc wifi setWifiApEnabled false", 600);
                 }
             }
         }

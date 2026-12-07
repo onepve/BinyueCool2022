@@ -13,8 +13,8 @@ import app.onepve.geely2022.MainActivity;
 import app.onepve.geely2022.services.FloatingWindowService;
 import app.onepve.geely2022.services.VehicleAutomationService;
 import app.onepve.geely2022.utils.AppLogger;
-import app.onepve.geely2022.utils.SystemUtils;
 import app.onepve.geely2022.utils.ThemePatcher;
+import app.onepve.geely2022.utils.SystemGuard;
 
 /**
  * 车机开机自启守护广播接收器
@@ -219,7 +219,7 @@ public class BootReceiver extends BroadcastReceiver {
                     boolean tempAutostartForRabbit = prefs.getBoolean("temp_autostart_for_rabbit", false);
                     boolean whitelistPermanentLock = prefs.getBoolean("whitelist_permanent_lock", false);
                     if (autostartEnabled || tempAutostartForRabbit || whitelistPermanentLock) {
-                        SystemUtils.enableApkVerifyWhitelist(context);
+                        SystemGuard.enableApkVerifyWhitelist(context);
                         Log.i(TAG, "Apk verify whitelist enabled instantly on background silent boot/wakeup");
                     }
                 } catch (Throwable e) {

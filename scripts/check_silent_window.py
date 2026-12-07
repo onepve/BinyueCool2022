@@ -28,7 +28,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SERVICE = os.path.join(ROOT, "app/src/main/java/app/onepve/geely2022/services/VehicleAutomationService.java")
 PLAYER = os.path.join(ROOT, "app/src/main/java/app/onepve/geely2022/utils/VehicleVoicePlayer.java")
-SYSUTILS = os.path.join(ROOT, "app/src/main/java/app/onepve/geely2022/utils/SystemUtils.java")
+SYSUTILS = os.path.join(ROOT, "app/src/main/java/app/onepve/geely2022/utils/PrivilegedExec.java")
 
 FAILS = []
 

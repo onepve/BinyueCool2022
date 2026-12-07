@@ -25,6 +25,7 @@ import java.io.File;
 import java.io.FileFilter;
 import java.util.ArrayList;
 import java.util.List;
+import app.onepve.geely2022.utils.StorageOps;
 
 /**
  * 兔子时钟半自动向导管理器 (Co-Pilot HUD)
@@ -322,7 +323,7 @@ public class AutoPilotManager {
                 searchDirs.add(new File(sdcard, "UCDownloads"));
             }
 
-            File appDl = SystemUtils.getAppDownloadDir();
+            File appDl = StorageOps.getAppDownloadDir();
             if (appDl != null && !searchDirs.contains(appDl)) {
                 searchDirs.add(appDl);
             }

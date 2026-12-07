@@ -28,6 +28,8 @@ import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.RSAPublicKeySpec;
 
 import javax.crypto.Cipher;
+import app.onepve.geely2022.utils.PrivilegedExec;
+import app.onepve.geely2022.utils.RuntimeEnv;
 
 /**
  * Full-featured pure-Java ADB TCP Client with RSA-2048 authentication
@@ -155,14 +157,14 @@ public class AdbClient {
     }
 
     public static boolean isAdbPortOpen(Context context) {
-        if (context != null && !SystemUtils.isAdbMasterSwitchEnabled(context)) {
+        if (context != null && !PrivilegedExec.isAdbMasterSwitchEnabled(context)) {
             probeCachedResult = false;
             probeCachedAt = 0L;
             return false;
         }
         java.util.List<String> hosts = new java.util.ArrayList<>();
         hosts.add("127.0.0.1");
-        String carIp = SystemUtils.getCarIpAddress();
+        String carIp = RuntimeEnv.getCarIpAddress();
         if (carIp != null && !carIp.trim().isEmpty() && !"127.0.0.1".equals(carIp.trim())) {
             hosts.add(carIp.trim());
         }
@@ -184,7 +186,7 @@ public class AdbClient {
     public static JSONObject probeAdbStatus(Context context) {
         JSONObject res = new JSONObject();
         try {
-            if (context != null && !SystemUtils.isAdbMasterSwitchEnabled(context)) {
+            if (context != null && !PrivilegedExec.isAdbMasterSwitchEnabled(context)) {
                 res.put("ready", false);
                 res.put("status", "disabled");
                 res.put("title", "ADB 特权已停用");
@@ -205,7 +207,7 @@ public class AdbClient {
             }
 
             // 仅在真实获取 ROOT (uid=0) 时兼容本地 Shell，普通应用沙盒 (app_xxx) 绝不冒充 ADB 就绪
-            String shRes = SystemUtils.executeShell("id");
+            String shRes = PrivilegedExec.executeShell("id");
             if (shRes != null && shRes.contains("uid=0")) {
                 res.put("ready", true);
                 res.put("status", "root_shell");
@@ -263,7 +265,7 @@ public class AdbClient {
     private static final Object sConnLock = new Object();
 
     private static AdbConnectionHolder getOrCreateConnection(Context context) throws Exception {
-        if (context != null && !SystemUtils.isAdbMasterSwitchEnabled(context)) {
+        if (context != null && !PrivilegedExec.isAdbMasterSwitchEnabled(context)) {
             throw new Exception("ADB 总开关已关闭");
         }
         if (sConnectionHolder != null && sConnectionHolder.isHealthy()) {
@@ -278,7 +280,7 @@ public class AdbClient {
         Socket socket = null;
         java.util.List<String> hosts = new java.util.ArrayList<>();
         hosts.add("127.0.0.1");
-        String carIp = SystemUtils.getCarIpAddress();
+        String carIp = RuntimeEnv.getCarIpAddress();
         if (carIp != null && !carIp.trim().isEmpty() && !"127.0.0.1".equals(carIp.trim())) {
             hosts.add(carIp.trim());
         }
@@ -354,7 +356,7 @@ public class AdbClient {
     }
 
     public static AdbResult execute(Context context, String command) {
-        if (context != null && !SystemUtils.isAdbMasterSwitchEnabled(context)) {
+        if (context != null && !PrivilegedExec.isAdbMasterSwitchEnabled(context)) {
             return new AdbResult(false, "", "ADB 总开关已关闭");
         }
         // 前置熔断保护：若当前无就绪连接且 5555 端口未开放，0ms 立即短路跳过，杜绝超时等待
@@ -543,7 +545,7 @@ public class AdbClient {
             java.util.Collections.synchronizedSet(new java.util.HashSet<AdbStreamSession>());
 
     public static AdbStreamSession executeStream(Context context, String command, AdbStreamCallback callback) {
-        if (context != null && !SystemUtils.isAdbMasterSwitchEnabled(context)) {
+        if (context != null && !PrivilegedExec.isAdbMasterSwitchEnabled(context)) {
             if (callback != null) {
                 callback.onComplete(false, "ADB 总开关已关闭");
             }
@@ -553,7 +555,7 @@ public class AdbClient {
         try {
             java.util.List<String> hosts = new java.util.ArrayList<>();
             hosts.add("127.0.0.1");
-            String carIp = SystemUtils.getCarIpAddress();
+            String carIp = RuntimeEnv.getCarIpAddress();
             if (carIp != null && !carIp.trim().isEmpty() && !"127.0.0.1".equals(carIp.trim())) {
                 hosts.add(carIp.trim());
             }
@@ -702,7 +704,7 @@ public class AdbClient {
                 }
             }, "AdbStreamThread");
             // 【2026-12-07 S4 修复】原实现未设 daemon：进程退出时该线程会挂住 JVM，
-            //   与本文件其他后台线程（SystemUtils 各处）统一设 daemon 的做法不一致。
+            //   与本文件其他后台线程（PrivilegedExec 等处）统一设 daemon 的做法不一致。
             streamThread.setDaemon(true);
             streamThread.start();
 

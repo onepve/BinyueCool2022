@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import app.onepve.geely2022.utils.AppCatalog;
 
 /**
  * 吉利方向盘方控与按键拦截管理器
@@ -158,7 +159,7 @@ public class SteeringWheelKeyManager {
         if (sMultimediaFrozenCache != null) {
             return sMultimediaFrozenCache;
         }
-        boolean frozen = (SystemUtils.getAppDetailedState(context, "com.ecarx.multimedia") == SystemUtils.APP_STATE_DISABLED);
+        boolean frozen = (AppCatalog.getAppDetailedState(context, "com.ecarx.multimedia") == AppCatalog.APP_STATE_DISABLED);
         sMultimediaFrozenCache = frozen;
         return frozen;
     }

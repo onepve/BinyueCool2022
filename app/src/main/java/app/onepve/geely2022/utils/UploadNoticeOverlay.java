@@ -19,6 +19,7 @@ import android.widget.TextView;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import app.onepve.geely2022.utils.StorageOps;
 
 /**
  * 手机快传到达提示横幅（车机端弹窗）
@@ -94,14 +95,14 @@ public final class UploadNoticeOverlay {
         // 车主才能确认「文件夹结构真的保留了」，而不是只看到一个光文件名。
         String name = file.getName();
         try {
-            String base = SystemUtils.getAppDownloadDir().getCanonicalPath();
+            String base = StorageOps.getAppDownloadDir().getCanonicalPath();
             String full = file.getCanonicalPath();
             if (full.startsWith(base + File.separator)) {
                 name = full.substring(base.length() + 1).replace(File.separatorChar, '/');
             }
         } catch (Throwable ignored) {
         }
-        String one = name + "（" + SystemUtils.formatFileSize(file.length()) + "）";
+        String one = name + "（" + StorageOps.formatFileSize(file.length()) + "）";
         if (received.size() >= MAX_LINES) {
             received.remove(0);
         }
@@ -117,7 +118,7 @@ public final class UploadNoticeOverlay {
         }
         StringBuilder sb = new StringBuilder();
         sb.append("已按顺序接收 ").append(n).append(" 个文件，合计 ")
-                .append(SystemUtils.formatFileSize(batchBytes)).append('\n');
+                .append(StorageOps.formatFileSize(batchBytes)).append('\n');
         for (int i = 0; i < n; i++) {
             if (i > 0) sb.append('\n');
             sb.append(i + 1).append(". ").append(received.get(i));

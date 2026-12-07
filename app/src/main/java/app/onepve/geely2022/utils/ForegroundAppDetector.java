@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import app.onepve.geely2022.utils.PrivilegedExec;
 
 /**
  * 主页面（桌面 Launcher）前台判定器
@@ -288,7 +289,7 @@ public final class ForegroundAppDetector {
     private static String queryByDumpsys(Context ctx) {
         if (System.currentTimeMillis() < dumpsysPausedUntil) return null;
         try {
-            String out = SystemUtils.executeWithTimeout(ctx,
+            String out = PrivilegedExec.executeWithTimeout(ctx,
                     "dumpsys activity activities | grep -E \"mResumedActivity|topResumedActivity\"", 1500L);
             String pkg = parseDumpsysActivity(out);
             if (TextUtils.isEmpty(pkg)) {

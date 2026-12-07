@@ -14,6 +14,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
+import app.onepve.geely2022.utils.AppCatalog;
+import app.onepve.geely2022.utils.PrivilegedExec;
+import app.onepve.geely2022.utils.RuntimeEnv;
+import app.onepve.geely2022.utils.SystemGuard;
 
 public class ThemePatcher {
 
@@ -166,7 +170,7 @@ public class ThemePatcher {
             java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(3000);
             conn.setReadTimeout(6000);
-            conn.setRequestProperty("User-Agent", SystemUtils.getAppUserAgent());
+            conn.setRequestProperty("User-Agent", RuntimeEnv.getAppUserAgent());
             long declaredZipLen = conn.getContentLengthLong();
             if (conn.getResponseCode() == 200 && (declaredZipLen <= 0 || declaredZipLen <= MAX_PREVIEW_BYTES)) {
                 try (java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(conn.getInputStream())) {
@@ -206,7 +210,7 @@ public class ThemePatcher {
             java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(3000);
             conn.setReadTimeout(6000);
-            conn.setRequestProperty("User-Agent", SystemUtils.getAppUserAgent());
+            conn.setRequestProperty("User-Agent", RuntimeEnv.getAppUserAgent());
             long declaredImgLen = conn.getContentLengthLong();
             if (conn.getResponseCode() == 200 && (declaredImgLen <= 0 || declaredImgLen <= MAX_PREVIEW_BYTES)) {
                 boolean withinCap;
@@ -453,7 +457,7 @@ public class ThemePatcher {
         }
 
         // 1. Ensure placeholder lock is applied first
-        SystemUtils.applyPlaceholderLock();
+        SystemGuard.applyPlaceholderLock();
 
         File themeDir = new File(Environment.getExternalStorageDirectory(), "XUI/theme");
         if (!themeDir.exists()) {
@@ -471,7 +475,7 @@ public class ThemePatcher {
             boolean renamed = stagedFile.renameTo(targetXtz);
 
             // Re-assert placeholder lock
-            SystemUtils.applyPlaceholderLock();
+            SystemGuard.applyPlaceholderLock();
 
             // 替换后严格回读核验：目标文件必须物理存在且通过完整性校验
             boolean verified = renamed && targetXtz.exists() && verifyRabbitThemeZip(targetXtz, sourceApk != null ? sourceApk.length() : -1);
@@ -583,15 +587,15 @@ public class ThemePatcher {
 
             if (pending) {
                 // 1. Auto-enable whitelist if not enabled
-                boolean isWhitelistEnabled = SystemUtils.isApkVerifyWhitelistEnabled();
+                boolean isWhitelistEnabled = SystemGuard.isApkVerifyWhitelistEnabled();
                 boolean whitelistAutoEnabled = false;
                 if (!isWhitelistEnabled) {
-                    SystemUtils.enableApkVerifyWhitelist(context);
+                    SystemGuard.enableApkVerifyWhitelist(context);
                     whitelistAutoEnabled = true;
                 }
 
                 // 2. Check if app store is frozen/disabled
-                boolean appstoreDisabled = (SystemUtils.getAppDetailedState(context, "com.ecarx.appstore") == SystemUtils.APP_STATE_DISABLED);
+                boolean appstoreDisabled = (AppCatalog.getAppDetailedState(context, "com.ecarx.appstore") == AppCatalog.APP_STATE_DISABLED);
 
                 obj.put("hasPendingReboot", true);
                 obj.put("disguiseCleaned", true);
@@ -645,8 +649,8 @@ public class ThemePatcher {
                     }
                 }
             }
-            SystemUtils.executeShell("rm -f '/sdcard/XUI/theme/clock.rabbit.xtz'");
-            boolean lockRemoved = SystemUtils.removePlaceholderLock();
+            PrivilegedExec.executeShell("rm -f '/sdcard/XUI/theme/clock.rabbit.xtz'");
+            boolean lockRemoved = SystemGuard.removePlaceholderLock();
 
             if (context != null) {
                 android.content.SharedPreferences prefs = context.getSharedPreferences("rabbit_theme_prefs", Context.MODE_PRIVATE);
@@ -704,8 +708,8 @@ public class ThemePatcher {
                     }
                 }
             }
-            SystemUtils.executeShell("rm -f '/sdcard/XUI/theme/clock.rabbit.xtz'");
-            boolean lockRemoved = SystemUtils.removePlaceholderLock();
+            PrivilegedExec.executeShell("rm -f '/sdcard/XUI/theme/clock.rabbit.xtz'");
+            boolean lockRemoved = SystemGuard.removePlaceholderLock();
 
             res.put("success", true);
             res.put("freedBytes", freedBytes);
@@ -734,7 +738,7 @@ public class ThemePatcher {
         try {
             File themeDir = new File(Environment.getExternalStorageDirectory(), "XUI/theme");
             File targetXtz = new File(themeDir, "clock.rabbit.xtz");
-            boolean lockActive = SystemUtils.isPlaceholderLockActive();
+            boolean lockActive = SystemGuard.isPlaceholderLockActive();
             obj.put("lockActive", lockActive);
 
             boolean hasDisguise = targetXtz.exists() && targetXtz.length() > 0;

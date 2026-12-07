@@ -10,7 +10,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
-import app.onepve.geely2022.utils.SystemUtils;
 import app.onepve.geely2022.utils.UploadNoticeOverlay;
 
 import java.io.ByteArrayOutputStream;
@@ -40,6 +39,9 @@ import java.util.concurrent.TimeUnit;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import app.onepve.geely2022.utils.PrivilegedExec;
+import app.onepve.geely2022.utils.RuntimeEnv;
+import app.onepve.geely2022.utils.StorageOps;
 
 public class WebServer {
 
@@ -175,14 +177,14 @@ public class WebServer {
      *
      * 原实现 new ServerSocket(PORT) 绑定 0.0.0.0，会把 8888 端口同时暴露在
      * 车联网 TBox 内部网卡与蜂窝网络上，违反「严禁外网暴露端口」。
-     * 现只绑定 SystemUtils.pickBindableLanIp() 返回的局域网 IP。
+     * 现只绑定 RuntimeEnv.pickBindableLanIp() 返回的局域网 IP。
      *
      * 车主确认：只有「车机连手机热点」或「手机连车机热点」时才允许绑定；
      * 一个局域网 IP 都挑不到时绝不降级绑全网卡——宁可不服务，也不外泄。
      */
     private void bindAndServe() {
         while (isRunning) {
-            String ip = SystemUtils.pickBindableLanIp();
+            String ip = RuntimeEnv.pickBindableLanIp();
             if (ip == null) {
                 boundIp = null;
                 Log.w(TAG, "【快传服务】未检测到可用局域网 IP，暂不绑定端口（不降级绑全网卡）");
@@ -274,7 +276,7 @@ public class WebServer {
                     @Override
                     public void run() {
                         if (!isRunning) return;
-                        String newIp = SystemUtils.pickBindableLanIp();
+                        String newIp = RuntimeEnv.pickBindableLanIp();
                         if (newIp == null) {
                             boundIp = null;
                             Log.w(TAG, "【快传服务】网络变化后无可用局域网 IP");
@@ -459,7 +461,7 @@ public class WebServer {
         String pCode = platform != null ? platform.getPlatformCode() : "COOL";
         String pName = platform != null ? platform.getPlatformName() : "吉利缤越 COOL";
 
-        // 【2026-12-07 S2】原实现把 SystemUtils.calculateDynamicCode()（车机工程模式动态暗码，
+        // 【2026-12-07 S2】原实现把 RuntimeEnv.calculateDynamicCode()（车机工程模式动态暗码，
         // 形如 #*XXXXXX）明文放进对外 JSON。任何能访问 8888 的人都能读到，拿去进工程模式
         // 开无线 ADB。暗码只保留在车机本地界面（悬浮窗/主界面）展示，对外接口一律不再吐出。
         // 【2026-12-07 精简】mem / storage / lock 三个字段经核实手机页零消费（只读 platform_code），
@@ -477,7 +479,7 @@ public class WebServer {
     }
 
     private void handleApiListDownloads(OutputStream out) throws IOException {
-        File downloadDir = SystemUtils.getAppDownloadDir();
+        File downloadDir = StorageOps.getAppDownloadDir();
         JSONArray array = new JSONArray();
         if (downloadDir.exists() && downloadDir.isDirectory()) {
             File[] files = downloadDir.listFiles();
@@ -553,7 +555,7 @@ public class WebServer {
             return;
         }
 
-        File downloadDir = SystemUtils.getAppDownloadDir();
+        File downloadDir = StorageOps.getAppDownloadDir();
         File targetFile = new File(downloadDir, fileName);
         // 规范路径复核：必须确实落在 Download 目录之内（防符号链接/编码绕过）
         if (!isInsideDir(downloadDir, targetFile) || !targetFile.exists() || !targetFile.isFile()) {
@@ -812,7 +814,7 @@ public class WebServer {
         }
         boolean isLastChunk = "true".equalsIgnoreCase(lastChunkStr);
 
-        File downloadDir = SystemUtils.getAppDownloadDir();
+        File downloadDir = StorageOps.getAppDownloadDir();
         String targetSubDir = headers.get("x-target-dir");
         if (targetSubDir == null || targetSubDir.isEmpty()) {
             targetSubDir = queryParams.get("targetDir");
@@ -1107,7 +1109,7 @@ public class WebServer {
         } catch (Exception ignored) {}
 
         final int finalMode = mode;
-        final SystemUtils.CleanDownloadResult res = SystemUtils.cleanDownloadDirectory(finalMode);
+        final StorageOps.CleanDownloadResult res = StorageOps.cleanDownloadDirectory(finalMode);
         final double freedMb = (double) res.freedBytes / (1024 * 1024);
         final String freedMbStr = String.format(Locale.CHINA, "%.1f", freedMb);
 
@@ -1170,7 +1172,7 @@ public class WebServer {
         final boolean finalAutoExec = autoExec;
 
         // ADB 授权通道总闸：未开启时一律拒绝下发（手机端快捷指令与白名单放行共用同一开关）
-        if (!SystemUtils.isAdbMasterSwitchEnabled(context)) {
+        if (!PrivilegedExec.isAdbMasterSwitchEnabled(context)) {
             String deny = "{\"success\":false,\"message\":\"ADB 授权通道已关闭，指令未下发\"}";
             sendJsonResponse(out, deny);
             return;

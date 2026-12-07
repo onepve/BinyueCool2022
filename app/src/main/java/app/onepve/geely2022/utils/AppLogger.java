@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import app.onepve.geely2022.utils.StorageOps;
 
 /**
  * 缤越COOL持久化运行日志系统
@@ -153,7 +154,7 @@ public class AppLogger {
     }
 
     public static File getLogFile() {
-        File downloadDir = SystemUtils.getAppDownloadDir();
+        File downloadDir = StorageOps.getAppDownloadDir();
         return new File(downloadDir, LOG_FILENAME);
     }
 
@@ -382,7 +383,7 @@ public class AppLogger {
     public static org.json.JSONObject exportGuardLogZip(android.content.Context context) {
         org.json.JSONObject result = new org.json.JSONObject();
         try {
-            File downloadDir = SystemUtils.getAppDownloadDir();
+            File downloadDir = StorageOps.getAppDownloadDir();
             if (!downloadDir.exists()) downloadDir.mkdirs();
             String timeStamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.CHINA).format(new Date());
             File zipFile = new File(downloadDir, "Geely_Log_Guard_" + timeStamp + ".zip");

@@ -16,6 +16,7 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import app.onepve.geely2022.utils.PrivilegedExec;
 
 /**
  * 闲置自动屏保管理器（主页面闲置 X 秒后自动进入原厂屏保）
@@ -374,7 +375,7 @@ public final class IdleScreensaverManager {
         try {
             // 硬超时 3 秒：dumpsys 在未开启 ADB/无 root 的车机上可能长时间无响应，
             // 旧实现会让计时线程永久卡死（表现为「开了屏保但 10 秒后毫无反应」）
-            dump = SystemUtils.executeWithTimeout(ctx,
+            dump = PrivilegedExec.executeWithTimeout(ctx,
                     "dumpsys power | grep -E \"mLastUserActivityTime|mWakefulness=\"", 3000L);
         } catch (Throwable e) {
             Log.w(TAG, "dumpsys power failed: " + e.getMessage());

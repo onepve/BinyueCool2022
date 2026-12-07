@@ -51,7 +51,7 @@ assert '与 pushDeviceInfoToWeb 同步）\n                try {' not in source,
 # 5. 反例自检：模拟"第二处裸采集"被塞回源码时，本门禁必须能咬住（防门禁失效）
 mutated = source.replace(
     'script = "if(window.updateDeviceInfo)',
-    'String wmSize2 = SystemUtils.executeShell("wm size");\n                    script = "if(window.updateDeviceInfo)', 1)
+    'String wmSize2 = PrivilegedExec.executeShell("wm size");\n                    script = "if(window.updateDeviceInfo)', 1)
 assert mutated.count('executeShell("wm size")') == 2, 'self-test setup broken'
 try:
     assert mutated.count('executeShell("wm size")') == 1, 'mutation gate self-check'

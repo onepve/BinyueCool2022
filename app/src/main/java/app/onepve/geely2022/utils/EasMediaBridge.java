@@ -32,6 +32,7 @@ import com.ecarx.eas.sdk.mediacenter.MusicPlaybackInfo;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import app.onepve.geely2022.utils.AppCatalog;
 
 /**
  * 吉利 ECARX EAS 多媒体中心轻量桥接器
@@ -755,11 +756,11 @@ public class EasMediaBridge {
             //    对车机而言「被冻结」与「未安装」是等价状态 —— 两者都没有任何进程驱动 A2DP Sink、
             //    都没有人申请音频焦点。旧实现只判「是否被冻结」，导致未安装时 frozen=false
             //    被误判成「原厂活着」，助手永不接管，整车无声且无从恢复。
-            int state = SystemUtils.getAppDetailedState(appContext, "com.ecarx.multimedia");
-            if (state == SystemUtils.APP_STATE_NOT_INSTALLED) {
+            int state = AppCatalog.getAppDetailedState(appContext, "com.ecarx.multimedia");
+            if (state == AppCatalog.APP_STATE_NOT_INSTALLED) {
                 return false;
             }
-            if (state == SystemUtils.APP_STATE_DISABLED) {
+            if (state == AppCatalog.APP_STATE_DISABLED) {
                 return false;
             }
             // 3. 包已安装且启用但进程暂未拉起：视为原厂在线，助手不抢

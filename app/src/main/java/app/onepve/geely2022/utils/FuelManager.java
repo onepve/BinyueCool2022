@@ -21,6 +21,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 import java.util.UUID;
+import app.onepve.geely2022.utils.PrivilegedExec;
 
 /**
  * 燃油管家核心数据中枢 (FuelManager)
@@ -472,7 +473,7 @@ public class FuelManager {
      */
     public static double fetchLatestOdoFromLogcat() {
         try {
-            String out = SystemUtils.executeShell("logcat -d -v time | grep -iE 'INFO_ID_IPKINFO_TOTAL_ODO|0x00100700' | tail -n 5");
+            String out = PrivilegedExec.executeShell("logcat -d -v time | grep -iE 'INFO_ID_IPKINFO_TOTAL_ODO|0x00100700' | tail -n 5");
             if (out != null && !out.isEmpty()) {
                 String[] lines = out.split("\n");
                 for (int i = lines.length - 1; i >= 0; i--) {
@@ -505,7 +506,7 @@ public class FuelManager {
      */
     public static int fetchLatestFuelFromLogcat() {
         try {
-            String out = SystemUtils.executeShell("logcat -d -v time | grep -iE 'INFO_ID_REMAINING_OIL|RemainingOil|0x11600407|mModelFuel' | tail -n 5");
+            String out = PrivilegedExec.executeShell("logcat -d -v time | grep -iE 'INFO_ID_REMAINING_OIL|RemainingOil|0x11600407|mModelFuel' | tail -n 5");
             if (out != null && !out.isEmpty()) {
                 String[] lines = out.split("\n");
                 for (int i = lines.length - 1; i >= 0; i--) {

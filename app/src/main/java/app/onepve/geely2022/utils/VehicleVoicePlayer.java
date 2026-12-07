@@ -24,6 +24,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import app.onepve.geely2022.utils.StorageOps;
 
 /**
  * 车辆语音播报器 (纯净原生短音频与用户主题包播放)
@@ -965,10 +966,10 @@ public class VehicleVoicePlayer {
             targetFile = findAudioInDir(pilotVoicesDir, voiceFileName);
         }
         if (targetFile == null) {
-            targetFile = findAudioInDir(new File(SystemUtils.getAppDownloadDir(), "语音主题包"), voiceFileName);
+            targetFile = findAudioInDir(new File(StorageOps.getAppDownloadDir(), "语音主题包"), voiceFileName);
         }
         if (targetFile == null) {
-            targetFile = findAudioInDir(SystemUtils.getAppDownloadDir(), voiceFileName);
+            targetFile = findAudioInDir(StorageOps.getAppDownloadDir(), voiceFileName);
         }
         if (targetFile == null) {
             targetFile = findAudioInDir(new File("/sdcard/Music"), voiceFileName);

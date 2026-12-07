@@ -14,6 +14,8 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import app.onepve.geely2022.utils.RuntimeEnv;
+import app.onepve.geely2022.utils.StorageOps;
 
 public class DownloadManager {
 
@@ -75,7 +77,7 @@ public class DownloadManager {
                 InputStream is = null;
                 FileOutputStream fos = null;
                 try {
-                    File downloadDir = SystemUtils.getAppDownloadDir();
+                    File downloadDir = StorageOps.getAppDownloadDir();
 
                     String fileName = sanitizeFileName(fileUrl, customFileName);
 
@@ -114,7 +116,7 @@ public class DownloadManager {
                     conn.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate");
                     conn.setRequestProperty("Pragma", "no-cache");
                     conn.setRequestProperty("Expires", "0");
-                    conn.setRequestProperty("User-Agent", SystemUtils.getAppUserAgent());
+                    conn.setRequestProperty("User-Agent", RuntimeEnv.getAppUserAgent());
 
                     int responseCode = conn.getResponseCode();
                     // 【2026-12-07 M13】本类从不发 Range 请求，206 的响应体只会是错乱文件，

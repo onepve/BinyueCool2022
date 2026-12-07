@@ -56,9 +56,8 @@ import app.onepve.geely2022.utils.ForegroundAppDetector;
 import app.onepve.geely2022.utils.IdleScreensaverManager;
 import app.onepve.geely2022.utils.VehicleConfigHelper;
 import app.onepve.geely2022.utils.AppFilterUtils;
-import app.onepve.geely2022.utils.SystemUtils;
-import app.onepve.geely2022.utils.SystemUtils.OnUploadProgressListener;
-import app.onepve.geely2022.utils.SystemUtils.LogDumpProgressListener;
+import app.onepve.geely2022.utils.LogArchive.OnUploadProgressListener;
+import app.onepve.geely2022.utils.LogArchive.LogDumpProgressListener;
 import app.onepve.geely2022.utils.ThemePatcher;
 import app.onepve.geely2022.utils.VehicleVoicePlayer;
 import app.onepve.geely2022.utils.PrefUtils;
@@ -79,6 +78,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import app.onepve.geely2022.utils.AppCatalog;
+import app.onepve.geely2022.utils.FileScan;
+import app.onepve.geely2022.utils.LogArchive;
+import app.onepve.geely2022.utils.PrivilegedExec;
+import app.onepve.geely2022.utils.RuntimeEnv;
+import app.onepve.geely2022.utils.StorageOps;
+import app.onepve.geely2022.utils.SystemGuard;
+import app.onepve.geely2022.utils.VehicleIdentity;
 
 public class MainActivity extends Activity implements WebServer.WebServerCallback {
 
@@ -193,7 +200,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             @Override
             public void run() {
                 try {
-                    SystemUtils.NetStatus net = SystemUtils.getNetworkStatus();
+                    RuntimeEnv.NetStatus net = RuntimeEnv.getNetworkStatus();
                     JSONObject obj = net.toJson();
                     // 【2026-12-07】NetStatus.ip 初值已改为 null（原先恒为 127.0.0.1 会误导车主），
                     //   这里统一兜底成空串，避免前端拿到 null。
@@ -377,9 +384,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     public void run() {
                         try {
                             // 预热「全量禁用包名」缓存（后台一次 pm list packages -d，之后热路径零 shell）
-                            SystemUtils.warmDisabledPackagesCache();
+                            AppCatalog.warmDisabledPackagesCache();
                             // 点击打开助手进入前台后，后台异步无条件补刀执行一次白名单注入（幂等操作，双重保险）
-                            SystemUtils.enableApkVerifyWhitelist(MainActivity.this);
+                            SystemGuard.enableApkVerifyWhitelist(MainActivity.this);
                         } catch (Exception ignored) {
                         }
                         pushDeviceInfoToWeb();
@@ -498,7 +505,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
                     conn.setConnectTimeout(6000);
                     conn.setReadTimeout(6000);
-                    conn.setRequestProperty("User-Agent", SystemUtils.getAppUserAgent());
+                    conn.setRequestProperty("User-Agent", RuntimeEnv.getAppUserAgent());
                     final int respCode = conn.getResponseCode();
                     if (respCode == 200) {
                         java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(conn.getInputStream()));
@@ -832,7 +839,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
     private void checkAdbRestrictedAndHint() {
         if (adbRestrictedHinted) return;
         if (!isForeground) return;                                // 后台冷启动不提醒，只有车主真打开界面才弹
-        if (!SystemUtils.isAdbMasterSwitchEnabled(this)) return;  // 自己关的，不提醒
+        if (!PrivilegedExec.isAdbMasterSwitchEnabled(this)) return;  // 自己关的，不提醒
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -938,8 +945,8 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
     private org.json.JSONObject collectScreenInfo() {
         try {
             org.json.JSONObject s = new org.json.JSONObject();
-            String wmSize = SystemUtils.executeShell("wm size");
-            String wmDensity = SystemUtils.executeShell("wm density");
+            String wmSize = PrivilegedExec.executeShell("wm size");
+            String wmDensity = PrivilegedExec.executeShell("wm density");
             android.graphics.Point realSize = new android.graphics.Point();
             android.view.Display d = ((android.view.WindowManager) getSystemService(android.content.Context.WINDOW_SERVICE)).getDefaultDisplay();
             d.getRealSize(realSize);
@@ -974,14 +981,14 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             public void run() {
                 final String script;
                 try {
-                    SystemUtils.NetStatus net = SystemUtils.getNetworkStatus();
+                    RuntimeEnv.NetStatus net = RuntimeEnv.getNetworkStatus();
                     JSONObject obj = new JSONObject();
                     obj.put("ip", net.ip);
                     obj.put("net", net.toJson());
-                    obj.put("dynamicCode", SystemUtils.calculateDynamicCode());
+                    obj.put("dynamicCode", RuntimeEnv.calculateDynamicCode());
                     android.content.SharedPreferences prefsLock = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
                     boolean whitelistPermanentLock = prefsLock.getBoolean("whitelist_permanent_lock", false);
-                    isWhitelistEnabled = whitelistPermanentLock || SystemUtils.isApkVerifyWhitelistEnabled();
+                    isWhitelistEnabled = whitelistPermanentLock || SystemGuard.isApkVerifyWhitelistEnabled();
                     obj.put("whitelist", isWhitelistEnabled);
                     obj.put("whitelist_permanent_lock", whitelistPermanentLock);
                     String currentVer = "1.3.8";
@@ -992,18 +999,18 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     // 【2026-12-07 已删除】battery_volt 字段
                     //   原这里读 ACTION_BATTERY_CHANGED 的系统电池电压（车机主板电池，非整车 12V 蓄电池，
                     //   数值恒为假数据来源），且前端电瓶功能已整体移除，无人再读。
-                    boolean isMediaFrozen = (SystemUtils.getAppDetailedState(MainActivity.this, "com.ecarx.multimedia") == SystemUtils.APP_STATE_DISABLED) ||
-                                           (SystemUtils.getAppDetailedState(MainActivity.this, "com.ecarx.xcmedia") == SystemUtils.APP_STATE_DISABLED);
+                    boolean isMediaFrozen = (AppCatalog.getAppDetailedState(MainActivity.this, "com.ecarx.multimedia") == AppCatalog.APP_STATE_DISABLED) ||
+                                           (AppCatalog.getAppDetailedState(MainActivity.this, "com.ecarx.xcmedia") == AppCatalog.APP_STATE_DISABLED);
                     obj.put("rabbit", ThemePatcher.getRabbitDisguiseInfo(MainActivity.this));
                     obj.put("rabbitPostReboot", ThemePatcher.checkRabbitPostRebootStatus(MainActivity.this));
                     android.content.SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
                     obj.put("autostart", prefs.getBoolean("autostart_enabled", true));
                     obj.put("floating_enabled", prefs.getBoolean("floating_enabled", false));
-                    obj.put("adb_master_switch", prefs.getBoolean(SystemUtils.KEY_ADB_MASTER_SWITCH, true));
+                    obj.put("adb_master_switch", prefs.getBoolean(PrivilegedExec.KEY_ADB_MASTER_SWITCH, true));
                     obj.put("floating_display_mode", prefs.getString("floating_display_mode", "name"));
                     obj.put("rabbit_safe_mode", prefs.getBoolean("rabbit_safe_mode_enabled", true));
                     obj.put("expert_rabbit_enabled", prefs.getBoolean("expert_rabbit_theme_enabled", false));
-                    obj.put("has_system_settings", SystemUtils.isPackageInstalled(MainActivity.this, "com.android.settings"));
+                    obj.put("has_system_settings", AppCatalog.isPackageInstalled(MainActivity.this, "com.android.settings"));
                     obj.put("is_car_device", isCarDevice(MainActivity.this));
                     try {
                         app.onepve.geely2022.hal.IVehiclePlatform currentPlat = VehiclePlatformFactory.getPlatform(MainActivity.this);
@@ -1013,7 +1020,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                             obj.put("fuel_capacity", currentPlat.getDefaultFuelCapacityLiters());
                         }
                     } catch (Throwable ignored) {}
-                    obj.put("trim_name", SystemUtils.getVehicleTrimName(MainActivity.this));
+                    obj.put("trim_name", VehicleIdentity.getVehicleTrimName(MainActivity.this));
                     obj.put("custom_vehicle_trim", prefs.getString("custom_vehicle_trim", ""));
                     obj.put("fuel_percent", VehicleAutomationService.currentFuelPercent);
                     obj.put("fuel_liters", (double) VehicleAutomationService.currentFuelLiters);
@@ -1384,26 +1391,26 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     //       且 App 在后台时 Intent 发出去了界面也起不来（Android 9+ 限制后台起界面）。
                     // 现在：先把 App 拉到前台，再开文件管理，并按真实结果提示。
                     bringAppToFront();
-                    boolean ok = SystemUtils.openFileManager(MainActivity.this);
+                    boolean ok = StorageOps.openFileManager(MainActivity.this);
                     if (ok) {
                         Toast.makeText(MainActivity.this, "已通过手机端远程打开车机文件管理", Toast.LENGTH_SHORT).show();
                     } else {
                         Toast.makeText(MainActivity.this, "未找到可用的文件管理入口，请在车机端打开", Toast.LENGTH_LONG).show();
                     }
                 } else if ("open_settings".equals(action)) {
-                    if (SystemUtils.openSystemSettings(MainActivity.this)) {
+                    if (SystemGuard.openSystemSettings(MainActivity.this)) {
                         Toast.makeText(MainActivity.this, "已调起安卓原生系统设置", Toast.LENGTH_SHORT).show();
                     } else {
                         Toast.makeText(MainActivity.this, "调起安卓原生设置失败", Toast.LENGTH_SHORT).show();
                     }
                 } else if ("open_apps".equals(action)) {
-                    if (SystemUtils.openApplicationSettings(MainActivity.this)) {
+                    if (SystemGuard.openApplicationSettings(MainActivity.this)) {
                         Toast.makeText(MainActivity.this, "已调起应用管理列表", Toast.LENGTH_SHORT).show();
                     } else {
                         Toast.makeText(MainActivity.this, "调起应用管理列表失败", Toast.LENGTH_SHORT).show();
                     }
                 } else if ("open_accessibility".equals(action)) {
-                    if (SystemUtils.openAccessibilitySettings(MainActivity.this)) {
+                    if (SystemGuard.openAccessibilitySettings(MainActivity.this)) {
                         Toast.makeText(MainActivity.this, "已调起无障碍辅助设置", Toast.LENGTH_SHORT).show();
                     } else {
                         Toast.makeText(MainActivity.this, "调起无障碍辅助设置失败", Toast.LENGTH_SHORT).show();
@@ -1412,7 +1419,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     // 【2026-12-07 ADB 总开关接入】总开关关闭时只提示，不执行。
                     // 原实现 AdbClient 被拦后 adbRes 为 null，代码会掉进 executeShell 裸跑，
                     // 等于绕过总闸 —— 总开关形同虚设。现在先查开关，且删掉裸跑兜底。
-                    if (!SystemUtils.isAdbMasterSwitchEnabled(MainActivity.this)) {
+                    if (!PrivilegedExec.isAdbMasterSwitchEnabled(MainActivity.this)) {
                         Toast.makeText(MainActivity.this, "ADB 授权通道已关闭\n请到车机：应用生态 → 特权安装通道 → ADB 授权通道，打开后再试", Toast.LENGTH_LONG).show();
                         return;
                     }
@@ -1455,14 +1462,14 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 } else if ("enable_whitelist".equals(action)) {
                     // 【2026-12-07 ADB 总开关接入】原实现不查开关，失败时只说「请核对状态」，
                     // 让人误以为执行过了。现在开关关闭直接说明原因。
-                    if (!SystemUtils.isAdbMasterSwitchEnabled(MainActivity.this)) {
+                    if (!PrivilegedExec.isAdbMasterSwitchEnabled(MainActivity.this)) {
                         Toast.makeText(MainActivity.this, "ADB 授权通道已关闭\n请到车机：应用生态 → 特权安装通道 → ADB 授权通道，打开后再试", Toast.LENGTH_LONG).show();
                         return;
                     }
                     new Thread(new Runnable() {
                         @Override
                         public void run() {
-                            boolean ok = SystemUtils.enableApkVerifyWhitelist(MainActivity.this);
+                            boolean ok = SystemGuard.enableApkVerifyWhitelist(MainActivity.this);
                             isWhitelistEnabled = ok;
                             mainHandler.post(new Runnable() {
                                 @Override
@@ -1504,7 +1511,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             @Override
             public void run() {
                 // 二次校验总闸：即便 HTTP 侧被旁路，执行前仍以车机本地开关为准
-                if (!SystemUtils.isAdbMasterSwitchEnabled(MainActivity.this)) {
+                if (!PrivilegedExec.isAdbMasterSwitchEnabled(MainActivity.this)) {
                     Toast.makeText(MainActivity.this, "ADB 授权通道已关闭，指令未执行", Toast.LENGTH_SHORT).show();
                     return;
                 }
@@ -1520,7 +1527,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                             }
                             if (!cmd.isEmpty()) {
                                 try {
-                                    SystemUtils.executeStrictPrivileged(MainActivity.this, cmd, 2);
+                                    PrivilegedExec.executeStrictPrivileged(MainActivity.this, cmd, 2);
                                 } catch (Throwable ignored) {
                                 }
                             }
@@ -1597,17 +1604,17 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         @JavascriptInterface
         public String getDeviceInfo() {
             try {
-                SystemUtils.NetStatus net = SystemUtils.getNetworkStatus();
+                RuntimeEnv.NetStatus net = RuntimeEnv.getNetworkStatus();
                 JSONObject obj = net.toJson();
                 obj.put("ip", net.ip);
                 obj.put("car_ip", net.ip);
                 obj.put("net_type", net.typeName);
                 obj.put("is_wifi", net.isWifiOrLan);
                 obj.put("is_cellular", net.isCellular);
-                obj.put("dynamicCode", SystemUtils.calculateDynamicCode());
+                obj.put("dynamicCode", RuntimeEnv.calculateDynamicCode());
                 android.content.SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
                 boolean whitelistPermanentLock = prefs.getBoolean("whitelist_permanent_lock", false);
-                obj.put("whitelist", whitelistPermanentLock || SystemUtils.isApkVerifyWhitelistEnabled());
+                obj.put("whitelist", whitelistPermanentLock || SystemGuard.isApkVerifyWhitelistEnabled());
                 obj.put("whitelist_permanent_lock", whitelistPermanentLock);
                 String ver = "1.4.1";
                 try {
@@ -1622,7 +1629,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         obj.put("fuel_capacity", currentPlat.getDefaultFuelCapacityLiters());
                     }
                 } catch (Throwable ignored) {}
-                obj.put("trim_name", SystemUtils.getVehicleTrimName(MainActivity.this));
+                obj.put("trim_name", VehicleIdentity.getVehicleTrimName(MainActivity.this));
                 obj.put("custom_vehicle_trim", prefs.getString("custom_vehicle_trim", ""));
                 // 真实屏幕参数：每次启动只采一次，之后复用缓存（与 pushDeviceInfoToWeb 同步）
                 org.json.JSONObject scr = ensureScreenInfoOnce(ver);
@@ -1638,7 +1645,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 obj.put("is_beta", isBeta);
                 obj.put("autostart", prefs.getBoolean("autostart_enabled", true));
                 obj.put("floating_enabled", prefs.getBoolean("floating_enabled", false));
-                obj.put("adb_master_switch", prefs.getBoolean(SystemUtils.KEY_ADB_MASTER_SWITCH, true));
+                obj.put("adb_master_switch", prefs.getBoolean(PrivilegedExec.KEY_ADB_MASTER_SWITCH, true));
                 obj.put("floating_display_mode", prefs.getString("floating_display_mode", "name"));
                 obj.put("expert_rabbit_enabled", prefs.getBoolean("expert_rabbit_theme_enabled", false));
                 // 【2026-12-07 已删除】real_battery_volt / battery_volt 字段
@@ -1698,7 +1705,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        SystemUtils.enableApkVerifyWhitelist(context);
+                        SystemGuard.enableApkVerifyWhitelist(context);
                         isWhitelistEnabled = true;
                         mainHandler.post(new Runnable() {
                             @Override
@@ -2222,7 +2229,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
                         conn.setConnectTimeout(6000);
                         conn.setReadTimeout(6000);
-                        conn.setRequestProperty("User-Agent", SystemUtils.getAppUserAgent());
+                        conn.setRequestProperty("User-Agent", RuntimeEnv.getAppUserAgent());
                         if (conn.getResponseCode() == 200) {
                             java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(conn.getInputStream()));
                             StringBuilder sb = new StringBuilder();
@@ -2290,7 +2297,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 public void run() {
                     // 一次性自清历史版本号命名的残留安装包（BinyueCool2022_v*.apk；兼容清理改名前 Geely2022_v*/*_*）
                     try {
-                        java.io.File dlDir = SystemUtils.getAppDownloadDir();
+                        java.io.File dlDir = StorageOps.getAppDownloadDir();
                         java.io.File[] olds = dlDir == null ? null : dlDir.listFiles();
                         if (olds != null) {
                             for (java.io.File f : olds) {
@@ -2329,7 +2336,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                 public void run() {
                                     try {
                                         if (expectedMd5 != null && !expectedMd5.trim().isEmpty()) {
-                                            String fileMd5 = SystemUtils.calculateMD5(savedFile);
+                                            String fileMd5 = StorageOps.calculateMD5(savedFile);
                                             if (fileMd5 != null && !fileMd5.equalsIgnoreCase(expectedMd5.trim())) {
                                                 AppLogger.e("电源与系统", "MD5 校验不匹配! 期望=" + expectedMd5 + ", 实际=" + fileMd5);
                                                 mainHandler.post(new Runnable() {
@@ -2361,7 +2368,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                                 String script = "if(window.updateToolboxSelfDone){window.updateToolboxSelfDone();}";
                                                 webView.evaluateJavascript(script, null);
                                                 showToast("安装包准备就绪，正在调起系统安装通道...");
-                                                SystemUtils.installApkViaProvider(MainActivity.this, savedFile);
+                                                PrivilegedExec.installApkViaProvider(MainActivity.this, savedFile);
                                             }
                                         });
                                     } catch (Throwable t) {
@@ -2396,11 +2403,11 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         @JavascriptInterface
         public boolean launchSavedToolboxApk() {
             try {
-                java.io.File dlDir = SystemUtils.getAppDownloadDir();
+                java.io.File dlDir = StorageOps.getAppDownloadDir();
                 java.io.File apkFile = new java.io.File(dlDir, "BinyueCool2022.apk");
                 if (apkFile.exists() && apkFile.length() > 0) {
                     showToast("正在重新调起系统安装通道...");
-                    return SystemUtils.installApkViaProvider(MainActivity.this, apkFile);
+                    return PrivilegedExec.installApkViaProvider(MainActivity.this, apkFile);
                 }
             } catch (Throwable ignored) {}
             showToast("未检测到本地安装包，请重新下载");
@@ -2440,7 +2447,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             mainHandler.post(new Runnable() {
                 @Override
                 public void run() {
-                    boolean ok = SystemUtils.openDocumentsUI(context);
+                    boolean ok = StorageOps.openDocumentsUI(context);
                     if (!ok) {
                         Toast.makeText(context, "未检测到原生文件管理入口", Toast.LENGTH_SHORT).show();
                     }
@@ -2573,7 +2580,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         @JavascriptInterface
         public void enableWhitelistOnly() {
             // 白名单只放行不关闭：本车必须常开，故此处不再提供反向关闭能力
-            if (!SystemUtils.isAdbMasterSwitchEnabled(context)) {
+            if (!PrivilegedExec.isAdbMasterSwitchEnabled(context)) {
                 mainHandler.post(new Runnable() {
                     @Override
                     public void run() {
@@ -2588,7 +2595,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     new Thread(new Runnable() {
                         @Override
                         public void run() {
-                            SystemUtils.enableApkVerifyWhitelist(context);
+                            SystemGuard.enableApkVerifyWhitelist(context);
                             isWhitelistEnabled = true;
                             showToast("车机安装白名单已放行 (sys.jsbd.apk_verify = 1)");
                             pushDeviceInfoToWeb();
@@ -2603,7 +2610,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             mainHandler.post(new Runnable() {
                 @Override
                 public void run() {
-                    SystemUtils.setAdbMasterSwitchEnabled(context, enabled);
+                    PrivilegedExec.setAdbMasterSwitchEnabled(context, enabled);
                     pushDeviceInfoToWeb();
                     if (webView != null) {
                         webView.evaluateJavascript("if(window.onAdbMasterSwitchChanged) window.onAdbMasterSwitchChanged(" + enabled + ");", null);
@@ -2646,10 +2653,10 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                         webView.evaluateJavascript("if(window.updateDownloadSuccess) window.updateDownloadSuccess('" + appId + "', '" + savedFile.getName() + "');", null);
                                     }
                                     if (!id.startsWith("amap") && !id.contains("firmware") && !id.contains("rescue")) {
-                                        boolean hasSettings = SystemUtils.isPackageInstalled(MainActivity.this, "com.android.settings");
+                                        boolean hasSettings = AppCatalog.isPackageInstalled(MainActivity.this, "com.android.settings");
                                         if (hasSettings) {
                                             Toast.makeText(context, "下载完成，正在调起系统安装器...", Toast.LENGTH_SHORT).show();
-                                            SystemUtils.installApkViaProvider(MainActivity.this, savedFile);
+                                            PrivilegedExec.installApkViaProvider(MainActivity.this, savedFile);
                                         } else {
                                             Toast.makeText(context, "下载完成: " + savedFile.getName() + "，请通过任务管理或文件管理安装", Toast.LENGTH_LONG).show();
                                             if (webView != null) {
@@ -2708,7 +2715,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
 
         @JavascriptInterface
         public String getDiagnosticLogMetadata() {
-            JSONObject res = SystemUtils.getExistingDiagnosticLog(MainActivity.this);
+            JSONObject res = LogArchive.getExistingDiagnosticLog(MainActivity.this);
             return res != null ? res.toString() : "{\"exists\":false}";
         }
 
@@ -2717,7 +2724,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    final JSONObject res = SystemUtils.dumpFullSystemLogcat(MainActivity.this, new LogDumpProgressListener() {
+                    final JSONObject res = LogArchive.dumpFullSystemLogcat(MainActivity.this, new LogDumpProgressListener() {
                         @Override
                         public void onProgress(final int percent, final String message) {
                             mainHandler.post(new Runnable() {
@@ -2759,7 +2766,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    final JSONObject res = SystemUtils.uploadDiagnosticLog(MainActivity.this, filePath, customCode, new OnUploadProgressListener() {
+                    final JSONObject res = LogArchive.uploadDiagnosticLog(MainActivity.this, filePath, customCode, new OnUploadProgressListener() {
                         @Override
                         public void onProgress(final int percent, final long uploadedBytes, final long totalBytes, final String statusText) {
                             mainHandler.post(new Runnable() {
@@ -2849,7 +2856,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 }
                 res.put("wifi_connected", wifiConnected);
                 res.put("wifi_ssid", wifiSsid);
-                SystemUtils.NetStatus net = SystemUtils.getNetworkStatus();
+                RuntimeEnv.NetStatus net = RuntimeEnv.getNetworkStatus();
                 res.put("car_ip", (net != null && net.ip != null) ? net.ip : "127.0.0.1");
                 res.put("eas_channel_active", EasMediaBridge.getInstance(MainActivity.this).isBluetoothChannelActive());
             } catch (Exception e) {
@@ -3049,11 +3056,11 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     new Thread(new Runnable() {
                         @Override
                         public void run() {
-                            SystemUtils.enableApkVerifyWhitelist(context);
+                            SystemGuard.enableApkVerifyWhitelist(context);
                             mainHandler.post(new Runnable() {
                                 @Override
                                 public void run() {
-                                    boolean launched = SystemUtils.installApkViaProvider(MainActivity.this, apkFile);
+                                    boolean launched = PrivilegedExec.installApkViaProvider(MainActivity.this, apkFile);
                                     AppLogger.action("电源与系统", "调起系统安装器: " + filename, launched, launched ? "已调起系统安装界面" : "调起失败，需手动安装");
                                     if (!launched) {
                                         Toast.makeText(context, "调起系统安装器失败，请前往【原生文件管理】手动点击安装", Toast.LENGTH_LONG).show();
@@ -3070,7 +3077,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
 
         @JavascriptInterface
         public boolean startKeyEventCapture() {
-            if (!SystemUtils.isAdbMasterSwitchEnabled(context)) {
+            if (!PrivilegedExec.isAdbMasterSwitchEnabled(context)) {
                 mainHandler.post(new Runnable() {
                     @Override
                     public void run() {
@@ -3197,11 +3204,11 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         public String getMultimediaState() {
             return safeCall("absent", () -> {
                 String pkg = "com.ecarx.multimedia";
-                int state = SystemUtils.getAppDetailedState(MainActivity.this, pkg);
-                if (state == SystemUtils.APP_STATE_NOT_INSTALLED) {
+                int state = AppCatalog.getAppDetailedState(MainActivity.this, pkg);
+                if (state == AppCatalog.APP_STATE_NOT_INSTALLED) {
                     return "absent";
                 }
-                if (state == SystemUtils.APP_STATE_DISABLED) {
+                if (state == AppCatalog.APP_STATE_DISABLED) {
                     return "frozen";
                 }
                 return "installed";
@@ -3311,7 +3318,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
 
         @JavascriptInterface
         public boolean refreshInstalledApps() {
-            SystemUtils.clearAppsCache();
+            AppCatalog.clearAppsCache();
             AppLogger.i("电源与系统", "手动清除已装应用缓存，触发全仓重新扫描");
             return true;
         }
@@ -3336,10 +3343,10 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         }
 
         /** DetailedAppInfo 列表 → JSON 数组（供各 getInstalled*AppsJson 共用，消除样板克隆） */
-        private static String appsToJson(List<SystemUtils.DetailedAppInfo> apps) {
+        private static String appsToJson(List<AppCatalog.DetailedAppInfo> apps) {
             try {
                 org.json.JSONArray arr = new org.json.JSONArray();
-                for (SystemUtils.DetailedAppInfo a : apps) {
+                for (AppCatalog.DetailedAppInfo a : apps) {
                     org.json.JSONObject o = new org.json.JSONObject();
                     o.put("packageName", a.packageName);
                     o.put("appName", a.appName);
@@ -3356,14 +3363,14 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         @JavascriptInterface
         public String getInstalledMusicAppsJson() {
             return safeCall("[]", () -> {
-                return appsToJson(SystemUtils.getInstalledMusicApps(MainActivity.this));
+                return appsToJson(AppCatalog.getInstalledMusicApps(MainActivity.this));
             });
         }
 
         @JavascriptInterface
         public String getInstalledNaviAppsJson() {
             return safeCall("[]", () -> {
-                return appsToJson(SystemUtils.getInstalledNaviApps(MainActivity.this));
+                return appsToJson(AppCatalog.getInstalledNaviApps(MainActivity.this));
             });
         }
 
@@ -3491,7 +3498,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                             android.content.SharedPreferences expertPrefs = MainActivity.this.getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
                             expertPrefs.edit().putBoolean("expert_rabbit_theme_enabled", Boolean.parseBoolean(value)).apply();
                             pushDeviceInfoToWeb();
-                        } else if ("adb_master_switch".equals(key) || SystemUtils.KEY_ADB_MASTER_SWITCH.equals(key)) {
+                        } else if ("adb_master_switch".equals(key) || PrivilegedExec.KEY_ADB_MASTER_SWITCH.equals(key)) {
                             setAdbMasterSwitchEnabled(Boolean.parseBoolean(value));
                         }
                     } catch (Exception ignored) {}
@@ -3555,7 +3562,7 @@ public void importVoiceZipFromDownload(final String fileName) {
             new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    File downloadDir = SystemUtils.getAppDownloadDir();
+                    File downloadDir = StorageOps.getAppDownloadDir();
                     File zipFile = new File(downloadDir, fileName);
                     if (!zipFile.exists()) {
                         File poolZip = new File(new File(downloadDir, "车载语音自定义"), fileName);
@@ -3612,7 +3619,7 @@ public void importVoiceZipFromDownload(final String fileName) {
         @JavascriptInterface
         public String scanVoiceZipsInDownload() {
             return safeCall("[]", () -> {
-                File downloadDir = SystemUtils.getAppDownloadDir();
+                File downloadDir = StorageOps.getAppDownloadDir();
                 File[] files = downloadDir.listFiles();
                 JSONArray arr = new JSONArray();
                 java.util.HashSet<String> seen = new java.util.HashSet<>();
@@ -3622,7 +3629,7 @@ public void importVoiceZipFromDownload(final String fileName) {
                             if (VehicleVoicePlayer.isVoicePackZip(f)) {
                                 JSONObject obj = new JSONObject();
                                 obj.put("name", f.getName());
-                                obj.put("size", SystemUtils.formatFileSize(f.length()));
+                                obj.put("size", StorageOps.formatFileSize(f.length()));
                                 obj.put("time", new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(f.lastModified())));
                                 arr.put(obj);
                                 seen.add(f.getName());
@@ -3639,7 +3646,7 @@ public void importVoiceZipFromDownload(final String fileName) {
                                 if (VehicleVoicePlayer.isVoicePackZip(f)) {
                                     JSONObject obj = new JSONObject();
                                     obj.put("name", f.getName());
-                                    obj.put("size", SystemUtils.formatFileSize(f.length()));
+                                    obj.put("size", StorageOps.formatFileSize(f.length()));
                                     obj.put("time", new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(f.lastModified())));
                                     arr.put(obj);
                                 }
@@ -3654,7 +3661,7 @@ public void importVoiceZipFromDownload(final String fileName) {
         @JavascriptInterface
         public String scanAudioFilesInDownload() {
             return safeCall("[]", () -> {
-                File downloadDir = SystemUtils.getAppDownloadDir();
+                File downloadDir = StorageOps.getAppDownloadDir();
                 File poolDir = new File(downloadDir, "车载语音自定义");
                 if (!poolDir.exists()) poolDir.mkdirs();
 
@@ -3672,7 +3679,7 @@ public void importVoiceZipFromDownload(final String fileName) {
                                 obj.put("name", f.getName());
                                 obj.put("path", f.getAbsolutePath());
                                 obj.put("dir", "车载语音自定义");
-                                obj.put("size", SystemUtils.formatFileSize(f.length()));
+                                obj.put("size", StorageOps.formatFileSize(f.length()));
                                 obj.put("time", new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(f.lastModified())));
                                 arr.put(obj);
                                 seenNames.add(f.getName());
@@ -3692,7 +3699,7 @@ public void importVoiceZipFromDownload(final String fileName) {
                                 obj.put("name", f.getName());
                                 obj.put("path", f.getAbsolutePath());
                                 obj.put("dir", "Download");
-                                obj.put("size", SystemUtils.formatFileSize(f.length()));
+                                obj.put("size", StorageOps.formatFileSize(f.length()));
                                 obj.put("time", new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(f.lastModified())));
                                 arr.put(obj);
                             }
@@ -3713,10 +3720,10 @@ public void importVoiceZipFromDownload(final String fileName) {
                 if (downloadFileName.contains("..") || downloadFileName.contains("/") || downloadFileName.contains("\\")) {
                     return "{\"success\":false,\"error\":\"非法文件名\"}";
                 }
-                File poolDir = new File(SystemUtils.getAppDownloadDir(), "车载语音自定义");
+                File poolDir = new File(StorageOps.getAppDownloadDir(), "车载语音自定义");
                 File src = new File(poolDir, downloadFileName);
                 if (!src.exists() || !src.isFile() || src.length() == 0) {
-                    src = new File(SystemUtils.getAppDownloadDir(), downloadFileName);
+                    src = new File(StorageOps.getAppDownloadDir(), downloadFileName);
                 }
                 if (!src.exists() || !src.isFile() || src.length() == 0) {
                     return "{\"success\":false,\"error\":\"源音频文件不存在\"}";
@@ -3726,7 +3733,7 @@ public void importVoiceZipFromDownload(final String fileName) {
                     customDir.mkdirs();
                 }
                 File dest = new File(customDir, cleanKey + ".mp3");
-                boolean copied = SystemUtils.copyFile(src, dest);
+                boolean copied = FileScan.copyFile(src, dest);
                 if (!copied) {
                     return "{\"success\":false,\"error\":\"文件复制失败\"}";
                 }
@@ -3832,7 +3839,7 @@ public void importVoiceZipFromDownload(final String fileName) {
         @JavascriptInterface
         public boolean isPackageInstalled(String pkg) {
             if (pkg == null || pkg.isEmpty()) return false;
-            return SystemUtils.isPackageInstalled(context, pkg);
+            return AppCatalog.isPackageInstalled(context, pkg);
         }
 
         @JavascriptInterface

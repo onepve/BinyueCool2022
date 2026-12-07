@@ -8,6 +8,7 @@ import app.onepve.geely2022.hal.IVehiclePlatform;
 import app.onepve.geely2022.hal.IVehicleSensorAdapter;
 import app.onepve.geely2022.utils.GearStateMachine;
 import app.onepve.geely2022.utils.SteeringWheelKeyManager;
+import app.onepve.geely2022.utils.VehicleIdentity;
 
 /**
  * 吉利缤越 COOL (亿咖通 E02 / SX11 板族) 原厂硬件平台适配器
@@ -34,8 +35,8 @@ public class BinyueCoolPlatform implements IVehiclePlatform {
         // 「自报」与「默认」必须分开显示：车机没自报料号而按本车兜底时，
         // 平台名不写具体料号（否则车主会以为车机真的是 516，把误判当实测）。
         if (cachedPlatformName == null) {
-            String chip = app.onepve.geely2022.utils.SystemUtils.getHardwareChip();
-            boolean isDefault = app.onepve.geely2022.utils.SystemUtils.isDefaultChipFallback();
+            String chip = app.onepve.geely2022.utils.VehicleIdentity.getHardwareChip();
+            boolean isDefault = app.onepve.geely2022.utils.VehicleIdentity.isDefaultChipFallback();
             if (chip == null || chip.isEmpty() || chip.startsWith("UNKNOWN")) {
                 chip = "E02";
             }

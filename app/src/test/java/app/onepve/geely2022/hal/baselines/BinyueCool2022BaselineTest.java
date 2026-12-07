@@ -7,6 +7,7 @@ import java.util.regex.Pattern;
 
 import app.onepve.geely2022.hal.IVehiclePlatform;
 import app.onepve.geely2022.hal.platform.BinyueCoolPlatform;
+import app.onepve.geely2022.utils.VehicleIdentity;
 
 /**
  * 【绝对黄金基准】吉利缤越 COOL (2022 / E02 / IHU516G / SX11-A3) 实车基线测试桩
@@ -101,13 +102,13 @@ public class BinyueCool2022BaselineTest {
         // 真实事故：冠军版车主装完后被报成「热擎」最低配、平台名写死 IHU516G。
         // 根因是平台路由曾靠厂商标识（ECARX）宽兜底、芯片识别又缺 535 分支。
         // 这里锁死：同族料号必须能被正确提取并进同一平台，不得冒用别人的料号。
-        String championChip = app.onepve.geely2022.utils.SystemUtils.extractChipCode(
+        String championChip = app.onepve.geely2022.utils.VehicleIdentity.extractChipCode(
                 "ecarx/IHU535G/IHU535G:9/PQ2A.190405.003/362");
         if ("IHU535G".equals(championChip)) passes++; else failures++;
         // 主机代号提取必须对同族料号一律生效，不能只认 516
-        if ("IHU516G".equals(app.onepve.geely2022.utils.SystemUtils.extractChipCode("IHU516G"))) passes++; else failures++;
+        if ("IHU516G".equals(app.onepve.geely2022.utils.VehicleIdentity.extractChipCode("IHU516G"))) passes++; else failures++;
         // 缺料号时如实返回空，严禁伪造一个具体料号
-        if (app.onepve.geely2022.utils.SystemUtils.extractChipCode("SX11A3") == null) passes++; else failures++;
+        if (app.onepve.geely2022.utils.VehicleIdentity.extractChipCode("SX11A3") == null) passes++; else failures++;
         // 同族料号共用同一平台编码（挡位映射/音频策略/油箱容积随平台走，不随料号分叉）
         if (BinyueCoolPlatform.PLATFORM_CODE.equals(platform.getPlatformCode())) passes++; else failures++;
 
@@ -115,17 +116,17 @@ public class BinyueCool2022BaselineTest {
         // 产品口径：本软件专为缤越 COOL 开发，车机什么都没自报时按本车处理（默认自己人）；
         // 但车机一旦自报了别的车，必须如实算别人，绝不拿 516 顶替（那是冒充）。
         // 这两条曾经同时被写错：先写死 516 冒充冠军版，后改成一律未知把本车也降级。
-        if ("IHU516G".equals(app.onepve.geely2022.utils.SystemUtils.DEFAULT_CHIP_CODE))
+        if ("IHU516G".equals(app.onepve.geely2022.utils.VehicleIdentity.DEFAULT_CHIP_CODE))
             passes++; else failures++;
-        if ("SX11A3".equals(app.onepve.geely2022.utils.SystemUtils.DEFAULT_DEVICE_MODEL))
+        if ("SX11A3".equals(app.onepve.geely2022.utils.VehicleIdentity.DEFAULT_DEVICE_MODEL))
             passes++; else failures++;
         // 别的车报来的料号绝不能被改写成本车料号
-        if (!app.onepve.geely2022.utils.SystemUtils.DEFAULT_CHIP_CODE
-                .equals(app.onepve.geely2022.utils.SystemUtils.extractChipCode("IHU521G")))
+        if (!app.onepve.geely2022.utils.VehicleIdentity.DEFAULT_CHIP_CODE
+                .equals(app.onepve.geely2022.utils.VehicleIdentity.extractChipCode("IHU521G")))
             passes++; else failures++;
-        if ("IHU521G".equals(app.onepve.geely2022.utils.SystemUtils.extractChipCode("IHU521G")))
+        if ("IHU521G".equals(app.onepve.geely2022.utils.VehicleIdentity.extractChipCode("IHU521G")))
             passes++; else failures++;
-        if ("IHU624G".equals(app.onepve.geely2022.utils.SystemUtils.extractChipCode("IHU624G")))
+        if ("IHU624G".equals(app.onepve.geely2022.utils.VehicleIdentity.extractChipCode("IHU624G")))
             passes++; else failures++;
 
         // 6. 档位「无依据不猜」门禁
@@ -133,7 +134,7 @@ public class BinyueCool2022BaselineTest {
         // 提供日志后又被反推成「热擎」，凭空低一个档。两次都是助手替车主猜的。
         // 铁律：没有日志特征确证、车主也没手选时，档位必须是空，由车主自己选。
         try {
-            String detected = app.onepve.geely2022.utils.SystemUtils.detectVehicleTrim(null, null);
+            String detected = app.onepve.geely2022.utils.VehicleIdentity.detectVehicleTrim(null, null);
             if (detected == null || detected.trim().isEmpty()) passes++; else failures++;
         } catch (Throwable t) {
             failures++;

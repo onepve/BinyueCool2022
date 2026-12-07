@@ -67,13 +67,13 @@ CONTRACTS = [
   [r'store\.modals\.rabbitInstall\s*=\s*true'], []),
  ('appselect-gesture-channel', 'web/src/components/modals/AppSelectModal.vue', 'function selectApp(app)',
   [r"setWheelGestureAction", r"lastIndexOf\('_'\)"], [r'setWheelControlStringSetting[^;]*wheel_action_']),
- ('pkg-query-no-shell', JAVA+'utils/SystemUtils.java', 'public static int getAppDetailedState',
+ ('pkg-query-no-shell', JAVA+'utils/AppCatalog.java', 'public static int getAppDetailedState',
   [r'getApplicationEnabledSetting\(',r'disabledPkgsCache',r'warmDisabledPackagesCache\(\)'], [r'executeShell\(',r'Runtime.getRuntime\(',r'new ProcessBuilder']),
- ('whitelist-cache', JAVA+'utils/SystemUtils.java', 'public static boolean isApkVerifyWhitelistEnabled()',
+ ('whitelist-cache', JAVA+'utils/SystemGuard.java', 'public static boolean isApkVerifyWhitelistEnabled()',
   [r'WHITELIST_TTL_MS',r'refreshWhitelistAsync\(\)'], [r'executeShell\(']),
- ('adb-cached', JAVA+'utils/SystemUtils.java', 'public static String executePrivileged',
+ ('adb-cached', JAVA+'utils/PrivilegedExec.java', 'public static String executePrivileged',
   [r'isAdbPortOpenCached\(\)', r'executeShell\(cmd\)'], [r'execProcess\("su"', r'\bsu\b']),
- ('process-timeout', JAVA+'utils/SystemUtils.java', 'public static String execProcess',
+ ('process-timeout', JAVA+'utils/PrivilegedExec.java', 'public static String execProcess',
   [r'waitFor\(timeoutMs,',r't.join\(timeoutMs \+ 200L\)'], [r'\.waitFor\(\)']),
  ('foreground-breaker', JAVA+'utils/ForegroundAppDetector.java', 'private static String queryByDumpsys',
   [r'System.currentTimeMillis\(\) < dumpsysPausedUntil',r'dumpsysFailStreak >= 3',r'executeWithTimeout\('], []),
@@ -332,7 +332,7 @@ def evaluate(files):
     # 日志脱敏必须覆盖真实世界写法（2026-11-12 430884 包实测 287 行残留明文坐标/设备号）：
     #   Location[gps 31.72,118.35]、lat=/lng= 简写、埋点 JSON 的 "latitude":、ecarx_device_id/distinct_id/pcode、MAC。
     # 只留 latitude=/longitude= 一种写法等于没脱敏 —— 车主隐私一旦上传不可撤回。
-    utils_src = files.get(JAVA+'utils/SystemUtils.java', '')
+    utils_src = files.get(JAVA+'utils/LogArchive.java', '')
     for pat in (r'PATTERN_LOCATION_OBJ', r'PATTERN_LATLNG_SHORT', r'PATTERN_DEVICE_FINGERPRINT',
                 r'PATTERN_MAC', r'PATTERN_IMEI', r'PATTERN_TRACK_UID', r'redactGpsCoord\('):
         if not re.search(pat, utils_src):

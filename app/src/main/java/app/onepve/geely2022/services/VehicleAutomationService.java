@@ -54,9 +54,9 @@ import app.onepve.geely2022.utils.GearStateMachine;
 import app.onepve.geely2022.utils.IdleScreensaverManager;
 import app.onepve.geely2022.utils.PrefUtils;
 import app.onepve.geely2022.utils.SteeringWheelKeyManager;
-import app.onepve.geely2022.utils.SystemUtils;
 import app.onepve.geely2022.utils.TrunkStateManager;
 import app.onepve.geely2022.utils.VehicleVoicePlayer;
+import app.onepve.geely2022.utils.AppCatalog;
 
 /**
  * 吉利座舱自动化与智能联动常驻守护服务（替代第三方 TSK / Tasker）
@@ -430,7 +430,7 @@ public class VehicleAutomationService extends Service {
     }
 
     /**
-     * 静态入口：供 SystemUtils 写 summary.json 时直接取 HAL 三通道体检行，
+     * 静态入口：供 LogArchive 写 summary.json 时直接取 HAL 三通道体检行，
      * 不用先拿 Service 实例（服务没起来时也不该崩，返回「未运行」即可）。
      */
     public static String getHalHealthSnapshotStatic() {
@@ -864,7 +864,7 @@ public class VehicleAutomationService extends Service {
                     @Override
                     public void run() {
                         try {
-                            SystemUtils.warmDisabledPackagesCache();
+                            AppCatalog.warmDisabledPackagesCache();
                             Log.i(TAG, "Package cache warmed up asynchronously after boot peak (20s delay)");
                         } catch (Throwable ignored) {}
                     }

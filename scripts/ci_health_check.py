@@ -35,7 +35,11 @@ WEB_SRC_DIR = os.path.join(ROOT_DIR, "web/src")
 JAVA_MAIN_PATH = os.path.join(JAVA_SRC_DIR, "app/onepve/geely2022/MainActivity.java")
 SERVICE_PATH = os.path.join(JAVA_SRC_DIR, "app/onepve/geely2022/services/VehicleAutomationService.java")
 KEY_MANAGER_PATH = os.path.join(JAVA_SRC_DIR, "app/onepve/geely2022/utils/SteeringWheelKeyManager.java")
-SYSTEM_UTILS_PATH = os.path.join(JAVA_SRC_DIR, "app/onepve/geely2022/utils/SystemUtils.java")
+# SystemUtils 已于 2026-12-07 按职责拆分为 8 个类，校验改为按新类逐个核对
+CAPABILITY_CLASSES = ["FileScan", "PrivilegedExec", "RuntimeEnv", "SystemGuard",
+                      "StorageOps", "AppCatalog", "VehicleIdentity", "LogArchive"]
+CAPABILITY_PATHS = {c: os.path.join(JAVA_SRC_DIR, f"app/onepve/geely2022/utils/{c}.java")
+                    for c in CAPABILITY_CLASSES}
 APP_LOGGER_PATH = os.path.join(JAVA_SRC_DIR, "app/onepve/geely2022/utils/AppLogger.java")
 
 APP_VUE_PATH = os.path.join(WEB_SRC_DIR, "App.vue")
@@ -70,13 +74,16 @@ for root, _, files in os.walk(JAVA_SRC_DIR):
                 if not re.search(r'TAG\s*=', content):
                     java_violations.append(f"{fn}: calls Log without TAG constant defined")
 
-            # Check SystemUtils calls
-            sys_calls = set(re.findall(r'SystemUtils\.([a-zA-Z0-9_]+)\s*\(', content))
-            with open(SYSTEM_UTILS_PATH, "r", encoding="utf-8") as sf:
-                sys_methods = set(re.findall(r'public\s+static\s+[^;{=]+\s+([a-zA-Z0-9_]+)\s*\(', sf.read()))
-            missing_sys = sys_calls - sys_methods
-            if missing_sys:
-                java_violations.append(f"{fn}: calls undefined SystemUtils methods: {missing_sys}")
+            # Check 各能力类调用：调用点必须在对应类里有 public static 定义
+            for cls_name, cls_path in CAPABILITY_PATHS.items():
+                cls_calls = set(re.findall(r'\b' + cls_name + r'\.([a-zA-Z0-9_]+)\s*\(', content))
+                if not cls_calls:
+                    continue
+                with open(cls_path, "r", encoding="utf-8") as cf:
+                    cls_methods = set(re.findall(r'public\s+static\s+[^;{=]+\s+([a-zA-Z0-9_]+)\s*\(', cf.read()))
+                missing = cls_calls - cls_methods
+                if missing:
+                    java_violations.append(f"{fn}: calls undefined {cls_name} methods: {missing}")
 
             # Check AppLogger calls
             logger_calls = set(re.findall(r'AppLogger\.([a-zA-Z0-9_]+)\s*\(', content))

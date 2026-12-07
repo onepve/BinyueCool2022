@@ -24,7 +24,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import app.onepve.geely2022.MainActivity;
-import app.onepve.geely2022.utils.SystemUtils;
+import app.onepve.geely2022.utils.RuntimeEnv;
 
 /**
  * 悬浮窗后台守护服务（常驻桌面迷你胶囊浮窗）
@@ -230,7 +230,7 @@ public class FloatingWindowService extends Service {
         String displayMode = prefs.getString("floating_display_mode", "name"); // 默认 "name" 为缤越COOL，"code" 为动态暗码
 
         if ("code".equals(displayMode)) {
-            String code10 = SystemUtils.calculateDynamicCode();
+            String code10 = RuntimeEnv.calculateDynamicCode();
             tvIcon.setText("🔑");
             tvText.setText("今日暗码: " + code10);
             tvStatus.setText("");
