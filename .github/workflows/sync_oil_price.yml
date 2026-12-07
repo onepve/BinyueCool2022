@@ -41,15 +41,34 @@ jobs:
           AWS_DEFAULT_REGION: auto
         run: |
           if ! command -v aws &>/dev/null; then
-            curl -sL https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip -o /tmp/awscliv2.zip
-            unzip -qo /tmp/awscliv2.zip -d /tmp/awscli
+            echo ">> 正在安装 awscli（失败自动重试 3 次）..."
+            for i in 1 2 3 4; do
+              if curl -sL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 300 \
+                   https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip -o /tmp/awscliv2.zip \
+                   && unzip -qo /tmp/awscliv2.zip -d /tmp/awscli; then
+                break
+              fi
+              echo ">> awscli 下载或解压失败（第 $i 次），10 秒后重试"
+              rm -rf /tmp/awscli /tmp/awscliv2.zip
+              [ "$i" = "4" ] && { echo "Error: awscli 安装失败"; exit 1; }
+              sleep 10
+            done
             sudo /tmp/awscli/aws/install --update
           fi
 
           if [ -f /tmp/oil-price.json ]; then
-            echo ">> 正在同步 oil-price.json 至 Cloudflare R2（专用版独立目录）..."
-            aws s3 cp /tmp/oil-price.json "s3://downloads/BinyueCool2022/oil-price.json" \
-              --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
+            echo ">> 正在同步 oil-price.json 至 Cloudflare R2（专用版独立目录，失败自动重试 3 次）..."
+            for i in 1 2 3 4; do
+              if aws s3 cp /tmp/oil-price.json "s3://downloads/BinyueCool2022/oil-price.json" \
+                   --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress \
+                   --cli-read-timeout 60 --cli-connect-timeout 20; then
+                echo ">> R2 上传成功（第 $i 次尝试）"
+                break
+              fi
+              echo ">> R2 上传失败（第 $i 次），10 秒后重试"
+              [ "$i" = "4" ] && { echo "Error: R2 上传连续失败，油价无法送达车机"; exit 1; }
+              sleep 10
+            done
           else
             echo "Error: /tmp/oil-price.json not found"
             exit 1

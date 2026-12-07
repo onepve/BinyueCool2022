@@ -12,8 +12,12 @@ import sys
 import json
 import re
 import time
+import socket
+import ssl
+import http.client
 import urllib.request
 import urllib.parse
+import urllib.error
 from datetime import datetime, date
 
 REPO_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -58,6 +62,29 @@ RETRY_BACKOFF = 2.0      # 每次重试前等待秒数（逐次翻倍）
 RETRY_TIMEOUT = 20       # 单次请求超时秒数（由原 8 秒放宽）
 
 
+def is_retryable(exc):
+    """判断异常是否值得重试：只重试超时与连接类临时故障。
+
+    4xx/5xx 这类确定性错误重试也不会自愈，白白把失败反馈拖慢数分钟，故直接放弃。
+    """
+    # 明确的可重试异常类型
+    if isinstance(exc, (TimeoutError, socket.timeout, ConnectionError,
+                        ssl.SSLError, http.client.IncompleteRead, http.client.RemoteDisconnected)):
+        return True
+    # URLError 需再看内层 reason：超时/连接类重试，其余（如 DNS 解析失败）不重试
+    if isinstance(exc, urllib.error.URLError):
+        reason = getattr(exc, "reason", None)
+        if isinstance(reason, (TimeoutError, socket.timeout, ConnectionError, ssl.SSLError)):
+            return True
+        if isinstance(reason, str) and any(k in reason.lower() for k in ("timed out", "timeout", "temporarily", "reset")):
+            return True
+        return False
+    # HTTPError（4xx/5xx）一律不重试：4xx 永不自愈，5xx 交给上层业务兜底更清晰
+    if isinstance(exc, urllib.error.HTTPError):
+        return False
+    return False
+
+
 def fetch_with_retry(opener, req, timeout=RETRY_TIMEOUT, what="请求", encoding="utf-8"):
     """带重试的 HTTP GET：连接与读取完整响应体整体纳入重试，全部失败才抛出。
 
@@ -72,6 +99,9 @@ def fetch_with_retry(opener, req, timeout=RETRY_TIMEOUT, what="请求", encoding
                 return resp.read().decode(encoding, errors="ignore")
         except Exception as e:
             last_err = e
+            if not is_retryable(e):
+                print(f">> [Retry] {what} 遇到不可重试错误（{type(e).__name__}: {e}），立即放弃")
+                raise
             if attempt < RETRY_MAX:
                 wait = RETRY_BACKOFF * (2 ** attempt)
                 print(f">> [Retry] {what} 第 {attempt + 1} 次失败（{type(e).__name__}: {e}），{wait:.0f} 秒后重试")
@@ -148,17 +178,18 @@ def fetch_oil_forecast(current_year=2026):
         except Exception as e:
             print(f">> [Forecast] 警告: 尝试连接 {u} 失败: {e}")
 
-    # 二级权威兜底：当主源因搁浅/休市过渡期未更新时，基于本轮原油变化率机构权威测算（金联创/卓创/隆众）
-    print(">> [Forecast] 源网站处于过渡期，启用当前周期（10月29日24:00第21轮）权威机构测算数据")
+    # 预测源不可用时不再编造预测数据：如实返回 success=False，
+    # 由上层展示真实的下轮调价窗口并提示「正在统计」，避免车机长期显示过期的假预测。
+    print(">> [Forecast] 预测源暂不可用，本轮不提供涨跌预测，仅保留真实调价窗口")
     return {
-        "success": True,
-        "date_iso": "2026-10-29 24:00",
-        "date_label": "2026年10月29日 24:00",
-        "direction": "上调",
-        "tonne": 280,
-        "min_liter": 0.21,
-        "max_liter": 0.24,
-        "source": "机构综合测算 (金联创+卓创+隆众)"
+        "success": False,
+        "date_iso": None,
+        "date_label": None,
+        "direction": None,
+        "tonne": None,
+        "min_liter": None,
+        "max_liter": None,
+        "source": None
     }
 
 def fetch_eastmoney_data():
