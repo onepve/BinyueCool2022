@@ -11,6 +11,11 @@ if failures:
     raise AssertionError('Baseline failed: '+str(failures))
 results=[]
 for ident,path,marker,required,forbidden in CONTRACTS:
+    # 纯禁止型契约（无必选项）无法用「清空方法体」验证：
+    # 通用变异注入的 poison 不构成该契约的违规，会被误判为逃逸。
+    # 这类契约由下方专用变异逐条覆盖。
+    if not required:
+        continue
     mutated=dict(files)
     src=clean(files[path])
     start=src.index(marker)
@@ -25,6 +30,28 @@ for ident,path,marker,required,forbidden in CONTRACTS:
 for path in ('web/src/App.vue','app/src/main/assets/toolbox_ui.html'):
     mutated=dict(files);mutated[path]='<style>button {color:white}</style>'
     results.append({'id':'button-focus:'+path,'caught':'button-focus:'+path in evaluate(mutated)})
+# 纯禁止型契约专用变异：把被禁止的那行改回去，必须被拦下。
+# 通用循环对无必选项的契约无法验证（清空方法体不构成违规），故在此逐条覆盖。
+# 1) screen-no-reset：息屏分支里回退掉「不改电源模式/不重置/不播报」的铁律
+_m=dict(files)
+_svc=clean(files[JAVA+'services/VehicleAutomationService.java'])
+_anchor='voiceMasterSwitch = prefs.getBoolean("voice_master_switch", true);'
+assert _anchor in _svc, '变异锚点缺失'
+_m[JAVA+'services/VehicleAutomationService.java']=_svc.replace(
+    _anchor,
+    'if (lastPowerMode < 0) lastPowerMode = 1;\n        '+_anchor, 1)
+results.append({'id':'no-fake-power-on-boot',
+                'caught':'no-fake-power-on-boot' in evaluate(_m)})
+# 2) screen-no-reset：把息屏分支改成会重置状态机并播报
+_m2=dict(files)
+_src2=clean(files[JAVA+'services/VehicleAutomationService.java'])
+_s2=_src2.index('else if (screenOff)')
+_o2=_src2.index('{',_s2)
+_m2[JAVA+'services/VehicleAutomationService.java']=(
+    _src2[:_o2+1]+'\n            lastPowerMode = 0; resetAllStateMachines(); voicePlayer.play("x");\n'
+    +_src2[_o2+1:])
+results.append({'id':'screen-no-reset',
+                'caught':'screen-no-reset' in evaluate(_m2)})
 # 换肤/切页签流畅度：把三条修复分别回退，必须被拦下
 _m=dict(files); _m['web/src/theme/themes.js']=files['web/src/theme/themes.js'].replace(
     'applyDim(getDayBrightness());','document.documentElement.style.filter="brightness(0.88)";')

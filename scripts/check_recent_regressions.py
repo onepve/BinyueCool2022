@@ -44,15 +44,37 @@ CONTRACTS = [
   [r'boolean realPowerOff\s*=[^;]+;', r'else if\s*\(screenOff\)'], [r'boolean realPowerOff\s*=[^;]*ACTION_SCREEN_OFF']),
  ('screen-no-reset', JAVA+'services/VehicleAutomationService.java', 'else if (screenOff)', [], [r'lastPowerMode\s*=',r'resetState\(',r'voicePlayer.play\(']),
  # 【2026-12-07 实车日志 624206/298033/114812/114268 修正】
- # 电压判据已移除（方向与判断相反）；SensorModule KEY_STATE 本轮废弃：
+ # 电压判据已移除（方向与判断相反）；SensorModule KEY_STATE 已废弃：
  # 该信号与 FaceIdService 裸值是两套编码，混用产生 key=14/10/15 这类不存在的档位。
- # 真源改为 ECarXPowerManagerService 的 MSG_EVENT_ENGINE（engineState）与
+ # 真源为 ECarXPowerManagerService 的 MSG_EVENT_ENGINE（engineState）与
  # MSG_EVENT_CARKEY（iNewCanKey），四份实车日志全部命中。
- # 新契约：发动机真源优先，其次钥匙档位与车速；严禁再引入电压判据或旧 KEY_STATE。
+ #
+ # 【2026-12-07 二次修正（114268）】钥匙档位 2 不等于点火成功：
+ # 实测 21:24:30 iNewCanKey=2 是「不踩刹车点亮仪表屏」，发动机根本没启动，期间零条发动机报文。
+ # 因此钥匙档位必须彻底退出「发动机是否运转」判定，它只用于区分熄火/通电。
+ # 严禁再出现 lastKeyState == 2 即判发动机在转，也严禁 lastPowerMode 凭空置 1。
  ('engine-state', JAVA+'services/VehicleAutomationService.java', 'public boolean isEngineRunning()',
-  [r'if\s*\(lastPowerMode == 0\) return false',r'currentSpeedKmH > 5',r'lastKeyState == 2',
-   r'lastEngineState == 3',r'lastEngineState == 0'],
-  [r'latestBatteryVoltage',r'P_KEY_STATE',r'peps_powermode']),
+  [r'lastEngineState == 3', r'lastEngineState == 0', r'currentSpeedKmH > 5'],
+  [r'latestBatteryVoltage', r'P_KEY_STATE', r'peps_powermode',
+   r'if\s*\(lastKeyState == 2\) return true',
+   r'if\s*\(lastKeyState == 1\) return false']),
+ # 点火四态必须存在，且档位/模式两条入口都按四态把关，熄火与通电一律静默。
+ ('ignition-four-state', JAVA+'services/VehicleAutomationService.java', 'public int getIgnitionState()',
+  [r'IGN_OFF', r'IGN_ACC', r'IGN_IDLE', r'IGN_DRIVE', r'isEngineRunning\(\)'],
+  []),
+ ('gear-gated-by-ignition', JAVA+'services/VehicleAutomationService.java', 'public void handleGearSignal',
+  [r'getIgnitionState\(\)', r'ign == IGN_OFF \|\| ign == IGN_ACC', r'syncBaselineSilently\(5\)'],
+  []),
+ ('mode-gated-by-ignition', JAVA+'services/VehicleAutomationService.java', 'private boolean isDrivingModeAllowed()',
+  [r'getIgnitionState\(\)', r'ign == IGN_IDLE \|\| ign == IGN_DRIVE'],
+  [r'lastKeyState == 2\) return true']),
+ # 钥匙 ON 不得直接标记点火就绪：必须发动机真源确认在转。
+ ('key-on-not-ignition', JAVA+'services/VehicleAutomationService.java', 'private void handlePowerState',
+  [r'if \(isEngineRunning\(\)\)', r'仅通电，未点火'],
+  []),
+ # 启动兜底严禁凭空捏造电源模式。
+ ('no-fake-power-on-boot', JAVA+'services/VehicleAutomationService.java', 'private void reloadPreferences',
+  [], [r'if \(lastPowerMode < 0\) lastPowerMode = 1']),
  ('media-playing-no-audio-fallback', JAVA+'services/VehicleAutomationService.java', 'public boolean isAnyMediaPlaying()',
   [r'MEDIA_SESSION_SERVICE',r'STATE_PLAYING'], [r'isMusicActive']),
  ('idle-clamp', JAVA+'utils/IdleScreensaverManager.java', 'public static int clampSeconds(int v)',

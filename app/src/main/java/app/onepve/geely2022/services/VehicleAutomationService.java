@@ -128,6 +128,9 @@ public class VehicleAutomationService extends Service {
     // 与归一化状态（3=运转 0=停转）。仅 MSG_EVENT_ENGINE 报文写入。
     public volatile int lastEngineRaw = -1;
     private int lastEngineState = -1;
+    // 【2026-12-07 新增】点火四态上一次的值，用于只在状态真正跃迁时写一条留证日志。
+    // 初值 -1 表示尚未观测到任何电源报文，首次收到报文时必写一条初始状态。
+    private int lastIgnitionState = -1;
     private int lastHeadlightSts = -1;
     public static volatile int currentSpeedKmH = 0;
     public static volatile int currentFuelPercent = -1; // 实时油箱剩余百分比 (-1 表示等待总线信号读取中)
@@ -903,9 +906,11 @@ public class VehicleAutomationService extends Service {
         SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
 
         // 【2026-12-07 实车日志修正】原「启动兜底：读缓存电压」已移除。
-        // 电压不再参与任何点火/熄火判定，缓存值无任何消费方；且原逻辑会把
-        // lastPowerMode 直接置 1（视为运行中），属于凭空捏造点火状态。
-        if (lastPowerMode < 0) lastPowerMode = 1; // 无信号时保守视为运行中，避免误判熄火
+        // 电压不再参与任何点火/熄火判定，缓存值无任何消费方。
+        // 原兜底「无信号时把 lastPowerMode 置 1 视为运行中」一并删除：
+        // 这行代码凭空捏造点火状态，会让「通电未点火」被误当成已点火，
+        // 正是档位与驾驶模式在熄火/通电期间乱报的源头之一。
+        // 现在无信号就是无信号，由 getIgnitionState() 统一按 fail-closed 处理。
 
         voiceMasterSwitch = prefs.getBoolean("voice_master_switch", true);
         wheelMasterSwitch = prefs.getBoolean("wheel_master_switch", true);
@@ -941,8 +946,11 @@ public class VehicleAutomationService extends Service {
 
         enableTurnSignal360 = PrefUtils.getBoolean(prefs, "vehicle_turn_signal_360_enabled", false);
 
-        // 若服务在行车中启动，立即建立主驾已就坐基准，避免车门语音误判为上车
-        if (lastPowerMode > 0 && doorStateManager != null) {
+        // 若服务在行车中启动，立即建立主驾已就坐基准，避免车门语音误判为上车。
+        // 【2026-12-07 修正】原条件 lastPowerMode > 0 在通电未点火时也成立，
+        // 会把「人还没上车只点了屏」当成已就坐。现只认发动机真源：必须怠速或行驶。
+        int ignNow = getIgnitionState();
+        if ((ignNow == IGN_IDLE || ignNow == IGN_DRIVE) && doorStateManager != null) {
             doorStateManager.markDriverInside();
         }
 
@@ -1916,25 +1924,66 @@ public class VehicleAutomationService extends Service {
      * 判定整车是否处于真正点火启动/行车就绪状态
      */
     public boolean isEngineRunning() {
-        // 【2026-12-07 实车日志 624206/298033/114812 修正】
-        // 电压法此前已移除（方向与判断相反），本轮又废弃了 SensorModule KEY_STATE：
-        // 该信号与 FaceIdService 裸值是两套编码，混用会产生 key=14/10/15 这类不存在的档位。
+        // 【2026-12-07 实车日志 114268/114812 重大修正】
+        // 1.0.6 的判据把「钥匙档位=2」当成发动机在转，这是错的：
+        //   实测 21:24:30 钥匙档位 2 是车主「不踩刹车点亮仪表屏」，发动机根本没启动，
+        //   期间一条发动机报文都没有。把通电当成点火，会让状态①被误判成状态②。
         //
-        // 现判据 = 发动机真源（主）+ 钥匙档位（辅）+ 车速（辅）：
-        //   · engineState=3 运转 / =1 启动中 → 发动机确实在转，这是最硬的证据；
-        //   · iNewCanKey=2 ON 且车速为 0 → 驻车怠速或仅通电，两者在无 engineState 报文时无法区分；
-        //   · 车速 >5km/h → 行驶的绝对证据，绝不误判熄火。
-        // 注意：钥匙 ON 不能证明发动机运转（仅通电听歌同样报 ON），
-        // 只有 engineState=3 才能证明；因此先看发动机信号，再看钥匙档位。
-        if (currentSpeedKmH > 5) return true; // 车速大于5km/h是行驶的绝对证据，绝不误判熄火
-        if (lastEngineState == 3) return true; // 发动机运转或启动中（engineState=3/1）
+        // 现判据 = 发动机真源唯一权威，车速与挡位作旁证：
+        //   · engineState=3 运转 / =1 启动中 → 发动机确实在转，唯一硬证据；
+        //   · engineState=0 停转 / =255 熄火瞬间 → 明确不在转；
+        //   · 发动机信号缺失(-1) 时：车速>5 或挂在 D/N/R → 行驶中，必在转；
+        //     否则一律判「不在转」——宁可把怠速当成未点火，也不能把通电当成已点火。
+        //
+        // 钥匙档位彻底退出「发动机是否运转」判定，它只用于区分熄火/通电/点火就绪。
+        if (lastEngineState == 3) return true;  // 发动机运转或启动中（engineState=3/1）
         if (lastEngineState == 0) return false; // 发动机明确停转或熄火瞬间（engineState=0/255）
-        if (lastKeyState == 0) return false; // 钥匙明确 OFF = 熄火下电
-        if (currentSpeedKmH > 0) return true; // 车速大于0即行驶中
-        if (lastKeyState == 2) return true; // 钥匙 ON = 点火就绪（含怠速驻车，车速为 0）
-        if (lastKeyState == 1) return false; // 钥匙 ACC = 只通电听歌，引擎未启动
-        if (lastPowerMode == 0) return false; // 电源模式已明确 OFF
-        return true; // 无任何信号时保守视为运行中，宁可少播不可误判熄火导致功能全哑
+        // 发动机信号尚未到达：只能靠行驶旁证
+        if (currentSpeedKmH > 5) return true;   // 车速大于5km/h是行驶的绝对证据
+        if (lastGearPos == 2 || lastGearPos == 3 || lastGearPos == 4) return true; // 挂在 D/N/R 必然在转
+        return false; // 其余情况（含通电未点火、怠速但发动机报文未到）一律不认发动机在转
+    }
+
+    /**
+     * 【2026-12-07 新增】车辆点火状态四态，对外统一口径。
+     *
+     * 实车日志 114268/114812 确认的语义：
+     *   熄火   钥匙档位 0，发动机停转
+     *   通电   钥匙档位 1 或 2，发动机未启动（不踩刹车点亮车机/仪表屏，俗称通电）
+     *   怠速   发动机运转且车速为 0（踩刹车点火成功后的驻车状态）
+     *   行驶   发动机运转且车速大于 0
+     */
+    public static final int IGN_OFF = 0;    // 熄火
+    public static final int IGN_ACC = 1;    // 通电（发动机未启动）
+    public static final int IGN_IDLE = 2;   // 怠速（发动机运转，车速 0）
+    public static final int IGN_DRIVE = 3;  // 行驶（发动机运转，车速 > 0）
+
+    public int getIgnitionState() {
+        if (!isEngineRunning()) {
+            // 发动机没转：钥匙 0 是熄火，其余（1=只通电、2=通电未点火）都算通电
+            return lastKeyState == 0 ? IGN_OFF : IGN_ACC;
+        }
+        return currentSpeedKmH > 0 ? IGN_DRIVE : IGN_IDLE;
+    }
+
+    public static String ignitionStateName(int state) {
+        switch (state) {
+            case IGN_OFF: return "熄火";
+            case IGN_ACC: return "通电";
+            case IGN_IDLE: return "怠速";
+            case IGN_DRIVE: return "行驶";
+            default: return "未知";
+        }
+    }
+
+    /** 是否已成功点火（发动机在转）。通电不等于点火。 */
+    public boolean isIgnited() {
+        return isEngineRunning();
+    }
+
+    /** 是否仅通电而未点火（车机/仪表屏亮，发动机没转）。 */
+    public boolean isPoweredOnly() {
+        return !isEngineRunning() && lastKeyState != 0;
     }
 
     /**
@@ -1976,16 +2025,15 @@ public class VehicleAutomationService extends Service {
         if (gearStateMachine == null) return;
 
         // 核心铁律：熄火下电与等红绿灯自动启停精准物理隔离！
-        // 1. 真正熄火判定：lastPowerMode == 0 或 引擎已关闭且车速为0
-        //    此时底盘 PDC/SensorModule 会以 500ms 周期性轮询 TCU 挡位 (上报 0x00200230 等)，
-        //    绝对严禁调用 resetState() 将 lastGearPos 归零为 -1，绝对严禁对轮询心跳发声！
-        boolean isReallyShutDown = (lastPowerMode == 0 || (!isEngineRunning() && currentSpeedKmH == 0));
-        if (isReallyShutDown) {
-            // 熄火停在 P 挡时，仅静默维持 P 挡基准，拦截所有非 P 挡误报与轮询心跳，彻底根除死循环！
-            // 【2026-12-07 实车日志 377465 修正】原实现在这里调 updateGear(5)：熄火时
-            // resetAllStateMachines() 已把 lastGearPos 归 -1，于是熄火后第一帧心跳就重新
-            // 触发「开机基准初始化」——熄火不是开机，基准不该重建，实测熄火后 20ms 出现
-            // 幽灵基准日志。改为静默同步挡位缓存，绝不重建基准。
+        // 【2026-12-07 实车日志 114268 修正】实测熄火(钥匙档位 0)期间仍有 52~57 条挡位报文，
+        // 全部是 SensorModule 的 getFunctionValue 轮询与 AVM 的 same value 重复播报。
+        // 原判据「lastPowerMode == 0 或 引擎已关闭且车速为0」在通电未点火时会漏判：
+        // 通电时 lastPowerMode 可能不是 0，且原 isEngineRunning 把钥匙档位 2 当成发动机在转。
+        // 现改为按点火四态直接把关：只有怠速/行驶才放行换挡处理。
+        int ign = getIgnitionState();
+        if (ign == IGN_OFF || ign == IGN_ACC) {
+            // 熄火或仅通电：底盘挡位报文全部是轮询心跳或占位值，严禁触发任何换挡动作与语音。
+            // 熄火停在 P 挡时仅静默维持 P 挡基准，绝不重建基准、绝不对轮询心跳发声。
             if (gear == 5) {
                 gearStateMachine.syncBaselineSilently(5);
             }
@@ -2045,18 +2093,15 @@ public class VehicleAutomationService extends Service {
      * 熄火下电、钥匙关/ACC(熄火只开车机听歌)、驻车未启动等状态下，物理旋钮被吉利底层锁定，任何日志均为假信号，绝对静默！
      */
     private boolean isDrivingModeAllowed() {
-        // 【2026-12-07 实车日志 791364/377465 修正】
-        // 1. 电压判据已移除：冷启动掉到 9V 以下、熄火浮充保持 13V 以上，方向与判断相反。
-        // 2. 发动机状态字段已移除：两份日志中 engine_state 出现 0 次，恒为初始值 -1。
-        // 3. 怠速漏洞已修复：实测「点火后驻车怠速」区间车速恒为 0，且 PEPS_PowerMode 出现 0 次
-        //    （lastPowerMode 无独立报文源）。原实现要求 lastPowerMode == 1 才放行，
-        //    怠速时该条件可能不成立 → 驾驶模式旋钮在怠速时哑巴。现改为只认钥匙位。
-        if (lastKeyState == 0 || lastKeyState == 1) return false; // 0=关, 1=ACC (熄火只开车机听歌)
-        if (lastPowerMode == 0 && lastKeyState != 2) return false; // 电源模式明确 OFF 且钥匙不在 ON
-        if (currentSpeedKmH > 0) return true; // 行驶中，必然处于运转工况
-        if (lastGearPos == 2 || lastGearPos == 3 || lastGearPos == 4) return true; // 挂入行车挡位(D/N/R)，必然处于驾驶工况(消除等红灯自动启停哑巴窗口)
-        if (lastKeyState == 2) return true; // 钥匙 ON = 点火就绪，含怠速驻车（车速 0 也能切换模式）
-        // 钥匙位无信号(-1) 且零车速且在P挡：无法确认点火，一律静默
+        // 【2026-12-07 实车日志 114268/114812 重大修正】
+        // 原实现最后一条「lastKeyState == 2 就放行」是错的：
+        // 钥匙档位 2 在「不踩刹车点亮仪表屏」时同样出现，发动机并未启动。
+        // 通电状态下物理旋钮被底层锁定，任何模式报文都是假信号，放行就会乱报。
+        //
+        // 现改为只认发动机真源：只有发动机确实在转（怠速或行驶）才允许切换驾驶模式。
+        int ign = getIgnitionState();
+        if (ign == IGN_IDLE || ign == IGN_DRIVE) return true; // 怠速或行驶：发动机在转，旋钮可用
+        // 熄火或仅通电：旋钮被底层锁定，一律静默
         return false;
     }
 
@@ -2251,12 +2296,35 @@ public class VehicleAutomationService extends Service {
                         + " 发动机=" + lastEngineRaw
                         + " 车速=" + currentSpeedKmH + " 挡位=" + lastGearPos);
             }
+            // 【2026-12-07 新增】点火四态跃迁留证（钥匙档位侧）。
+            // 钥匙档位变化时发动机报文不一定同时到达，这里补一条四态跃迁，
+            // 保证「熄火 <-> 通电」这类不涉及发动机的切换也能在日志里看到。
+            int ignKey = getIgnitionState();
+            if (ignKey != lastIgnitionState) {
+                AppLogger.i("电源与系统", "车辆状态 " + ignitionStateName(lastIgnitionState)
+                        + " -> " + ignitionStateName(ignKey)
+                        + " | 钥匙=" + lastKeyRawByte + " 发动机=" + lastEngineRaw
+                        + " 车速=" + currentSpeedKmH + " 挡位=" + lastGearPos);
+                lastIgnitionState = ignKey;
+            }
             if (val == 2) {
-                lastPowerMode = 1; // 钥匙 ON -> 点火就绪
-                if (prevKey != 2) {
-                    doorStateManager.markDriverInside();
-                    doorStateManager.establishCurrentAsBaseline();
-                    AppLogger.i("电源与系统", "钥匙 ON (iNewCanKey=" + lastKeyRawByte + ") -> 点火启动就绪");
+                // 【2026-12-07 实车日志 114268 修正】钥匙档位 2 不等于点火成功！
+                // 实测 21:24:30 钥匙档位 2 是「不踩刹车点亮仪表屏」，发动机根本没启动。
+                // 原代码在这里直接标记「点火启动就绪」并把主驾视为已上车，
+                // 会让通电状态被当成已点火，车门语音与档位语音全部错乱。
+                // 现只在发动机真源确认在转时才标记就绪，否则只记为通电。
+                if (isEngineRunning()) {
+                    lastPowerMode = 1; // 发动机确实在转 -> 点火就绪
+                    if (prevKey != 2) {
+                        doorStateManager.markDriverInside();
+                        doorStateManager.establishCurrentAsBaseline();
+                        AppLogger.i("电源与系统", "钥匙 ON 且发动机在转 (iNewCanKey=" + lastKeyRawByte
+                                + " engineState=" + lastEngineRaw + ") -> 点火就绪");
+                    }
+                } else {
+                    // 仅通电：车机与仪表屏亮，发动机未启动。绝不标记主驾已上车。
+                    AppLogger.i("电源与系统", "钥匙 ON 但发动机未启动 (iNewCanKey=" + lastKeyRawByte
+                            + " engineState=" + lastEngineRaw + ") -> 仅通电，未点火");
                 }
             } else if (val == 0) {
                 if (prevKey != 0) {
@@ -2286,6 +2354,16 @@ public class VehicleAutomationService extends Service {
                 AppLogger.i("电源与系统", "发动机运转确认 (engineState=" + lastEngineRaw + ")");
             } else if (val == 0 && prevEng == 3) {
                 AppLogger.i("电源与系统", "发动机停转 (engineState=" + lastEngineRaw + ")");
+            }
+            // 【2026-12-07 新增】点火四态跃迁留证：熄火/通电/怠速/行驶。
+            // 每次状态真正改变才写一条，日志里能直接看出「通电未点火」与「点火成功怠速」的区别。
+            int ignAfter = getIgnitionState();
+            if (ignAfter != lastIgnitionState) {
+                AppLogger.i("电源与系统", "车辆状态 " + ignitionStateName(lastIgnitionState)
+                        + " -> " + ignitionStateName(ignAfter)
+                        + " | 钥匙=" + lastKeyRawByte + " 发动机=" + lastEngineRaw
+                        + " 车速=" + currentSpeedKmH + " 挡位=" + lastGearPos);
+                lastIgnitionState = ignAfter;
             }
         }
 
