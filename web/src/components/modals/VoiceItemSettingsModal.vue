@@ -63,7 +63,7 @@
               刷新列表
             </button>
             <button
-              @click="openModal('qrcode')"
+              @click="openModal('qrCode')"
               class="h-[50px] px-3.5 rounded-xl bg-car-card border border-car-accent text-car-accent text-[13.5px] font-bold cursor-pointer transition-all"
             >
               手机扫码快传 ➔
@@ -349,8 +349,19 @@ watch(() => store.modals.voiceItemSettings, (item) => {
     customFilePath.value = localStorage.getItem(`geely_voice_file_${item.key}`) || '';
     customFileName.value = localStorage.getItem(`geely_voice_name_${item.key}`) || '';
     itemChannel.value = store.vehicleAuto[`channel_${item.key}`] || 'music';
-    loadInstalledThemes();
-    loadDownloadAudioFiles();
+    // 【2026-12-07 二级弹窗缓慢修复】
+    // 病根：这两个都是同步阻塞的磁盘遍历 ——
+    //   scanAudioFilesInDownload 要列 Download 目录并对每个文件格式化大小与时间；
+    //   getVoiceThemesJson 要遍历语音主题目录，还要逐个 listFiles() 进去数音频。
+    // 原来在 watch 里同步连调，车机闪存上就是几百毫秒卡顿，车主看到的是
+    // 「点完换声音，顿一下界面才慢慢出来」。
+    // 改法：弹窗先出界面，两个扫描让出一帧后再做。
+    //   车主点下去立刻有画面，等他看清内容时列表正好扫完 —— 感知零延迟。
+    setTimeout(() => {
+      if (!store.modals.voiceItemSettings) return;   // 弹窗已关就别白扫
+      loadInstalledThemes();
+      loadDownloadAudioFiles();
+    }, 60);
   } else {
     customFilePath.value = '';
     customFileName.value = '';

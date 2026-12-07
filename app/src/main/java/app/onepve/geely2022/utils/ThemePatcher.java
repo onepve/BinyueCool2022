@@ -31,6 +31,28 @@ public class ThemePatcher {
     private static final String R2_PREVIEW_ZIP_URL = "https://dl.onepve.com/GeelyToolbox/preview1.zip";
     private static final String R2_PREVIEW_URL = "https://dl.onepve.com/GeelyToolbox/preview1.png";
 
+    /** 单张预览图字节上限：实测 69KB，放到 2MB 足够；服务端返回超大文件一律判异常并放弃 */
+    private static final long MAX_PREVIEW_BYTES = 2L * 1024 * 1024;
+    /** description.xml 字节上限：正常只有几百字节，超出即判异常包 */
+    private static final long MAX_DESCRIPTION_BYTES = 64L * 1024;
+    /** PNG 文件头 8 字节签名 */
+    private static final byte[] PNG_MAGIC = {
+            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A
+    };
+    /** description.xml 必填字段：缺任何一个，车机主题中心都不认这个包 */
+    private static final String[] REQUIRED_DESC_TAGS = {"title", "providerName", "version", "uiVersion"};
+    /** 重启后状态查询兜底：宁可明说「没有待处理」，也不能给前端一个空对象让界面变成空白 */
+    private static final String FALLBACK_POST_REBOOT_JSON = "{\"hasPendingReboot\":false}";
+    /** 还原失败兜底：字段齐全，前端照常弹中文提示 */
+    private static final String FALLBACK_RESTORE_FAIL_JSON =
+            "{\"success\":false,\"freedBytes\":0,\"freedMb\":\"0.0\",\"lockRemoved\":false,\"message\":\"还原失败\"}";
+    /** 静默清理失败兜底 */
+    private static final String FALLBACK_SILENT_FAIL_JSON = "{\"success\":false}";
+    /** 伪装状态查询兜底：字段齐全，界面不会因为读不到值而显示空白 */
+    private static final String FALLBACK_DISGUISE_JSON =
+            "{\"lockActive\":false,\"exists\":false,\"sizeBytes\":0,\"sizeStr\":\"0 MB\","
+                    + "\"timeStr\":\"未伪装\",\"disguisedPkg\":\"官方原生屏保\"}";
+
     // 最小有效 1x1 占位 PNG (67 字节)，确保极端缺图时 zip 结构 100% 完备无异常
     private static final byte[] MINIMAL_PNG_BYTES = new byte[]{
             (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
@@ -50,9 +72,50 @@ public class ThemePatcher {
             public void run() {
                 try {
                     getOrExtractPreviewBytes(context);
-                } catch (Exception ignored) {}
+                } catch (Exception e) {
+                    // 预热失败不影响任何功能（打包时会重新取图），但必须留痕
+                    AppLogger.w("兔子主题", "启动预热预览图失败，不影响后续打包: " + e.getMessage());
+                }
             }
         }).start();
+    }
+
+    /**
+     * 带累计字节上限的拷贝：一旦超过上限立即停手，绝不让服务端返回的超大内容把车机存储写满。
+     *
+     * @return true=完整拷完且未超上限；false=已超上限（调用方必须丢弃已写出的文件）
+     */
+    private static boolean copyCapped(InputStream is, FileOutputStream fos, long capBytes) throws java.io.IOException {
+        byte[] buf = new byte[64 * 1024];
+        long total = 0;
+        int r;
+        while ((r = is.read(buf)) != -1) {
+            total += r;
+            if (total > capBytes) {
+                return false;
+            }
+            fos.write(buf, 0, r);
+        }
+        return true;
+    }
+
+    /** 读文件头 8 字节比对 PNG 签名：长度够不代表内容是图，坏图打进主题包会让车机主题中心解析失败 */
+    private static boolean hasPngMagic(File f) {
+        if (f == null || !f.exists() || f.length() < PNG_MAGIC.length) {
+            return false;
+        }
+        byte[] head = new byte[PNG_MAGIC.length];
+        try (FileInputStream fis = new FileInputStream(f)) {
+            int read = fis.read(head);
+            if (read != head.length) return false;
+        } catch (Exception e) {
+            AppLogger.w("兔子主题", "预览图魔数读取失败，按坏图处理: " + e.getMessage());
+            return false;
+        }
+        for (int i = 0; i < PNG_MAGIC.length; i++) {
+            if (head[i] != PNG_MAGIC[i]) return false;
+        }
+        return true;
     }
 
     public static byte[] getOrExtractPreviewBytes(Context context) {
@@ -63,12 +126,15 @@ public class ThemePatcher {
         File cachedPreview = new File(pilotThemeDir, "preview1.png");
 
         // 1. 优先读取持久缓存目录 /sdcard/GeelyPilot/theme/preview1.png
-        if (cachedPreview.exists() && cachedPreview.length() > 1024) {
+        // 必须连魔数一起验：历史版本写进来的缓存可能是被截断的坏图，直接打包会让车机主题中心解析失败
+        if (cachedPreview.exists() && cachedPreview.length() > 1024 && hasPngMagic(cachedPreview)) {
             try (FileInputStream fis = new FileInputStream(cachedPreview)) {
                 byte[] data = new byte[(int) cachedPreview.length()];
                 int read = fis.read(data);
                 if (read == data.length) return data;
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                AppLogger.w("兔子主题", "本地缓存预览图读取失败，改走原厂包提取: " + e.getMessage());
+            }
         }
 
         // 2. 从车机原厂出厂主题包 /sdcard/XUI/theme/clock.rabbit.xtz 中动态提取 (当其为原厂包而非伪装包时)
@@ -101,29 +167,33 @@ public class ThemePatcher {
             conn.setConnectTimeout(3000);
             conn.setReadTimeout(6000);
             conn.setRequestProperty("User-Agent", SystemUtils.getAppUserAgent());
-            if (conn.getResponseCode() == 200) {
+            long declaredZipLen = conn.getContentLengthLong();
+            if (conn.getResponseCode() == 200 && (declaredZipLen <= 0 || declaredZipLen <= MAX_PREVIEW_BYTES)) {
                 try (java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(conn.getInputStream())) {
                     java.util.zip.ZipEntry ze;
                     while ((ze = zis.getNextEntry()) != null) {
                         if (ze.getName().endsWith("preview1.png")) {
+                            // 解压流必须限流：服务端塞一个超大条目就能把车机存储写满
                             try (FileOutputStream fos = new FileOutputStream(cachedPreview)) {
-                                byte[] buf = new byte[64 * 1024];
-                                int r;
-                                while ((r = zis.read(buf)) != -1) {
-                                    fos.write(buf, 0, r);
+                                if (!copyCapped(zis, fos, MAX_PREVIEW_BYTES)) {
+                                    AppLogger.action("兔子主题", "R2 压缩包内预览图超上限，已丢弃", false, "上限 " + MAX_PREVIEW_BYTES + " 字节");
+                                    cachedPreview.delete();
                                 }
                             }
                             break;
                         }
                     }
                 }
-                if (cachedPreview.exists() && cachedPreview.length() > 1024) {
+                // 写完必须验 PNG 魔数：长度够不代表内容是图，坏图打进主题包会让车机主题中心解析失败
+                if (cachedPreview.exists() && cachedPreview.length() > 1024 && hasPngMagic(cachedPreview)) {
                     AppLogger.action("兔子主题", "从 R2 云端高速拉取 69KB 压缩包并解压落盘", true, "解压后大小: " + cachedPreview.length() + " 字节");
                     try (FileInputStream fis = new FileInputStream(cachedPreview)) {
                         byte[] data = new byte[(int) cachedPreview.length()];
                         int read = fis.read(data);
                         if (read == data.length) return data;
-                    } catch (Exception ignored) {}
+                    } catch (Exception e) {
+                        AppLogger.w("兔子主题", "R2 压缩包预览图回读失败，改走备用链路: " + e.getMessage());
+                    }
                 }
             }
         } catch (Exception e) {
@@ -137,24 +207,29 @@ public class ThemePatcher {
             conn.setConnectTimeout(3000);
             conn.setReadTimeout(6000);
             conn.setRequestProperty("User-Agent", SystemUtils.getAppUserAgent());
-            if (conn.getResponseCode() == 200) {
+            long declaredImgLen = conn.getContentLengthLong();
+            if (conn.getResponseCode() == 200 && (declaredImgLen <= 0 || declaredImgLen <= MAX_PREVIEW_BYTES)) {
+                boolean withinCap;
                 try (InputStream is = conn.getInputStream();
                      FileOutputStream fos = new FileOutputStream(cachedPreview)) {
-                    byte[] buf = new byte[64 * 1024];
-                    int r;
-                    while ((r = is.read(buf)) != -1) {
-                        fos.write(buf, 0, r);
-                    }
+                    withinCap = copyCapped(is, fos, MAX_PREVIEW_BYTES);
                 }
-                if (cachedPreview.exists() && cachedPreview.length() > 1024) {
+                if (!withinCap) {
+                    AppLogger.action("兔子主题", "R2 单图超上限，已丢弃", false, "上限 " + MAX_PREVIEW_BYTES + " 字节");
+                    cachedPreview.delete();
+                } else if (cachedPreview.exists() && cachedPreview.length() > 1024 && hasPngMagic(cachedPreview)) {
                     try (FileInputStream fis = new FileInputStream(cachedPreview)) {
                         byte[] data = new byte[(int) cachedPreview.length()];
                         int read = fis.read(data);
                         if (read == data.length) return data;
-                    } catch (Exception ignored) {}
+                    } catch (Exception e) {
+                        AppLogger.w("兔子主题", "R2 单图回读失败，改用兜底图: " + e.getMessage());
+                    }
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            AppLogger.w("兔子主题", "R2 单图链路不可用，改用兜底图: " + e.getMessage());
+        }
 
         // 5. 兜底最小有效 1x1 PNG，确保时钟包结构 100% 完备
         return MINIMAL_PNG_BYTES;
@@ -164,15 +239,17 @@ public class ThemePatcher {
         try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(zipFile)) {
             ZipEntry entry = zf.getEntry("preview/preview1.png");
             if (entry != null) {
+                boolean withinCap;
                 try (InputStream is = zf.getInputStream(entry);
                      FileOutputStream fos = new FileOutputStream(destFile)) {
-                    byte[] buf = new byte[64 * 1024];
-                    int r;
-                    while ((r = is.read(buf)) != -1) {
-                        fos.write(buf, 0, r);
-                    }
+                    withinCap = copyCapped(is, fos, MAX_PREVIEW_BYTES);
                 }
-                if (destFile.exists() && destFile.length() > 0) {
+                if (!withinCap) {
+                    AppLogger.action("兔子主题", "主题包内预览图超上限，已丢弃", false, "来源: " + zipFile.getAbsolutePath());
+                    destFile.delete();
+                    return null;
+                }
+                if (destFile.exists() && destFile.length() > 0 && hasPngMagic(destFile)) {
                     AppLogger.action("兔子主题", "成功从原车出厂主题提取 preview1.png 并持久化", true, "来源: " + zipFile.getAbsolutePath());
                     try (FileInputStream fis = new FileInputStream(destFile)) {
                         byte[] data = new byte[(int) destFile.length()];
@@ -181,7 +258,10 @@ public class ThemePatcher {
                     }
                 }
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            // 多个候选来源逐个尝试，这里失败就换下一个来源，但必须留痕才能知道到底卡在哪一路
+            AppLogger.w("兔子主题", "从 " + zipFile.getAbsolutePath() + " 提取预览图失败: " + e.getMessage());
+        }
         return null;
     }
 
@@ -199,12 +279,19 @@ public class ThemePatcher {
                 AppLogger.action("兔子主题", "主题包校验未通过", false, "缺少 description.xml 或大小为0");
                 return false;
             }
+            // 只判存在远远不够：description.xml 缺字段时车机主题中心会直接拒绝这个包，
+            // 而注入流程会先把原厂包删掉，车主看到的就是「主题中心里找不到兔子时钟」。
+            if (!verifyDescriptionXml(zf, descEntry)) {
+                return false;
+            }
             ZipEntry apkEntry = zf.getEntry("xcscreensaver.apk");
             if (apkEntry == null) {
                 AppLogger.action("兔子主题", "主题包校验未通过", false, "缺少 xcscreensaver.apk");
                 return false;
             }
             // 校验 APK 流与 CRC32，防止写入中断或截断导致车机解析死机
+            // expectedApkSize<=0（调用方没传源 APK）时退回条目自身声明大小，绝不能整体跳过大小校验
+            long wantSize = expectedApkSize > 0 ? expectedApkSize : apkEntry.getSize();
             try (InputStream is = zf.getInputStream(apkEntry)) {
                 byte[] buf = new byte[16 * 1024];
                 long totalRead = 0;
@@ -212,8 +299,12 @@ public class ThemePatcher {
                 while ((r = is.read(buf)) != -1) {
                     totalRead += r;
                 }
-                if (expectedApkSize > 0 && totalRead != expectedApkSize) {
-                    AppLogger.action("兔子主题", "主题包校验未通过", false, "APK 流大小不匹配: 期望 " + expectedApkSize + ", 实际 " + totalRead);
+                if (totalRead <= 0) {
+                    AppLogger.action("兔子主题", "主题包校验未通过", false, "xcscreensaver.apk 读出来是空的");
+                    return false;
+                }
+                if (wantSize > 0 && totalRead != wantSize) {
+                    AppLogger.action("兔子主题", "主题包校验未通过", false, "APK 流大小不匹配: 期望 " + wantSize + ", 实际 " + totalRead);
                     return false;
                 }
             }
@@ -222,6 +313,50 @@ public class ThemePatcher {
             AppLogger.action("兔子主题", "主题包完整性校验异常", false, e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * 解析 description.xml 正文，确认根节点与必填字段齐全。
+     * 只判「文件存在且非空」等于没校验：字段缺失的包能通过校验，却会在车机主题中心里消失。
+     */
+    private static boolean verifyDescriptionXml(ZipFile zf, ZipEntry descEntry) {
+        if (descEntry.getSize() > MAX_DESCRIPTION_BYTES) {
+            AppLogger.action("兔子主题", "主题包校验未通过", false, "description.xml 超上限: " + descEntry.getSize() + " 字节");
+            return false;
+        }
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        try (InputStream is = zf.getInputStream(descEntry)) {
+            byte[] buf = new byte[4096];
+            long total = 0;
+            int r;
+            while ((r = is.read(buf)) != -1) {
+                total += r;
+                if (total > MAX_DESCRIPTION_BYTES) {
+                    AppLogger.action("兔子主题", "主题包校验未通过", false, "description.xml 实际内容超上限");
+                    return false;
+                }
+                bos.write(buf, 0, r);
+            }
+        } catch (Exception e) {
+            AppLogger.action("兔子主题", "主题包校验未通过", false, "description.xml 读取异常: " + e.getMessage());
+            return false;
+        }
+        String xml = new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        if (!xml.contains("<XUI-Theme>")) {
+            AppLogger.action("兔子主题", "主题包校验未通过", false, "description.xml 缺少 XUI-Theme 根节点");
+            return false;
+        }
+        for (String tag : REQUIRED_DESC_TAGS) {
+            String open = "<" + tag + ">";
+            String close = "</" + tag + ">";
+            int start = xml.indexOf(open);
+            int end = xml.indexOf(close);
+            if (start < 0 || end < start + open.length()) {
+                AppLogger.action("兔子主题", "主题包校验未通过", false, "description.xml 缺少必填字段 " + tag);
+                return false;
+            }
+        }
+        return true;
     }
 
     public static File buildRabbitThemeToTemp(Context context, File sourceApk) {
@@ -327,8 +462,11 @@ public class ThemePatcher {
 
         File targetXtz = new File(themeDir, "clock.rabbit.xtz");
         try {
-            if (targetXtz.exists()) {
-                targetXtz.delete();
+            // 旧包直接删除覆盖，不做备份留底：车机打开主题界面时会自己重写这个主题文件，
+            // 注入失败只要提示车主重新打开一次主题界面即可恢复，无需我们留底回滚。
+            if (targetXtz.exists() && !targetXtz.delete()) {
+                AppLogger.action("兔子主题", "注入伪装包", false, "旧主题包删除失败，放弃注入");
+                return false;
             }
             boolean renamed = stagedFile.renameTo(targetXtz);
 
@@ -342,6 +480,9 @@ public class ThemePatcher {
                 if (targetXtz.exists()) {
                     targetXtz.delete();
                 }
+                // 旧包已被覆盖且不做留底：车机打开主题界面会自己重写这个主题文件，
+                // 车主重新打开一次主题界面即可恢复原厂兔子时钟，无需我们回滚。
+                AppLogger.action("兔子主题", "注入失败，请车主重新打开一次主题界面即可恢复原厂时钟", false, "");
                 return false;
             }
 
@@ -354,7 +495,10 @@ public class ThemePatcher {
                             .putString("last_injected_path", sourceApk.getAbsolutePath())
                             .putBoolean("pending_install_after_reboot", true)
                             .apply();
-                } catch (Exception ignored) {
+                } catch (Exception e) {
+                    // 这条偏好是开机自愈链路的开关：写不进去，重启后伪装包与防覆写锁就没人清，
+                    // 锁会一直残留必须手动处理。注入本身已成功，所以只告警不中止。
+                    AppLogger.w("兔子主题", "注入成功但重启自愈标记写入失败，重启后需手动清理伪装包与锁: " + e.getMessage());
                 }
             }
 
@@ -370,6 +514,7 @@ public class ThemePatcher {
             if (stagedFile.exists()) {
                 stagedFile.delete();
             }
+            // 不做留底回滚：车主重新打开一次车机主题界面即可恢复原厂时钟
             return false;
         }
     }
@@ -397,7 +542,9 @@ public class ThemePatcher {
             context.startActivity(intent);
             AppLogger.action("车机主题", "拉起原厂主题中心", true, "Component: com.ecarx.thememanager");
             return true;
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            // 三级降级：本级失败就试下一级，但必须留痕，否则前端弹指引时无从判断是哪一级断了
+            AppLogger.w("车机主题", "组件直拉主题中心失败，改走启动入口降级: " + e.getMessage());
         }
 
         // 2. 次选：通过 PackageManager 获取主题应用启动入口
@@ -408,7 +555,9 @@ public class ThemePatcher {
                 context.startActivity(launch);
                 return true;
             }
-        } catch (Exception ignored) {
+            AppLogger.w("车机主题", "主题应用未提供启动入口，改走原厂动作降级");
+        } catch (Exception e) {
+            AppLogger.w("车机主题", "启动入口拉起主题中心失败，改走原厂动作降级: " + e.getMessage());
         }
 
         // 3. 备选：通过原厂 Action 调起主题
@@ -417,7 +566,8 @@ public class ThemePatcher {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(intent);
             return true;
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            AppLogger.w("车机主题", "原厂动作拉起主题中心失败，交由前端弹手动指引: " + e.getMessage());
         }
 
         // 4. 原生调起失败时直接返回 false，前端统一弹出友好指引弹窗由车主手动点选，不再通过 ADB 强拉
@@ -454,11 +604,23 @@ public class ThemePatcher {
                 obj.put("hasPendingReboot", false);
             }
         } catch (Exception e) {
-            try {
-                obj.put("hasPendingReboot", false);
-            } catch (Exception ignored) {}
+            AppLogger.w("兔子主题", "重启后状态查询异常，返回兜底状态: " + e.getMessage());
+            return parseFallback(FALLBACK_POST_REBOOT_JSON, obj);
         }
         return obj;
+    }
+
+    /**
+     * 结果组装兜底：正常路径直接返回传入对象；
+     * 只有连兜底字段都写不进去时才用固定 JSON 字符串解析，保证前端永远拿到字段齐全的对象而不是空对象。
+     */
+    private static JSONObject parseFallback(String fallbackJson, JSONObject obj) {
+        try {
+            return new JSONObject(fallbackJson);
+        } catch (Exception e) {
+            AppLogger.w("兔子主题", "兜底结果解析异常，只能返回原始对象: " + e.getMessage());
+            return obj;
+        }
     }
 
     public static JSONObject restoreOfficialRabbitTheme(Context context) {
@@ -503,11 +665,19 @@ public class ThemePatcher {
             res.put("message", "已清除伪装包与防覆写锁，恢复官方原版时钟，释放 " + String.format(java.util.Locale.CHINA, "%.1f MB", freedBytes / (1024.0 * 1024.0)));
             AppLogger.action("兔子主题", "还原官方原版时钟", true, "释放: " + String.format(java.util.Locale.CHINA, "%.1f MB", freedBytes / (1024.0 * 1024.0)) + ", 锁已解除: " + lockRemoved);
         } catch (Exception e) {
+            AppLogger.action("兔子主题", "还原官方原版时钟", false, "异常: " + e.getMessage());
             try {
                 res.put("success", false);
+                res.put("freedBytes", 0);
+                res.put("freedMb", "0.0");
+                res.put("lockRemoved", false);
                 res.put("message", "还原失败: " + e.getMessage());
-            } catch (Exception ignored) {}
-            AppLogger.action("兔子主题", "还原官方原版时钟", false, "异常: " + e.getMessage());
+                return res;
+            } catch (Exception ex) {
+                // 连失败结果都组装不出来时退回固定兜底字符串，绝不给前端一个空对象
+                AppLogger.w("兔子主题", "还原失败结果组装异常，改用兜底字符串: " + ex.getMessage());
+                return parseFallback(FALLBACK_RESTORE_FAIL_JSON, res);
+            }
         }
         return res;
     }
@@ -544,9 +714,17 @@ public class ThemePatcher {
                 AppLogger.action("开机自愈", "静默清除伪装与锁文件", true, "释放空间: " + String.format(java.util.Locale.CHINA, "%.1f MB", freedBytes / (1024.0 * 1024.0)) + ", 锁已解除: " + lockRemoved);
             }
         } catch (Exception e) {
+            // 开机自愈静默执行，但不能真的静默：这里失败意味着伪装包与防覆写锁没人清，锁会一直残留
+            AppLogger.w("开机自愈", "静默清除伪装与锁文件异常: " + e.getMessage());
             try {
                 res.put("success", false);
-            } catch (Exception ignored) {}
+                res.put("freedBytes", 0);
+                res.put("lockRemoved", false);
+                return res;
+            } catch (Exception ex) {
+                AppLogger.w("开机自愈", "清理失败结果组装异常，改用兜底字符串: " + ex.getMessage());
+                return parseFallback(FALLBACK_SILENT_FAIL_JSON, res);
+            }
         }
         return res;
     }
@@ -581,10 +759,19 @@ public class ThemePatcher {
                 obj.put("disguisedPkg", "官方原生屏保");
             }
         } catch (Exception e) {
+            AppLogger.w("兔子主题", "伪装状态查询异常，返回兜底状态: " + e.getMessage());
             try {
+                obj.put("lockActive", false);
                 obj.put("exists", false);
+                obj.put("sizeBytes", 0);
+                obj.put("sizeStr", "0 MB");
                 obj.put("timeStr", "未伪装");
-            } catch (Exception ignored) {}
+                obj.put("disguisedPkg", "官方原生屏保");
+                return obj;
+            } catch (Exception ex) {
+                AppLogger.w("兔子主题", "伪装状态兜底组装异常，改用兜底字符串: " + ex.getMessage());
+                return parseFallback(FALLBACK_DISGUISE_JSON, obj);
+            }
         }
         return obj;
     }

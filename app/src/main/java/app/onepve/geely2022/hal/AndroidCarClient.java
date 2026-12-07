@@ -89,7 +89,9 @@ public class AndroidCarClient {
                     Class<?> serviceConnClass = null;
                     try {
                         serviceConnClass = Class.forName("android.car.Car$CarServiceLifecycleListener");
-                    } catch (ClassNotFoundException ignored) {}
+                    } catch (ClassNotFoundException e) {
+                        Log.i(TAG, "本车 ROM 无 CarServiceLifecycleListener，走旧版 ServiceConnection 兼容通道");
+                    }
 
                     if (serviceConnClass != null) {
                         // Android 11+ 新版 createCar API
@@ -168,19 +170,33 @@ public class AndroidCarClient {
             }
             mConnectStage = "取 CarPropertyManager";
             Class<?> carClass = this.mCar.getClass();
+            // 断开方法必须在连上时就反射拿好：Car 对象一断就失效，届时再反射必然扑空，
+            // 旧连接会残留在系统里，重连时传感器回调被重复注册。
+            try {
+                this.mCarDisconnectMethod = carClass.getMethod("disconnect");
+            } catch (NoSuchMethodException e) {
+                this.mCarDisconnectMethod = null;
+                Log.w(TAG, "本车 ROM 的 Car 无 disconnect 方法，disconnect() 将只清理本地引用");
+            }
             Method getCarManager = carClass.getMethod("getCarManager", String.class);
             this.mCarPropertyManager = getCarManager.invoke(this.mCar, "property");
             if (this.mCarPropertyManager != null) {
                 Class<?> mgrClass = this.mCarPropertyManager.getClass();
                 try {
                     this.mGetIntPropertyMethod = mgrClass.getMethod("getIntProperty", Integer.TYPE, Integer.TYPE);
-                } catch (NoSuchMethodException ignored) {}
+                } catch (NoSuchMethodException e) {
+                    Log.w(TAG, "CarPropertyManager 无 getIntProperty 方法，整型属性将走 getProperty 兜底");
+                }
                 try {
                     this.mGetFloatPropertyMethod = mgrClass.getMethod("getFloatProperty", Integer.TYPE, Integer.TYPE);
-                } catch (NoSuchMethodException ignored) {}
+                } catch (NoSuchMethodException e) {
+                    Log.w(TAG, "CarPropertyManager 无 getFloatProperty 方法，浮点属性将走 getProperty 兜底");
+                }
                 try {
                     this.mGetPropertyMethod = mgrClass.getMethod("getProperty", Integer.TYPE, Integer.TYPE);
-                } catch (NoSuchMethodException ignored) {}
+                } catch (NoSuchMethodException e) {
+                    Log.w(TAG, "CarPropertyManager 无 getProperty 方法，该属性通道整体不可用");
+                }
                 this.mConnected = true;
                 mConnectStage = "已连上";
                 Log.i(TAG, "CarPropertyManager successfully initialized（getInt=" + (mGetIntPropertyMethod != null)
@@ -204,6 +220,11 @@ public class AndroidCarClient {
     /* package */ synchronized void handleDisconnected() {
         this.mConnected = false;
         this.mCarPropertyManager = null;
+        this.mCar = null;
+        this.mCarDisconnectMethod = null;
+        this.mGetIntPropertyMethod = null;
+        this.mGetFloatPropertyMethod = null;
+        this.mGetPropertyMethod = null;
         mConnectStage = "CarService 断开";
         Log.w(TAG, "CarService 断开，属性通道失效");
         if (this.mListener != null) {
@@ -239,7 +260,10 @@ public class AndroidCarClient {
                     }
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            // 反射读属性失败是常态（该车型没这个属性），但必须留痕，否则「按键没反应/门状态不更新」无从查起
+            Log.w(TAG, "读取整型属性失败 propId=" + propId + " areaId=" + areaId + ": " + t.getMessage());
+        }
         return defaultValue;
     }
 
@@ -259,7 +283,9 @@ public class AndroidCarClient {
                     }
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Log.w(TAG, "读取浮点属性失败 propId=" + propId + " areaId=" + areaId + ": " + t.getMessage());
+        }
         return defaultValue;
     }
 
@@ -267,11 +293,20 @@ public class AndroidCarClient {
         try {
             if (this.mCar != null && this.mCarDisconnectMethod != null) {
                 this.mCarDisconnectMethod.invoke(this.mCar);
+            } else if (this.mCar != null) {
+                Log.w(TAG, "disconnect() 无可用断开方法，仅清理本地连接引用");
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Log.w(TAG, "断开 CarService 失败，仅清理本地连接引用: " + t.getMessage());
+        }
         this.mConnected = false;
         this.mCar = null;
         this.mCarPropertyManager = null;
+        this.mCarDisconnectMethod = null;
+        this.mGetIntPropertyMethod = null;
+        this.mGetFloatPropertyMethod = null;
+        this.mGetPropertyMethod = null;
+        mConnectStage = "已主动断开";
     }
 
     public static boolean triggerAvm(Context context) {

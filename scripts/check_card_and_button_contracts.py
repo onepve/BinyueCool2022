@@ -307,13 +307,12 @@ CARD_BUTTON_CONTRACTS = [
     # ==========================================
     # 7. 【方向盘自定义卡片】(方控按键)
     # ==========================================
-    (
-        "方向盘自定义卡片", "360影像压制原厂多媒体 (防声音抢占)",
-        os.path.join(JAVA_BASE, "utils/SteeringWheelKeyManager.java"),
-        "public void suppressOriginalMultimedia",
-        [r"am force-stop com\.ecarx\.multimedia"],
-        []
-    ),
+    # 【2026-12-07 车主明确授权拆除】原契约「360影像压制原厂多媒体」锁死
+    #   `am force-stop com.ecarx.multimedia`。车主已用甲壳虫冻结原厂多媒体，
+    #   助手不再需要管理多媒体；且该命令走 executePrivileged，会在 ADB 总开关
+    #   关闭时回落普通 shell 绕过门禁。车主指示「保持代码无冗余」，故整条契约删除。
+    #   （同一断言在 check_recent_regressions.py 里也已按同理由拆除）
+    #   保留的普通广播 sendBroadcast(ecarx.intent.action.STOP) 无需特权，不受影响。
     (
         "方向盘自定义卡片", "首选蓝牙MediaSession独占直发锁死 (方控切歌/播放直通)",
         os.path.join(JAVA_BASE, "utils/SteeringWheelKeyManager.java"),

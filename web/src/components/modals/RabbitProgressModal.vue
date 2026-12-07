@@ -176,9 +176,9 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import {  } from 'vue';
 import ModalWrapper from './ModalWrapper.vue';
-import { store, bridge, showToast } from '../../store';
+import { store, bridge } from '../../store';
 
 const nameModeOptions = [
   { value: 'standard', label: '标准名' },

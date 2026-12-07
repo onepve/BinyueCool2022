@@ -213,7 +213,6 @@
 
 <script setup>
 import SubTabs from '../components/SubTabs.vue';
-import FeatureCard from '../components/FeatureCard.vue';
 import StatusDot from '../components/StatusDot.vue';
 import HelpDot from '../components/HelpDot.vue';
 import { ref, watch, nextTick } from 'vue';

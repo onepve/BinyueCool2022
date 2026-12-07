@@ -211,7 +211,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import {  } from 'vue';
 import ModalWrapper from './modals/ModalWrapper.vue';
 import { store } from '../store';
 import { useConfigModal } from '../composables/useConfigModal';

@@ -68,7 +68,7 @@ public class FloatingWindowService extends Service {
         }
     };
 
-    /** 悬浮胶囊常驻挂载与电瓶电压定时刷新任务 (3秒周期) */
+    /** 悬浮胶囊常驻挂载与内容定时刷新任务 (3秒周期) */
     private final Runnable periodicRefreshRunnable = new Runnable() {
         @Override
         public void run() {
@@ -227,26 +227,12 @@ public class FloatingWindowService extends Service {
     private void updatePillContent() {
         if (tvIcon == null || tvText == null || tvStatus == null) return;
         android.content.SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
-        String displayMode = prefs.getString("floating_display_mode", "name"); // 默认 "name" 为缤越COOL，"code" 为动态暗码，"battery" 为电瓶电压
+        String displayMode = prefs.getString("floating_display_mode", "name"); // 默认 "name" 为缤越COOL，"code" 为动态暗码
 
         if ("code".equals(displayMode)) {
             String code10 = SystemUtils.calculateDynamicCode();
             tvIcon.setText("🔑");
             tvText.setText("今日暗码: " + code10);
-            tvStatus.setText("");
-        } else if ("battery".equals(displayMode)) {
-            float v = VehicleAutomationService.latestBatteryVoltage;
-            if (v < 9.0f || v > 16.5f) {
-                v = prefs.getFloat("vehicle_real_battery_volt", 0.0f);
-            }
-            tvIcon.setText("⚡");
-            if (v >= 9.0f && v <= 16.5f) {
-                String voltStr = String.format(java.util.Locale.US, "%.1fV", v);
-                String status = (v >= 13.4f) ? "充能中" : (v < 11.5f ? "重度亏电" : (v < 11.8f ? "低电警戒" : "健康充沛"));
-                tvText.setText("电瓶: " + voltStr + " (" + status + ")");
-            } else {
-                tvText.setText("电瓶: 采集中...");
-            }
             tvStatus.setText("");
         } else {
             tvIcon.setText("🔧");

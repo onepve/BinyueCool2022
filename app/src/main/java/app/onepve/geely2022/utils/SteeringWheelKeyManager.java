@@ -1027,10 +1027,10 @@ public class SteeringWheelKeyManager {
                     pauseIntent.setPackage("com.ecarx.multimedia");
                     context.sendBroadcast(pauseIntent);
                 } catch (Throwable ignored) {}
-                try {
-                    // 特权清理原厂多媒体任务栈，杜绝退出 360 环视后原厂多媒体界面冒出
-                    SystemUtils.executePrivileged(context, "am force-stop com.ecarx.multimedia");
-                } catch (Throwable ignored) {}
+                // 【2026-12-07 已移除】原此处还有一条 am force-stop com.ecarx.multimedia 特权强杀。
+                //   车主已用甲壳虫把原厂多媒体冻结，助手不再需要管理多媒体；
+                //   且该命令走 executePrivileged，会在 ADB 总开关关闭时回落普通 shell 绕过门禁。
+                //   现在只保留上面那条普通广播（无需特权、不碰 ADB）。
             }
         }).start();
     }

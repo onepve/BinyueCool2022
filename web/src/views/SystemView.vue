@@ -99,8 +99,8 @@
         title="顶端状态胶囊显隐管理"
         desc="灵活定制顶部标题栏常驻的状态胶囊。支持按需开启或关闭特定胶囊卡片，设置立即生效并在本地持久化保存。"
         helpTitle="【功能指南】顶栏胶囊显隐控制"
-        helpText="1. 默认状态说明：&#10;所有顶栏胶囊（电瓶电压、全国油价、拨号暗码、免签白名单、车机IP）默认全部激活显示。&#10;&#10;2. 独立开关与生效：&#10;点击下方任意卡片即可快速切换该胶囊的显示与隐藏状态，顶栏将即时刷新重绘。&#10;&#10;3. 一键重置：&#10;右上角提供一键全部恢复显示的快捷重置按钮。"
-        helpTip="建议保持电瓶电压与白名单胶囊显示，便于日常排查车辆健康状况与应用安装权限。"
+        helpText="1. 默认状态说明：&#10;所有顶栏胶囊（全国油价、拨号暗码、免签白名单、车机IP）默认全部激活显示。&#10;&#10;2. 独立开关与生效：&#10;点击下方任意卡片即可快速切换该胶囊的显示与隐藏状态，顶栏将即时刷新重绘。&#10;&#10;3. 一键重置：&#10;右上角提供一键全部恢复显示的快捷重置按钮。"
+        helpTip="建议保持白名单胶囊显示，便于日常排查应用安装权限。"
       >
         <template #action>
           <button
@@ -112,30 +112,6 @@
         </template>
 
         <div class="grid grid-cols-2 lg:grid-cols-3 gap-3.5 w-full">
-          <!-- 1. 电瓶电压胶囊 -->
-          <div
-            @click="toggleCapsuleVisibility('battery')"
-            :class="[
-              'rounded-2xl border-2 p-5 transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
-              store.capsuleVisibility.battery !== false
-                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
-                : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
-            ]"
-          >
-            <div class="flex items-center justify-between pb-3 border-b border-car-border">
-              <span class="text-[17px] font-black text-car-text">电瓶电压胶囊</span>
-              <StatusDot size="sm" :color="store.capsuleVisibility.battery !== false ? 'ok' : 'off'" />
-            </div>
-            <div class="text-[13.5px] text-car-sub font-medium leading-relaxed my-2">
-              实时监测车机蓄电池电压（健康/充能/亏电），点击可调阅电瓶健康状态说明。
-            </div>
-            <div class="pt-4 border-t border-car-border flex items-center justify-between">
-              <span class="text-[12.5px] font-bold text-car-sub">默认状态：激活</span>
-              <span class="text-[13.5px] font-black" :class="store.capsuleVisibility.battery !== false ? 'text-car-accent' : 'text-car-sub'">
-                {{ store.capsuleVisibility.battery !== false ? '正在显示' : '已隐藏' }}
-              </span>
-            </div>
-          </div>
 
           <!-- 2. 全国油价胶囊 -->
           <div
@@ -374,7 +350,6 @@ const systemTabs = [
 function toggleCapsuleVisibility(key) {
   if (!store.capsuleVisibility) {
     store.capsuleVisibility = {
-      battery: true,
       oilPrice: true,
       secretCode: true,
       whitelist: true,
@@ -391,7 +366,6 @@ function toggleCapsuleVisibility(key) {
 
 function resetAllCapsules() {
   store.capsuleVisibility = {
-    battery: true,
     oilPrice: true,
     secretCode: true,
     whitelist: true,

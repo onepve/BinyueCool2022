@@ -569,15 +569,6 @@ const isCustomAutoplaySelected = computed(() => {
          currentPkg !== 'com.android.bluetooth';
 });
 
-const currentPrimaryMusicName = computed(() => {
-  const pkg = store.vehicleAuto.vehicle_speed_autoplay_pkg;
-  if (!pkg || pkg === 'com.android.bluetooth') return '手机蓝牙 (无线音频)';
-  if (pkg === 'com.tencent.qqmusiccar') return 'QQ音乐车机版';
-  if (pkg === 'com.netease.cloudmusiccar') return '网易云音乐车机版';
-  const saved = localStorage.getItem('vehicle_speed_autoplay_app_name');
-  return saved ? `自选应用: ${saved}` : (pkg || '未指定音源');
-});
-
 function loadCustomActionAppName() {
   customActionAppName.value = localStorage.getItem('vehicle_speed_custom_action_app_name') || '';
 }
@@ -673,16 +664,6 @@ function setCustomActionTarget(target) {
   if (target === 'pkg:com.autonavi.amapauto') {
     showToast('车速达标联动目标已设为: 打开高德车机地图');
   }
-}
-
-function setAutoplayApp(pkg, name) {
-  store.vehicleAuto.vehicle_speed_autoplay_pkg = pkg;
-  bridge.call('setWheelControlStringSetting', 'vehicle_speed_autoplay_pkg', pkg);
-  if (name) {
-    localStorage.setItem('vehicle_speed_autoplay_app_name', name);
-  }
-  loadCustomAutoplayAppName();
-  showToast(`自动播放应用已设为: ${name || pkg}`);
 }
 
 function setAutoplayFullscreen(fullscreen) {

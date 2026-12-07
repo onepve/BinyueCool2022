@@ -570,13 +570,21 @@ public class VehicleAutomationService extends Service {
         return null;
     }
 
-    // ── 启动取证（v1.8.33.5）：只打点，不改任何执行顺序与判断逻辑 ──────────────
-    private static long sBootProbeT0 = 0L;
+    // 【2026-12-07】逐条启动取证打点已整体删除：实测占守护日志 67% 纯噪音且无决策价值。
+    // 启动结论统一由 AppLogger.summary()/bootConclusion() 写进摘要区（固定预留 20 行）。
 
-    private void probe(String label) {
-        long now = android.os.SystemClock.elapsedRealtime();
-        if (sBootProbeT0 <= 0L) sBootProbeT0 = now;
-        AppLogger.i("系统启动", "启动取证 | " + label + " | 进程已运行 " + (now - sBootProbeT0) + "ms");
+    /**
+     * 读取系统开机轮次（每整机重启一次 +1）。
+     * 用途：区分「整车冷启动」与「同一趟开机里服务进程被杀后重建」。
+     * 读不到返回 0，调用方按「无法判定」保守处理（保留车主意图）。
+     */
+    private long readSystemBootCount() {
+        try {
+            return android.provider.Settings.Global.getInt(getContentResolver(),
+                    android.provider.Settings.Global.BOOT_COUNT);
+        } catch (Throwable ignored) {
+            return 0L;
+        }
     }
 
     /**
@@ -693,18 +701,11 @@ public class VehicleAutomationService extends Service {
 
     public void onCreate() {
         super.onCreate();
-        try {
-            sBootProbeT0 = android.os.Process.getStartElapsedRealtime();
-        } catch (Throwable ignored) {
-            sBootProbeT0 = android.os.SystemClock.elapsedRealtime();
-        }
-        probe("服务 onCreate 入口");
-        // 冷启动取证前提：界面尚未拉起时 appContext 还是空的，
+        // 冷启动前提：界面尚未拉起时 appContext 还是空的，
         // 日志开关判定会退回默认值、启动记录也进不了环形缓冲，
         // 车主看到的就是「开机没自启」，实际自启了却没有痕迹可查。
         // 服务是用车功能的主通道，必须自己把日志上下文立起来，不能等界面来点。
         app.onepve.geely2022.utils.AppLogger.init(this);
-        probe("日志上下文已建立");
         // 启动来源取证：车主反馈「开机没自启」时，必须能一眼分清
         // 「本次是开机广播拉起的」还是「手工点开界面的」——
         // 否则日志里看到服务起来了，却说不清是谁拉起来的，永远扯不清。
@@ -725,28 +726,45 @@ public class VehicleAutomationService extends Service {
         instance = this;
         voicePlayer = VehicleVoicePlayer.getInstance(this);
         wheelKeyManager = new SteeringWheelKeyManager(this);
-        probe("语音播放器与方控管理器就绪");
 
         // v1.8.33.24: 开机常驻拉起无线快传服务 (8888 端口) —— 与界面解耦，
         // 助手退后台/无界面时手机也能直连快传，根除「打开助手界面才能连上」的旧疾
         try {
             app.onepve.geely2022.server.WebServer.startShared(this, null);
         } catch (Throwable ignored) {}
-        probe("快传服务已常驻监听8888");
 
         // 预热 QQ 音乐车机版官方 AIDL 服务连接 (移植自老版本 QQ音乐助手 极速响应机制)
         try {
             QQMusicCarController.getInstance(this).ensureConnected();
         } catch (Throwable ignored) {}
 
-        probe("QQ音乐AIDL预热请求已派出");
 
-        // 每次启动服务或开机时，显式复位用户手动暂停标记与单次行程锁
-        // 彻底根除因上一趟行程按了暂停，重启车机后 user_manually_paused_media 依然死锁在磁盘导致起步不放歌的 Bug！
-        getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE)
-                .edit().putBoolean("user_manually_paused_media", false).apply();
-        speedAutoplayTriggeredInTrip = false;
-        speedCustomActionTriggeredInTrip = false;
+        // 【M6 修正】只有整车真正冷启动（开机广播拉起）才清「用户手动暂停音乐」标记。
+        // 原来每次 onCreate 无条件清零：START_STICKY 在进程被杀后重建服务时，会把车主
+        // 「我手动按了暂停」的意图抹掉，下一次车速达标就自动放歌，等于替车主按了播放。
+        // 现在改为按开机轮次判定：同一个开机周期内无论服务重建多少次，标记都原样保留。
+        SharedPreferences toolboxPrefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
+        long currentBootCount = readSystemBootCount();
+        long lastSeenBootCount = toolboxPrefs.getLong("last_seen_boot_count", -1L);
+        boolean isColdBoot = (currentBootCount > 0 && currentBootCount != lastSeenBootCount);
+        if (isColdBoot) {
+            // 整车重新上电 = 全新一趟出行，清掉上一趟遗留的暂停标记与行程锁。
+            toolboxPrefs.edit()
+                    .putBoolean("user_manually_paused_media", false)
+                    .putLong("last_seen_boot_count", currentBootCount)
+                    .apply();
+            speedAutoplayTriggeredInTrip = false;
+            speedCustomActionTriggeredInTrip = false;
+            AppLogger.i("车身联动", "整车冷启动（开机轮次 " + lastSeenBootCount + " -> " + currentBootCount
+                    + "）：已复位手动暂停标记与单次行程锁");
+        } else {
+            // 同一趟开机周期内的进程重建：保留车主意图，绝不替车主按播放。
+            if (currentBootCount > 0 && lastSeenBootCount != currentBootCount) {
+                toolboxPrefs.edit().putLong("last_seen_boot_count", currentBootCount).apply();
+            }
+            AppLogger.i("车身联动", "服务进程重建（开机轮次未变 " + currentBootCount
+                    + "）：保留车主手动暂停标记，不替车主按播放");
+        }
 
         // 初始化四大独立状态机
         doorStateManager = new DoorStateManager(this, voicePlayer);
@@ -777,7 +795,6 @@ public class VehicleAutomationService extends Service {
             lastDriveMode = mode;
         });
 
-        probe("四大状态机就绪");
 
         // 预载上次持久化的仪表总里程基准与剩余油量 (保障开机首秒即有真实里程与油量，无需苦等第一包慢广播)
         try {
@@ -802,7 +819,6 @@ public class VehicleAutomationService extends Service {
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .build();
         startForeground(NOTIF_ID, notification);
-        probe("前台通知已就绪");
 
         reloadPreferences();
 
@@ -814,23 +830,20 @@ public class VehicleAutomationService extends Service {
             Log.w(TAG, "Failed to start IdleScreensaverManager: " + e.getMessage());
         }
 
-        probe("偏好配置装载完成");
 
         registerPowerStateReceiver();
         IVehiclePlatform currentPlatform = VehiclePlatformFactory.getPlatform(this);
         cachedPlatform = currentPlatform;
         cachedPlatformCode = currentPlatform != null ? currentPlatform.getPlatformCode() : "";
         boolean useVhal = cachedPlatform != null && cachedPlatform.usesVhalSensorDriver();
-        AppLogger.i("系统启动", "启动取证 | 信号通道选型 | 平台=" + cachedPlatformCode + " | 用VHAL驱动=" + useVhal);
+        // 【保留】有诊断价值：换车型/信号通道异常时一眼看出走的是 VHAL 还是 logcat
+        AppLogger.summary("系统启动", "信号通道选型 | 平台=" + cachedPlatformCode + " | 用VHAL驱动=" + useVhal);
         if (useVhal) {
             AppLogger.i("车身联动", "检测到 " + cachedPlatform.getPlatformName() + "，通过 HAL 启动 VHAL 感知驱动 (免 logcat)");
             cachedPlatform.getSensorAdapter(this).startListening(this, null);
-            AppLogger.i("系统启动", "启动取证 | VHAL 感知驱动已调用 startListening");
         } else {
             startLogcatReader();
-            AppLogger.i("系统启动", "启动取证 | logcat 读线程已拉起");
         }
-        probe("车型平台探测与信号通道已拉起");
 
         registerEcarxKeyReceiver();
 
@@ -841,9 +854,7 @@ public class VehicleAutomationService extends Service {
         // 现在常开，与日志管道互为冗余；多源重复由 SteeringWheelKeyManager 的 260ms 防抖统一合并。
         // CarService 未就绪时自动复位标志，由后续连接回调与看门狗继续重试，绝不永久卡死。
         activateWheelHalFallback();
-        probe("方控 HAL 兜底通道就绪");
         EasMediaBridge.getInstance(this); // 确保蓝牙 A2DP 连接/推流监听与原车音频通道常驻就绪
-        probe("EAS 音频桥接就绪");
 
         // 开机点火防洪峰：重开销的包缓存预热延后 20 秒异步错峰执行，彻底避开车机开机与用户上车初期的 CPU/IO 争抢
         mainHandler.postDelayed(new Runnable() {
@@ -874,7 +885,6 @@ public class VehicleAutomationService extends Service {
             NetworkPolicyManager.runBootPolicyWorkerAsync(this);
         } catch (Throwable ignored) {}
 
-        probe("网络策略探针已派出");
 
         java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.CHINA);
         long now = System.currentTimeMillis();
@@ -894,7 +904,6 @@ public class VehicleAutomationService extends Service {
         } catch (Exception ignored) {}
         AppLogger.i("系统启动", "软件版本: " + verName);
         AppLogger.i("系统启动", "车型平台: " + currentPlatform.getPlatformName() + " (" + currentPlatform.getPlatformCode() + ")");
-        probe("服务 onCreate 全部完成");
 
         // ── 语音资产空闲检测（不再开机第一刻就抢资源）──────────────────────────
         // 用户定的规矩：升级检测不是急事。刚开始上车那几十秒是要秒出声的时候，
@@ -917,8 +926,6 @@ public class VehicleAutomationService extends Service {
                 if (lastBeat > 0L) {
                     long gap = nowMs - lastBeat;
                     if (gap > 800L) {
-                        AppLogger.i("系统启动", "启动取证 | 主线程被占约 " + (gap - 500L)
-                                + "ms | 进程已运行 " + (nowMs - sBootProbeT0) + "ms");
                     }
                 }
                 lastBeat = nowMs;
@@ -1158,8 +1165,17 @@ public class VehicleAutomationService extends Service {
             Pattern.compile("\"Vehicle_speed\"\\s*:\\s*\"?(\\d+)\"?");
     private static final Pattern P_IPK_INSTANT_SPEED =
             Pattern.compile("(?:onVehicleEventIpkSpeed[^0-9a-fA-F]*state=(?:0x)?([0-9a-fA-F]+)|VehId=Vehicle_IPK_Speed\\s+value=(?:0x)?([0-9a-fA-F]+)|INFO_ID_IPKINFO_INSTANT_SPEED.*?(?:funcValue\\((?:0x)?([0-9a-fA-F]+)\\)|value\\s*[:=]\\s*(?:0x)?([0-9a-fA-F]+)))");
+    // 【2026-12-07 收紧】原为 "VehId=Vehicle_Gear\s+value=(?:0x)?([0-9a-fA-F]+)"，
+    //   0x 前缀可选 + 宽度不限，配合下游 Integer.parseInt(,16) 有两个隐患：
+    //   ① 若某天日志出现十进制脏值（如 value=12，无 0x），会被当十六进制 0x12=18，
+    //      低 4 位=2 → 误判成 D 挡（实际是假挡位）；
+    //   ② 宽度不限，超长脏值可能抛异常后被空 catch 吞掉。
+    //   2026-12-07 实车日志 939660 核对：AVM 全部输出 0x 前缀（0x05/0x12/0x13/0x14/0x15），
+    //   与 AVM 自报 Gear_position 完全一致，当前无故障；本次只补防线，不改行为。
+    //   现强制要求 0x 前缀（大小写均可）+ 1~4 位十六进制。
     private static final Pattern P_VEHICLE_GEAR =
-            Pattern.compile("VehId=Vehicle_Gear\\s+value=(?:0x)?([0-9a-fA-F]+)");
+            Pattern.compile("VehId=Vehicle_Gear\\s+value=0[xX]([0-9a-fA-F]{1,4})");
+
     private static final Pattern P_FUNVALUE =
             Pattern.compile("funValue\\((?:0x)?([0-9a-fA-F]+)\\)");
     private static final Pattern P_IPK_TOTAL_ODO =
@@ -1671,10 +1687,29 @@ public class VehicleAutomationService extends Service {
 
 
 
+    /**
+     * 判定一行 logcat 是否本应用自己打的日志（只看 TAG 位置，不看消息正文）。
+     * logcat 标准行格式：MM-DD HH:MM:SS.mmm  进程号  线程号 级别/TAG(进程号): 消息
+     * 例如：12-07 08:29:07.831  1773  1773 I/BinyueCool2022_Logger( 1773): [系统启动] ...
+     * 本应用日志 TAG 统一以 BinyueCool2022 或 Geely2022 开头（AppLogger、Boot、FgDetector、IdleSS 等）。
+     */
+    private static boolean isOwnAppLogLine(String line) {
+        // 取「级别/」之后、第一个 "(" 之前的片段作为 TAG
+        int slash = line.indexOf('/');
+        if (slash < 0 || slash + 1 >= line.length()) return false;
+        int paren = line.indexOf('(', slash + 1);
+        if (paren < 0) return false;
+        String tag = line.substring(slash + 1, paren).trim();
+        return tag.startsWith("BinyueCool2022") || tag.startsWith("Geely2022");
+    }
+
     private void parseLogLine(String line) {
         if (line == null || line.isEmpty()) return;
-        // 过滤本应用自身日志，避免 AppLogger 写 logcat 又被 logcat 守护线程读回形成风暴
-        if (line.contains("BinyueCool2022_Logger") || line.contains("Geely2022_Logger") || line.contains("Geely2022")) return;
+        // 过滤本应用自身日志，避免 AppLogger 写 logcat 又被 logcat 守护线程读回形成风暴。
+        // 【2026-12-07 L8 修正】原实现用 line.contains("Geely2022") 整行模糊匹配，过宽：
+        // 任何消息正文里恰好带该子串的第三方日志都会被整行误丢，白白丢掉真实信号。
+        // 现在只认日志 TAG 位置（格式 "级别/TAG(进程号):"），消息正文里有该子串不再误杀。
+        if (isOwnAppLogLine(line)) return;
         // 过滤声卡底层极高频状态轮询日志，防 logcat 管道积压引起时钟倒流误判
         if (line.contains("APM_AudioPolicyManager")) return;
 
@@ -1731,7 +1766,13 @@ public class VehicleAutomationService extends Service {
                 if (cal.getTimeInMillis() < serviceBootTimestampMs) {
                     return;
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                // 铁律：时间栅栏解析失败 = 本行时间不可信。一律保守丢弃，绝不放行，
+                // 否则开机前的陈旧日志会趁格式异常倒灌进状态机翻旧账（门、车门、挡位全部误触发）。
+                app.onepve.geely2022.utils.AppLogger.w("日志管道",
+                        "时间栅栏解析失败，本行已丢弃: " + t.getMessage());
+                return;
+            }
         }
 
         // 1. 解析方向盘按键
@@ -1898,16 +1939,37 @@ public class VehicleAutomationService extends Service {
             try {
                 Matcher m = P_VEHICLE_GEAR.matcher(line);
                 if (m.find()) {
-                    int rawHex = Integer.parseInt(m.group(1), 16);
-                    int low = rawHex & 0x0F;
-                    if (low == 0x05) gearVal = 5;      // P 挡 (驻车)
-                    else if (low == 0x04) gearVal = 4; // R 挡 (倒挡)
-                    else if (low == 0x03) gearVal = 3; // N 挡 (空挡)
-                    else if (low == 0x02) gearVal = 2; // D 挡 (前进)
-                    else if (low == 0x06 || low == 0x07) gearVal = 6; // S 挡
-                    else if (low >= 2 && low <= 7) gearVal = low;
+                    String hexStr = m.group(1);
+                    // 【M12 修正】解析前先卡宽度：P_VEHICLE_GEAR 已限定 1~4 位十六进制，
+                    // 这里再挡一道，超宽脏值直接记日志告警并弃用，不再交给 parseInt 抛异常被空 catch 吞掉。
+                    if (hexStr.length() > 4) {
+                        AppLogger.w("挡位状态", "换挡报文十六进制宽度越界(" + hexStr.length() + " 位)，本行已弃用: " + hexStr);
+                    } else {
+                        int rawHex = Integer.parseInt(hexStr, 16);
+                        int low = rawHex & 0x0F;
+                        if (low == 0x05) gearVal = 5;      // P 挡 (驻车)
+                        else if (low == 0x04) gearVal = 4; // R 挡 (倒挡)
+                        else if (low == 0x03) gearVal = 3; // N 挡 (空挡)
+                        else if (low == 0x02) gearVal = 2; // D 挡 (前进)
+                        else if (low == 0x06 || low == 0x07) gearVal = 6; // S 挡
+                        else if (low >= 2 && low <= 7) gearVal = low;
+                        // 【S4 处置】高 4 位语义在实车报文与代码注释中均无任何依据
+                        // （日志 939660 只覆盖 0x05/0x12/0x13/0x14/0x15，高位 0x1 出现 7 次但含义未知）。
+                        // 因此不做高 4 位白名单——白名单会把尚未见过的合法报文直接挡死，属于引入新故障。
+                        // 改为「记录但不阻塞」：照常按低 4 位识别挡位，同时把完整原始值留痕，
+                        // 等实车采到更多形态后即可凭日志判断高位到底是不是状态位。
+                        if ((rawHex & 0xF0) != 0) {
+                            AppLogger.i("挡位状态", "换挡报文高位非零(原始值=" + hexStr + "，高位=0x"
+                                    + Integer.toHexString((rawHex >> 4) & 0x0F) + ")：按低 4 位识别为【"
+                                    + (gearVal > 0 ? String.valueOf(gearVal) : "无效") + "】，高位语义未知仅留痕不拦截");
+                        }
+                    }
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                // 【M12 修正】原来空 catch 静默吞异常，挡位报文解析失败时无迹可循。
+                // 换挡是车身联动与 360 的触发源，解析失败必须留痕才能定位。
+                AppLogger.w("挡位状态", "换挡报文解析异常，本行已弃用: " + e.getMessage());
+            }
         }
 
         // 车型专属挡位解析委派：当前车型声明了修补逻辑则由专属 Java 文件完全接管；
@@ -2129,6 +2191,13 @@ public class VehicleAutomationService extends Service {
                 int idx = line.indexOf("mModelBatteryVolt =");
                 if (idx != -1) {
                     String sub = line.substring(idx + 19).trim();
+                    // 【2026-12-07 补防线】原实现只认数字、遇到非数字就停，
+                    //   若报文出现负号（如 -125）会被丢掉符号，解析成 +12.5V 假正常值。
+                    //   实车报文恒为正数，当前无影响；此处遇到负号直接丢弃整条报文，
+                    //   避免脏值污染 latestBatteryVoltage 导致熄火判断出错。
+                    if (sub.startsWith("-")) {
+                        AppLogger.w("车身自动化", "【电瓶电压】报文为负数，已丢弃: " + sub);
+                    } else {
                     StringBuilder num = new StringBuilder();
                     for (int i = 0; i < sub.length(); i++) {
                         char c = sub.charAt(i);
@@ -2148,8 +2217,10 @@ public class VehicleAutomationService extends Service {
                         } else if (rawVolt >= 9000 && rawVolt <= 16500) {
                             volt = rawVolt / 1000.0f;
                         } else if (rawVolt >= 9 && rawVolt <= 16) {
-                            // 整数伏报文（本机型实测输出，如 13 表示 13V）：
-                            // 缺这一档会让电压恒为 0，胶囊一直显示「采集中」，车主看不到电瓶电压
+                            // 整数伏报文（如 13 表示 13V）：
+                            // 【2026-12-07】电瓶显示功能已整体移除，此档仅影响后台电压值，
+                            //   而该值仍被 isEngineRunning() / isDrivingModeAllowed() 用于熄火判断，
+                            //   所以四档解析全部保留，只是再无任何界面读取它。
                             volt = rawVolt;
                         }
 
@@ -2164,6 +2235,7 @@ public class VehicleAutomationService extends Service {
                             }
                         }
                     }
+                    } // 【2026-12-07】负号丢弃分支的 else 闭合
                 }
             } catch (Exception ignored) {}
         }
@@ -2635,11 +2707,42 @@ public class VehicleAutomationService extends Service {
 
     @Override
     public void onDestroy() {
-        super.onDestroy();
-        snapshotFuelStateOnStop("服务销毁onDestroy");
+        // 【M5/L5 修正】清理必须全部在 super.onDestroy() 之前完成。
+        // 原来 super 第一行就调，清理全在其后，销毁后仍会触发播报与车身动作。
+        // 第一步：先立停机旗标，让 logcat 读线程与各回调立刻知道服务已死。
         isRunning = false;
         instance = null;
+
+        // 第二步：清空主线程所有未到期的延时任务（20s 预热、40s 心跳、8s HAL 超时、
+        // 音乐延时自启）。不清的话，它们会在服务销毁后继续执行并拉起音乐、唤起 360。
+        mainHandler.removeCallbacksAndMessages(null);
         cancelPendingMusicRetries("服务销毁");
+
+        // 第三步：各状态机撤销已投递的防抖任务并归零，同时摘掉播放器引用。
+        // 摘引用是双保险：即使某个延时任务漏网，播报也因播放器为空而静默作废。
+        if (gearStateMachine != null) {
+            gearStateMachine.resetState();
+            gearStateMachine.setVoicePlayer(null);
+        }
+        if (driveModeManager != null) {
+            driveModeManager.resetState();
+            driveModeManager.setVoicePlayer(null);
+        }
+        if (doorStateManager != null) {
+            doorStateManager.resetState();
+            doorStateManager.setVoicePlayer(null);
+        }
+        if (trunkStateManager != null) {
+            trunkStateManager.setVoicePlayer(null);
+        }
+        // 第四步：掐灭正在播的语音，绝不让它播完。
+        if (voicePlayer != null) {
+            try {
+                voicePlayer.stopCurrentVoice();
+            } catch (Throwable ignored) {}
+        }
+
+        snapshotFuelStateOnStop("服务销毁onDestroy");
         if (powerReceiver != null) {
             try {
                 unregisterReceiver(powerReceiver);
@@ -2673,7 +2776,13 @@ public class VehicleAutomationService extends Service {
         try {
             EasMediaBridge.getInstance(this).releaseEasRegistration();
         } catch (Throwable ignored) {}
+        // 【L6 修正】撤掉常驻前台通知，否则通知栏会一直挂着一条已经死掉的服务的通知。
+        try {
+            stopForeground(true);
+        } catch (Throwable ignored) {}
         Log.i(TAG, "VehicleAutomationService stopped");
+        // 清理全部完成后再交还系统。
+        super.onDestroy();
     }
 
 

@@ -1,5 +1,5 @@
 import { reactive } from 'vue';
-import { DEFAULT_NEXT_ADJUSTMENT, REGIONAL_PRICES, syncOilPrices } from '../utils/oilPriceData';
+import { syncOilPrices } from '../utils/oilPriceData';
 
 // 安全调用 JSBridge
 export const bridge = {
@@ -57,7 +57,6 @@ function getInitialLastActiveNav() {
 
 function getInitialCapsuleVisibility() {
   const defaults = {
-    battery: true,
     oilPrice: true,
     secretCode: true,
     whitelist: true,
@@ -129,7 +128,6 @@ export const store = reactive({
   deviceInfo: {
     whitelist: true,
     multimedia_frozen: false,
-    battery_volt: 0,
     car_ip: '127.0.0.1',
     adb_master_switch: true,
     platform_code: '',
@@ -170,6 +168,10 @@ export const store = reactive({
     voice_enable_mode_eco: true,
     voice_enable_mode_sport: true,
     voice_door_mode_universal: false, // 车门语音模式 (出厂默认详细分门播报)
+    // 极简合并播报两个键：原生 DoorStateManager 实际读这两个，写别的键不生效。
+    // 必须显式声明，否则 App.vue 的 Object.assign 补键后不响应式，开关点了没反应。
+    voice_enable_door_universal_open: true,
+    voice_enable_door_universal_close: true,
     voice_enable_door_fl: true,
     voice_enable_door_fl_close: true,
     voice_enable_door_fl_enter: true,
@@ -188,6 +190,21 @@ export const store = reactive({
     voice_enable_door_rr_close: true,
     voice_enable_trunk_open: true,
     voice_enable_trunk_close: true,
+    // 引擎盖两个键：原生 HoodStateManager 实际读这两个，必须显式声明才响应式
+    voice_enable_hood_open: true,
+    voice_enable_hood_close: true,
+    // 组闸门：组总开关只做拦截、绝不回写子项。BodyView 的 setGroupAll 用
+    // store.vehicleAuto[gateKey] 动态写闸门，闸门键必须显式声明才响应式，
+    // 否则车主点组总开关后界面不跟着变（与电瓶电压同类的非响应式缺陷）。
+    voice_gate_gear: true,
+    voice_gate_mode: true,
+    voice_gate_trunk: true,
+    voice_gate_hood: true,
+    voice_gate_door_universal: true,
+    voice_gate_door_fl: true,
+    voice_gate_door_fr: true,
+    voice_gate_door_rl: true,
+    voice_gate_door_rr: true,
     vehicle_gear_d_360_enabled: true,
     vehicle_turn_signal_360_enabled: false,
     vehicle_turn_signal_360_auto_exit: true,
@@ -216,7 +233,6 @@ export const store = reactive({
   // 7 大二级弹窗管理
   modals: {
     about: false,
-    battery: false,
     deepTools: false,
     qrCode: false,
     blogGuide: false,
@@ -238,7 +254,6 @@ export const store = reactive({
     voiceThemeImport: false,
     // 加油台账导入弹窗（车主 2026-11-11：批量清空改为导出/导入）
     fuelBackupImport: false,
-    geekInstall: false,
     oilPrice: false
   },
   
@@ -351,7 +366,7 @@ export const store = reactive({
   settings: {
     autostart: true,
     floating_pill: false,
-    floating_mode: 'battery', // 'name' | 'code' | 'battery'
+    floating_mode: 'name', // 'name' | 'code'
     expert_rabbit: false,
     whitelist_permanent_lock: false,
     startup_nav: getInitialStartupNav(),
@@ -716,13 +731,25 @@ export function loadFuelData() {
   }
 }
 
+/**
+ * 写接口统一收口：原生返回 true 才算真的写进车机，false / null（桥不存在）一律算失败。
+ * 失败时不刷新界面、不报成功——否则车主会看到"已保存"但数据根本没落盘。
+ */
+function assertWriteOk(ok, failMsg) {
+  if (ok === true) return true;
+  showToast(failMsg, 'error');
+  return false;
+}
+
 export function addFuelRecord(record) {
   try {
     const ok = bridge.call('addFuelRecord', JSON.stringify(record));
+    if (!assertWriteOk(ok, '加油记录保存失败，请重试')) return false;
     loadFuelData();
-    return ok;
+    return true;
   } catch (e) {
     console.error('addFuelRecord error', e);
+    showToast('加油记录保存失败，请重试', 'error');
     return false;
   }
 }
@@ -730,10 +757,12 @@ export function addFuelRecord(record) {
 export function updateFuelRecord(record) {
   try {
     const ok = bridge.call('updateFuelRecord', JSON.stringify(record));
+    if (!assertWriteOk(ok, '加油记录修改失败，请重试')) return false;
     loadFuelData();
-    return ok;
+    return true;
   } catch (e) {
     console.error('updateFuelRecord error', e);
+    showToast('加油记录修改失败，请重试', 'error');
     return false;
   }
 }
@@ -741,11 +770,13 @@ export function updateFuelRecord(record) {
 export function deleteFuelRecord(id) {
   try {
     const ok = bridge.call('deleteFuelRecord', String(id));
+    if (!assertWriteOk(ok, '该笔记录删除失败，请重试')) return false;
     loadFuelData();
     showToast('该笔记录已删除', 'info');
-    return ok;
+    return true;
   } catch (e) {
     console.error('deleteFuelRecord error', e);
+    showToast('该笔记录删除失败，请重试', 'error');
     return false;
   }
 }
@@ -793,11 +824,13 @@ export function importFuelBackup(fileName) {
 export function clearFuelRecords() {
   try {
     const ok = bridge.call('clearFuelRecords');
+    if (!assertWriteOk(ok, '加油台账清空失败，请重试')) return false;
     loadFuelData();
     showToast('加油台账记录已清空', 'success');
-    return ok;
+    return true;
   } catch (e) {
     console.error('clearFuelRecords error', e);
+    showToast('加油台账清空失败，请重试', 'error');
     return false;
   }
 }
@@ -805,11 +838,13 @@ export function clearFuelRecords() {
 export function clearMonthlyRecords(month) {
   try {
     const ok = bridge.call('clearMonthlyRecords', String(month));
+    if (!assertWriteOk(ok, `【${month}】月度台账清空失败，请重试`)) return false;
     loadFuelData();
     showToast(`已清空【${month}】月度台账记录`, 'success');
-    return ok;
+    return true;
   } catch (e) {
     console.error('clearMonthlyRecords error', e);
+    showToast(`【${month}】月度台账清空失败，请重试`, 'error');
     return false;
   }
 }
@@ -817,11 +852,13 @@ export function clearMonthlyRecords(month) {
 export function clearYearlyArchive(year) {
   try {
     const ok = bridge.call('clearYearlyArchive', String(year));
+    if (!assertWriteOk(ok, `【${year}】年度归档清空失败，请重试`)) return false;
     loadFuelData();
     showToast(`已清空【${year}】年度历史归档`, 'success');
-    return ok;
+    return true;
   } catch (e) {
     console.error('clearYearlyArchive error', e);
+    showToast(`【${year}】年度归档清空失败，请重试`, 'error');
     return false;
   }
 }
@@ -829,11 +866,13 @@ export function clearYearlyArchive(year) {
 export function saveMonthlyAdjustment(month, totalPaid, totalLiters) {
   try {
     const ok = bridge.call('saveMonthlyAdjustment', String(month), Number(totalPaid), Number(totalLiters));
+    if (!assertWriteOk(ok, `【${month}】月度总额校准失败，请重试`)) return false;
     loadFuelData();
     showToast(`已校准【${month}】月度总额`, 'success');
-    return ok;
+    return true;
   } catch (e) {
     console.error('saveMonthlyAdjustment error', e);
+    showToast(`【${month}】月度总额校准失败，请重试`, 'error');
     return false;
   }
 }
@@ -841,7 +880,7 @@ export function saveMonthlyAdjustment(month, totalPaid, totalLiters) {
 export function saveFuelConfig(cfg) {
   try {
     const ok = bridge.call('saveFuelConfig', JSON.stringify(cfg));
-    return ok;
+    return ok === true;
   } catch (e) {
     console.error('saveFuelConfig error', e);
     return false;

@@ -562,9 +562,10 @@
       :editingRecord="editingRecord"
       :showAddModal="showAddModal"
       :newRecord="newRecord"
+      :saving="isSaving"
       :currentOdo="store.fuelLedger.current_odo || 0"
       :allProvinceNames="allProvinceNames"
-      @refresh-odo="store.fetchFuelLedgerData()"
+      @refresh-odo="loadFuelData()"
       @close-edit="showEditModal = false"
       @save-edit="onSaveEditedRecord"
       @delete-record="onDeleteCurrentRecord"
@@ -677,6 +678,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { 
   store, 
+  bridge,
   openModal, 
   refreshOilPrices, 
   loadFuelData, 
@@ -931,8 +933,16 @@ function openSelectedMonthManage() {
 
 function onSaveMonthAdjust() {
   if (!activeManagingMonth.value) return;
+  if (!lockSave()) return;
   const mKey = activeManagingMonth.value.month;
-  saveMonthlyAdjustment(mKey, adjustPaidInput.value, adjustLitersInput.value);
+  let ok = false;
+  try {
+    ok = saveMonthlyAdjustment(mKey, adjustPaidInput.value, adjustLitersInput.value);
+  } finally {
+    unlockSave();
+  }
+  // 原生写失败时弹窗留着让车主重试，不能假装校准成功
+  if (!ok) return;
   showMonthModal.value = false;
 }
 
@@ -1058,6 +1068,21 @@ function onRefreshOilPrice() {
 const showEditModal = ref(false);
 const showPlateModal = ref(false);
 const editingRecord = ref({});
+// 保存/删除落盘防重入：原生桥是同步调用，一次点击内瞬间返回，
+// 只靠 try/finally 锁不住「快速连点两次」这种两次独立事件，
+// 所以再加一道冷却窗口：落盘后 800ms 内的重复点击一律忽略，
+// 并同步把按钮置灰（FuelRecordModal 的 saving 属性）。
+const isSaving = ref(false);
+let saveLockUntil = 0;
+function lockSave() {
+  if (isSaving.value || Date.now() < saveLockUntil) return false;
+  isSaving.value = true;
+  saveLockUntil = Date.now() + 800;
+  return true;
+}
+function unlockSave() {
+  isSaving.value = false;
+}
 
 function openEditRecordModal(rec) {
   editingRecord.value = JSON.parse(JSON.stringify(rec));
@@ -1128,7 +1153,9 @@ function onEditPriceChange() {
 }
 
 function onSaveEditedRecord() {
+  if (!lockSave()) return;
   if (!editingRecord.value.actual_paid || !editingRecord.value.liters) {
+    unlockSave();
     openModal('confirm', {
       title: '参数未填完整',
       desc: '请确保实付金额与加注升数均大于 0。',
@@ -1150,7 +1177,14 @@ function onSaveEditedRecord() {
     .filter(t => t && t !== '待核对' && t !== '⚡自动记账' && t !== '已核对' && !t.includes('待车主核对'));
   if (wasAuto) kept.push('已核对');
   rec.note = kept.join(' ');
-  updateFuelRecord(rec);
+  // 原生写失败时弹窗必须留着让车主重试，不能假装保存成功
+  let ok = false;
+  try {
+    ok = updateFuelRecord(rec);
+  } finally {
+    unlockSave();
+  }
+  if (!ok) return;
   showEditModal.value = false;
 }
 
@@ -1161,7 +1195,15 @@ function onDeleteCurrentRecord() {
     confirmText: '确定删除',
     isDanger: true,
     onConfirm: () => {
-      deleteFuelRecord(editingRecord.value.id);
+      if (!lockSave()) return;
+      let ok = false;
+      try {
+        ok = deleteFuelRecord(editingRecord.value.id);
+      } finally {
+        unlockSave();
+      }
+      // 原生删除失败时弹窗留着让车主重试，不能假装删掉了
+      if (!ok) return;
       showEditModal.value = false;
     }
   });
@@ -1282,7 +1324,10 @@ function onNewPriceChange() {
 }
 
 function onSaveNewRecord() {
+  // 防重入：保存期间或冷却窗口内再点一次直接忽略，避免连点产生两条重复加油记录
+  if (!lockSave()) return;
   if (!newRecord.value.actual_paid || !newRecord.value.liters) {
+    unlockSave();
     openModal('confirm', {
       title: '参数未填完整',
       desc: '请确保实付金额与加注升数均大于 0。',
@@ -1291,7 +1336,14 @@ function onSaveNewRecord() {
     });
     return;
   }
-  addFuelRecord(newRecord.value);
+  let ok = false;
+  try {
+    // 原生写失败时弹窗必须留着让车主重试，不能假装记账成功
+    ok = addFuelRecord(newRecord.value);
+  } finally {
+    unlockSave();
+  }
+  if (!ok) return;
   showAddModal.value = false;
 }
 
@@ -1309,13 +1361,17 @@ function onPlateConfirmed(newPlate) {
   } catch (e) {}
 
   // 2. 立即调用原生专属接口多重落盘 (commit 同步写 plate.txt + CE/DE SharedPreferences)
+  // 【2026-12-07 修复】原代码直接用裸 bridge，但本文件从未导入 bridge（store 才是导出方），
+  //   运行时 ReferenceError 被外层 try 吞掉 → 车牌绑定了但原生侧没落盘。
   try {
     bridge.call('savePlateNumber', plate);
   } catch (e) {}
 
   // 3. 同步写入完整 fuel_config.json
+  // 【2026-12-07 修复】原代码调 saveFuelConfig()，本文件与 store 均无此函数 → 同样静默失败。
+  //   改为直接调原生接口，与 store 内部保存配置的方式保持一致。
   try {
-    saveFuelConfig(store.fuelLedger.config);
+    bridge.call('saveFuelConfig', JSON.stringify(store.fuelLedger.config));
   } catch (e) {}
 
   showPlateModal.value = false;
@@ -1335,16 +1391,6 @@ function showCloudPairModal() {
   openModal('confirm', {
     title: '【手机云同步】爱车专属配对',
     desc: `当前车辆识别身份：\n・出厂硬件唯一码：【 ${carId} 】\n・当前车牌号：【 ${plate} 】\n\n手机端打开专属车库页面后，扫码或输入此出厂码即可一键认领该车进您的车库。`,
-    showCancel: false,
-    confirmText: '我知道了'
-  });
-}
-
-function showAdjustRuleHelp() {
-  openModal('confirm', {
-    title: '【功能指南】全国调价窗口机制',
-    desc: '国内成品油调价以 10 个工作日为一个周期，跟踪国际原油加权均价。调价幅度不足 50 元/吨时暂不作调整，纳入下次调价累加或冲抵。',
-    tip: '建议：预期上涨提前加满，预期下调晚一天加。',
     showCancel: false,
     confirmText: '我知道了'
   });

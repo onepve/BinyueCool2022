@@ -396,7 +396,6 @@ import { playTouchFeedback } from '../utils/sound';
 import SubTabs from '../components/SubTabs.vue';
 import StatusDot from '../components/StatusDot.vue';
 import HelpDot from '../components/HelpDot.vue';
-import BaseButton from '../components/BaseButton.vue';
 import FeatureCard from '../components/FeatureCard.vue';
 import MatrixButton from '../components/MatrixButton.vue';
 import ActionSelect from '../components/ActionSelect.vue';
@@ -723,25 +722,6 @@ function applyPreset(n) {
   }
 
   showToast(tip ? (p.name + '：' + tip) : ('已切换：' + p.name));
-}
-
-function resetAllToFactory() {
-  openModal('confirm', {
-    title: '恢复原车默认设置',
-    desc: '将方向盘所有按键全部恢复为原车默认动作，不再拦截任何按键。是否确认？',
-    isDanger: true,
-    confirmText: '确认恢复',
-    onConfirm: () => {
-      const keys = ['ok', 'mute', 'mode', 'next', 'prev', 'back', 'call', 'voice', 'home', 'custom'];
-      const gestures = ['single', 'double', 'long'];
-      for (const k of keys) {
-        for (const g of gestures) {
-          setGestureAction(k, g, 'default');
-        }
-      }
-      showToast('所有方向盘按键已恢复原车默认！');
-    }
-  });
 }
 </script>
 

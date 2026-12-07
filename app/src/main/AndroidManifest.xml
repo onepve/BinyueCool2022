@@ -67,10 +67,13 @@
             android:name=".services.VehicleAutomationService"
             android:exported="false" />
 
+        <!-- 【2026-12-07 M16】ApkProvider 只服务系统安装器读取更新包：exported=false 阻止任何外部应用
+             直接 query/openFile；安装器通过 FLAG_GRANT_READ_URI_PERMISSION 拿到单次读取授权，
+             不需要 exported=true（那等于给全车任何应用开了一个读内部缓存/私有外部目录的窗口）。 -->
         <provider
             android:name=".utils.ApkProvider"
             android:authorities="app.onepve.geely2022.apk"
-            android:exported="true"
+            android:exported="false"
             android:grantUriPermissions="true" />
 
         <receiver

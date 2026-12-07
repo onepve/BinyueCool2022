@@ -15,16 +15,18 @@
         <button 
           type="button"
           @click="$emit('delete-record')"
-          class="min-h-[50px] px-4 rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 font-black text-[14px] hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap shadow-sm"
+          :disabled="saving"
+          class="min-h-[50px] px-4 rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 font-black text-[14px] hover:bg-rose-500/20 active:scale-95 transition-all cursor-pointer whitespace-nowrap shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
         >
           删除记录
         </button>
         <button 
           type="button"
           @click="$emit('save-edit')"
-          class="min-h-[50px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-black text-[16px] hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-md whitespace-nowrap"
+          :disabled="saving"
+          class="min-h-[50px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-black text-[16px] hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-md whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          保存修改
+          {{ saving ? '保存中…' : '保存修改' }}
         </button>
       </template>
 
@@ -388,7 +390,8 @@
               <button 
                 type="button" 
                 @click="$emit('save-edit')" 
-                class="px-3.5 py-1.5 rounded-lg bg-car-accent-light border-2 border-transparent text-car-accent font-black text-[12px] hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-sm"
+                :disabled="saving"
+                class="px-3.5 py-1.5 rounded-lg bg-car-accent-light border-2 border-transparent text-car-accent font-black text-[12px] hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 直接保存
               </button>
@@ -618,9 +621,10 @@
         <button 
           type="button"
           @click="$emit('save-new')"
-          class="min-h-[50px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-black text-[16px] hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-md whitespace-nowrap"
+          :disabled="saving"
+          class="min-h-[50px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-black text-[16px] hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-md whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          确认保存入账
+          {{ saving ? '入账中…' : '确认保存入账' }}
         </button>
       </template>
 
@@ -977,7 +981,8 @@
               <button 
                 type="button" 
                 @click="$emit('save-new')" 
-                class="px-3.5 py-1.5 rounded-lg bg-car-accent-light border-2 border-transparent text-car-accent font-black text-[12px] hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-sm"
+                :disabled="saving"
+                class="px-3.5 py-1.5 rounded-lg bg-car-accent-light border-2 border-transparent text-car-accent font-black text-[12px] hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 直接入账
               </button>
@@ -1207,6 +1212,11 @@ const props = defineProps({
   allProvinceNames: {
     type: Array,
     default: () => []
+  },
+  // 保存/删除落盘期间锁死按钮，杜绝连点两次产生两条重复加油记录
+  saving: {
+    type: Boolean,
+    default: false
   }
 });
 

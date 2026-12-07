@@ -88,11 +88,6 @@ public class DriveModeManager {
             return;
         }
 
-        // 模式切换瞬间，第一毫秒立刻掐灭上一句旧声音
-        if (voicePlayer != null) {
-            voicePlayer.stopCurrentVoice();
-        }
-
         // 防抖核心铁律：同目标模式信号直接忽略，不重置计时器
         if (mode == pendingTargetMode && pendingModeTask != null) {
             return;
@@ -102,6 +97,14 @@ public class DriveModeManager {
             pendingModeTask = null;
         }
         pendingTargetMode = mode;
+
+        // 模式切换瞬间，立刻掐灭上一句旧声音。
+        // 【M2 修正】必须放在去重判断之后：原来放在前面，160ms 防抖窗口内的同目标信号
+        // 会把其它模块（挡位、车门）的语音白白掐断，而该信号本身不会产生任何新播报，
+        // 表现为「没换模式，声音莫名断了」。
+        if (voicePlayer != null) {
+            voicePlayer.stopCurrentVoice();
+        }
 
         final int targetMode = mode;
         pendingModeTask = new Runnable() {
@@ -113,6 +116,14 @@ public class DriveModeManager {
                     if (targetMode == lastDriveMode) return;
 
                     AppLogger.i("驾驶模式", "模式确认切换: " + getModeName(lastDriveMode) + " -> " + getModeName(targetMode) + ", smartArmed=" + isSmartModeArmed);
+
+                    // 【M3 修正】智能模式武装/归零是状态机自己的事，绝不能被语音总开关包住。
+                    // 原来整段都在 if (voiceMasterSwitch) 里面：车主关过一次语音（或行车中
+                    // isDrivingModeAllowed 拒绝传 false）期间，模式基准照常更新但 armed 一直停在
+                    // false，之后重新打开语音再切回智能模式就永远走静默分支，表现为
+                    // 「关过一次语音后，智能模式再也不播了」。
+                    // 现在武装与归零在开关之外无条件执行，语音开关只管到底播不播。
+                    boolean smartArmedAtEntry = isSmartModeArmed;
 
                     // 播报判定 (默认全开，支持双别名兼容)
                     if (voiceMasterSwitch) {
@@ -126,22 +137,19 @@ public class DriveModeManager {
                                 if (enableComfort && voicePlayer != null) {
                                     voicePlayer.play("mode_comfort.mp3", "舒适");
                                 }
-                                isSmartModeArmed = true; // 主动旋到舒适：武装智能模式，允许后续切回智能时播报一次
                                 break;
                             case MODE_SPORT:
                                 if (enableSport && voicePlayer != null) {
                                     voicePlayer.play("mode_sport.mp3", "运动");
                                 }
-                                isSmartModeArmed = true; // 主动旋到运动：武装智能模式，允许后续切回智能时播报一次
                                 break;
                             case MODE_ECO:
                                 if (enableEco && voicePlayer != null) {
                                     voicePlayer.play("mode_eco.mp3", "经济");
                                 }
-                                isSmartModeArmed = true; // 主动旋到经济：武装智能模式，允许后续切回智能时播报一次
                                 break;
                             case MODE_SMART:
-                                if (isSmartModeArmed) {
+                                if (smartArmedAtEntry) {
                                     if (enableSmart && voicePlayer != null) {
                                         voicePlayer.play("mode_smart.mp3", "智能");
                                     }
@@ -149,9 +157,16 @@ public class DriveModeManager {
                                 } else {
                                     AppLogger.i("驾驶模式", "智能模式处于锁定状态 (未从其他模式主动切回)，保持绝对静默");
                                 }
-                                isSmartModeArmed = false; // 立即重置为锁定值！在再次切到其他模式前绝不重复播报
                                 break;
                         }
+                    }
+
+                    // 状态机自身的武装/归零：与语音开关无关，保证重新打开语音后仍能正常播报。
+                    if (targetMode == MODE_SMART) {
+                        isSmartModeArmed = false; // 立即重置为锁定值！在再次切到其他模式前绝不重复播报
+                    } else {
+                        // 主动旋到舒适/运动/经济：武装智能模式，允许后续切回智能时播报一次
+                        isSmartModeArmed = true;
                     }
 
                     lastDriveMode = targetMode;

@@ -71,22 +71,24 @@ public class DownloadManager {
             @Override
             public void run() {
                 File tempFile = null;
+                HttpURLConnection conn = null;
+                InputStream is = null;
+                FileOutputStream fos = null;
                 try {
                     File downloadDir = SystemUtils.getAppDownloadDir();
 
-                    String fileName = customFileName;
-                    if (fileName == null || fileName.isEmpty()) {
-                        fileName = fileUrl.substring(fileUrl.lastIndexOf('/') + 1);
-                        if (fileName.contains("?")) {
-                            fileName = fileName.substring(0, fileName.indexOf('?'));
-                        }
-                    }
-                    if (fileName.isEmpty() || !fileName.contains(".")) {
-                        fileName = "app_" + System.currentTimeMillis() + ".apk";
-                    }
+                    String fileName = sanitizeFileName(fileUrl, customFileName);
 
                     final File targetFile = new File(downloadDir, fileName);
                     tempFile = new File(downloadDir, fileName + ".tmp");
+
+                    // 【2026-12-07 M12】规范路径复核：净化后的文件名必须确实落在 Download 目录内，
+                    // 防住「文件名被换了个姿势绕过 getName()」的残余风险（符号链接、编码怪字等）。
+                    if (!isInsideDir(downloadDir, targetFile) || !isInsideDir(downloadDir, tempFile)) {
+                        activeTasks.remove(id);
+                        notifyError(listener, id, "非法文件名，已拒绝下载");
+                        return;
+                    }
 
                     if (targetFile.exists()) {
                         targetFile.delete();
@@ -102,7 +104,7 @@ public class DownloadManager {
                     }
 
                     URL url = new URL(finalUrlStr);
-                    HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+                    conn = (HttpURLConnection) url.openConnection();
                     task.conn = conn;
                     conn.setConnectTimeout(15000);
                     conn.setReadTimeout(30000);
@@ -115,7 +117,9 @@ public class DownloadManager {
                     conn.setRequestProperty("User-Agent", SystemUtils.getAppUserAgent());
 
                     int responseCode = conn.getResponseCode();
-                    if (responseCode != HttpURLConnection.HTTP_OK && responseCode != HttpURLConnection.HTTP_PARTIAL) {
+                    // 【2026-12-07 M13】本类从不发 Range 请求，206 的响应体只会是错乱文件，
+                    // 原实现却把 HTTP_PARTIAL 当成功接受。只认 200。
+                    if (responseCode != HttpURLConnection.HTTP_OK) {
                         activeTasks.remove(id);
                         notifyError(listener, id, "HTTP 响应错误: " + responseCode);
                         return;
@@ -133,9 +137,9 @@ public class DownloadManager {
                     if (totalBytes <= 0 && task.expectedBytes > 0) {
                         totalBytes = task.expectedBytes;
                     }
-                    InputStream is = conn.getInputStream();
+                    is = conn.getInputStream();
                     task.is = is;
-                    FileOutputStream fos = new FileOutputStream(tempFile);
+                    fos = new FileOutputStream(tempFile);
                     task.fos = fos;
 
                     byte[] buffer = new byte[64 * 1024];
@@ -146,20 +150,18 @@ public class DownloadManager {
 
                     while ((read = is.read(buffer)) != -1) {
                         if (task.isCancelled) {
-                            closeQuietly(fos);
-                            closeQuietly(is);
-                            disconnectQuietly(conn);
-                            if (tempFile.exists()) tempFile.delete();
                             activeTasks.remove(id);
+                            if (tempFile.exists()) tempFile.delete();
                             notifyCancelled(listener, id);
                             return;
                         }
 
                         if (task.isPaused) {
-                            closeQuietly(fos);
-                            closeQuietly(is);
-                            disconnectQuietly(conn);
                             activeTasks.remove(id);
+                            // 【2026-12-07 M13】暂停分支原本不删 tempFile，只会在车机上留下一个
+                            // 永远没人续传的孤儿 .tmp（pauseDownload 也没有恢复入口，重启只能从 0 开始）。
+                            // 现在暂停即删临时文件，语义与「从头再下」一致。
+                            if (tempFile.exists()) tempFile.delete();
                             notifyPaused(listener, id);
                             return;
                         }
@@ -184,18 +186,33 @@ public class DownloadManager {
                     }
 
                     fos.flush();
-                    closeQuietly(fos);
-                    closeQuietly(is);
-                    disconnectQuietly(conn);
-                    activeTasks.remove(id);
+
+                    // 【2026-12-07 M11】原实现成功判定只看「文件非空」：流中途断开但正常结束时
+                    // read 返回 -1，downloaded < totalBytes，仍会 renameTo 成正式 .apk 并报成功，
+                    // 车主拿到的是残缺包。现在按 Content-Length 严格校验字节数，不齐就删临时文件报错。
+                    if (totalBytes > 0 && downloaded != totalBytes) {
+                        activeTasks.remove(id);
+                        if (tempFile.exists()) tempFile.delete();
+                        Log.w(TAG, "下载不完整: " + downloaded + "/" + totalBytes);
+                        notifyError(listener, id, "下载不完整（已收到 " + downloaded + " / " + totalBytes + " 字节），请重试");
+                        return;
+                    }
+                    if (downloaded <= 0) {
+                        activeTasks.remove(id);
+                        if (tempFile.exists()) tempFile.delete();
+                        notifyError(listener, id, "下载内容为空，请检查链接是否有效");
+                        return;
+                    }
 
                     if (targetFile.exists()) {
                         targetFile.delete();
                     }
                     boolean ok = tempFile.renameTo(targetFile);
-                    if (ok && targetFile.exists() && targetFile.length() > 0) {
+                    activeTasks.remove(id);
+                    if (ok && targetFile.exists() && targetFile.length() == downloaded) {
                         notifySuccess(listener, id, targetFile);
                     } else {
+                        if (tempFile.exists()) tempFile.delete();
                         notifyError(listener, id, "临时文件重命名失败");
                     }
                 } catch (Exception e) {
@@ -204,14 +221,70 @@ public class DownloadManager {
                         if (tempFile != null && tempFile.exists()) tempFile.delete();
                         notifyCancelled(listener, id);
                     } else if (task.isPaused) {
+                        if (tempFile != null && tempFile.exists()) tempFile.delete();
                         notifyPaused(listener, id);
                     } else {
                         Log.e(TAG, "Download error: " + e.getMessage());
                         notifyError(listener, id, e.getMessage());
                     }
+                } finally {
+                    // 【2026-12-07 M13】原实现在响应码非 200 时直接 return（conn 未 disconnect），
+                    // 异常分支只删 tempFile 不关 fos / is / conn，反复失败会耗尽 fd。
+                    // 现在无论走哪条出口，句柄与连接都在 finally 里统一收干净。
+                    task.fos = null;
+                    task.is = null;
+                    task.conn = null;
+                    closeQuietly(fos);
+                    closeQuietly(is);
+                    disconnectQuietly(conn);
+                    activeTasks.remove(id);
                 }
             }
         });
+    }
+    /**
+     * 【2026-12-07 M12】净化下载文件名。
+     * 原实现只判空和「是否含点」，没有 getName()、没有 .. 检查：
+     * MainActivity 的 downloadApp(appId, downloadUrl, filename) 里 filename 是 WebView 传进来的任意字符串，
+     * 传一个 "../../GeelyPilot/voices/x.mp3" 就能写到 Download 目录之外。
+     * 现在：先剥掉全部目录部分，再拒收含控制字符/分隔符的名字，最后由调用方做规范路径复核。
+     */
+    private static String sanitizeFileName(String fileUrl, String customFileName) {
+        String fileName = customFileName;
+        if (fileName == null || fileName.isEmpty()) {
+            fileName = fileUrl.substring(fileUrl.lastIndexOf('/') + 1);
+            if (fileName.contains("?")) {
+                fileName = fileName.substring(0, fileName.indexOf('?'));
+            }
+        }
+        // 剥掉全部目录部分（含 .. 段），只剩文件名本身
+        fileName = new File(fileName).getName();
+        if (fileName.isEmpty() || ".".equals(fileName) || "..".equals(fileName)
+                || fileName.indexOf('/') >= 0 || fileName.indexOf('\\') >= 0) {
+            fileName = "";
+        }
+        for (int i = 0; i < fileName.length(); i++) {
+            char c = fileName.charAt(i);
+            if (c < 0x20 || c == 0x7f) {   // 控制字符（含 \r \n \0）
+                fileName = "";
+                break;
+            }
+        }
+        if (fileName.isEmpty() || !fileName.contains(".")) {
+            fileName = "app_" + System.currentTimeMillis() + ".apk";
+        }
+        return fileName;
+    }
+
+    /** 规范路径复核：child 必须确实落在 dir 之内（防 .. 穿越与符号链接绕过） */
+    private static boolean isInsideDir(File dir, File child) {
+        try {
+            String base = dir.getCanonicalPath();
+            String path = child.getCanonicalPath();
+            return path.startsWith(base + File.separator);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public static void pauseDownload(String id) {

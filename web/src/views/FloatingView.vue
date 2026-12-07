@@ -37,22 +37,11 @@
           <div class="flex items-center justify-between">
             <span class="text-[16px] font-black text-car-text">胶囊核心实时数据呈现</span>
             <span class="text-[13px] text-car-accent font-bold px-3 py-0.5 rounded-lg bg-car-item border border-car-border">
-              {{ store.deviceInfo.floating_display_mode === 'name' ? '当前：应用名' : (store.deviceInfo.floating_display_mode === 'code' ? '当前：动态暗码' : '当前：电瓶电压') }}
+              {{ store.deviceInfo.floating_display_mode === 'code' ? '当前：动态暗码' : '当前：应用名' }}
             </span>
           </div>
 
-          <div class="grid grid-cols-3 gap-2.5">
-            <button 
-              @click="setFloatingMode('battery')"
-              :class="[
-                'h-[52px] p-2 rounded-xl font-black text-[15px] border border-car-border cursor-pointer transition-all shadow-sm flex items-center justify-center text-center whitespace-nowrap',
-                store.deviceInfo.floating_display_mode === 'battery' || (!store.deviceInfo.floating_display_mode)
-                  ? 'bg-car-accent-bg text-car-accent border-2 border-transparent shadow-sm' 
-                  : 'bg-car-item border-car-border text-car-sub hover:text-car-text'
-              ]"
-            >
-              显示电瓶电压 (推荐)
-            </button>
+          <div class="grid grid-cols-2 gap-2.5">
             <button 
               @click="setFloatingMode('code')"
               :class="[
@@ -192,8 +181,8 @@ import HelpDot from '../components/HelpDot.vue';
 function openFloatingHelp() {
   openModal('confirm', {
     title: '【功能指南】桌面悬浮微胶囊机制',
-    desc: '1. 浮窗交互：在车机桌面或其他全屏应用上层常驻微型流光胶囊，支持手指自由拖拽并自动贴边吸附，点击胶囊秒开控制台。\n\n2. 三大显示模式：\n• 显示电瓶电压：实时监测整车 12V 蓄电池精准电压；\n• 显示动态暗码：直接展示今日工程模式暗码；\n• 显示应用名：当前最上层运行的软件名称。',
-    tip: '建议将显示模式设为「显示电瓶电压」，时刻掌握爱车电瓶健康。',
+    desc: '1. 浮窗交互：在车机桌面或其他全屏应用上层常驻微型流光胶囊，支持手指自由拖拽并自动贴边吸附，点击胶囊秒开控制台。\n\n2. 两种显示模式：\n• 显示动态暗码：直接展示今日工程模式暗码；\n• 显示应用名：当前最上层运行的软件名称。',
+    tip: '建议将显示模式设为「显示动态暗码」，上车即可看到当日工程模式暗码。',
     showCancel: false,
     confirmText: '我知道了'
   });

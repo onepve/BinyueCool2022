@@ -90,7 +90,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, watch } from 'vue';
 import ModalWrapper from './ModalWrapper.vue';
 import { store, bridge, closeModal, showToast } from '../../store';
 
@@ -207,31 +207,6 @@ function getMusicOrder() {
     if (raw) return JSON.parse(raw);
   } catch (e) {}
   return [];
-}
-
-function saveMusicOrder(order) {
-  localStorage.setItem('preferred_music_apps_order', JSON.stringify(order));
-  window.dispatchEvent(new CustomEvent('music-order-updated'));
-  loadApps();
-}
-
-function moveMusicPriority(pkg, dir) {
-  let order = getMusicOrder();
-  if (order.length === 0) {
-    order = apps.value.map(a => a.pkg);
-  }
-  const curIdx = order.indexOf(pkg);
-  if (curIdx === -1) {
-    order.push(pkg);
-  }
-  const idx = order.indexOf(pkg);
-  const targetIdx = idx + dir;
-  if (targetIdx >= 0 && targetIdx < order.length) {
-    const item = order.splice(idx, 1)[0];
-    order.splice(targetIdx, 0, item);
-    saveMusicOrder(order);
-    showToast('已调整播放优先级顺序');
-  }
 }
 
 const appFilterTabs = [

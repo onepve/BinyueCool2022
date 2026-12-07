@@ -35,10 +35,10 @@ public class AppLogger {
     private static android.content.Context appContext = null;
     private static final String PREFS_LOG_SWITCHES = "log_module_switches";
 
-    // 8 大领域核心业务采集开关
+    // 9 大领域核心业务采集开关
     private static final java.util.List<String> KNOWN_MODULES = java.util.Arrays.asList(
             "车身联动", "挡位与模式", "车门与尾门", "方控按键",
-            "音频与蓝牙", "专车语音", "屏保与主题", "电源与系统");
+            "音频与蓝牙", "专车语音", "屏保与主题", "电源与系统", "行程油耗");
 
     private static final java.util.Map<String, Boolean> DEFAULT_MODULE_STATES = new java.util.HashMap<>();
     static {
@@ -51,6 +51,7 @@ public class AppLogger {
         DEFAULT_MODULE_STATES.put("专车语音", false);
         DEFAULT_MODULE_STATES.put("屏保与主题", false);
         DEFAULT_MODULE_STATES.put("电源与系统", false);
+        DEFAULT_MODULE_STATES.put("行程油耗", false);
     }
 
     // 旧标签智能收敛映射表：杜绝散落的 40+ 标签脱离开关管控
@@ -109,6 +110,48 @@ public class AppLogger {
         MODULE_MAPPING.put("悬浮胶囊", "电源与系统");
         MODULE_MAPPING.put("座舱自动化", "电源与系统");
         MODULE_MAPPING.put("系统日志", "电源与系统");
+
+        // 【2026-12-07 守护日志整理 A 步补全】
+        // 实测全仓 57 个标签里有 19 个没进映射表，全部静默落到「电源与系统」默认桶：
+        // 后果是「行程油耗」「加油感知」被当成电源日志，开关一关就丢，
+        // 而「方控通道/方控按键学习」与「方控按键」分家，搜方控看不全。
+        // 这里按职责边界图的 L2 功能域归位，标签与功能域包名一一对应。
+
+        // 车身联动（引擎盖属车身，车身自动化与车身联动同域）
+        MODULE_MAPPING.put("车身自动化", "车身联动");
+        MODULE_MAPPING.put("引擎盖", "车身联动");
+
+        // 挡位与模式
+        MODULE_MAPPING.put("挡位状态", "挡位与模式");
+
+        // 车门与尾门（预留）
+
+        // 方控按键（方控 5 个名字全部归一，搜一个词看全）
+        MODULE_MAPPING.put("方控通道", "方控按键");
+        MODULE_MAPPING.put("方控按键学习", "方控按键");
+        MODULE_MAPPING.put("方控自定义列表", "方控按键");
+        MODULE_MAPPING.put("报文学习", "方控按键");
+
+        // 专车语音
+        MODULE_MAPPING.put("语音试听", "专车语音");
+        MODULE_MAPPING.put("语音主题包迁移", "专车语音");
+
+        // 屏保与主题（下载目录迁移属主题文件操作）
+        MODULE_MAPPING.put("下载目录迁移", "屏保与主题");
+
+        // 电源与系统
+        MODULE_MAPPING.put("启动耗时", "电源与系统");
+        MODULE_MAPPING.put("日志管道", "电源与系统");
+        MODULE_MAPPING.put("命令执行", "电源与系统");
+        MODULE_MAPPING.put("特权执行", "电源与系统");
+        MODULE_MAPPING.put("ADB", "电源与系统");
+        MODULE_MAPPING.put("手机指令", "电源与系统");
+        MODULE_MAPPING.put("网络中枢", "电源与系统");
+
+        // 行程油耗（原本无对应开关项，新增独立域）
+        MODULE_MAPPING.put("行程油耗", "行程油耗");
+        MODULE_MAPPING.put("加油感知", "行程油耗");
+        MODULE_MAPPING.put("加油基准", "行程油耗");
     }
 
     /**
@@ -251,6 +294,29 @@ public class AppLogger {
         writeLog(success ? "INFO" : "ERROR", module, fullMsg, null);
     }
 
+    /**
+     * 【2026-12-07 B 步】把开机相对耗时格式化成 T+HH:MM:SS.mmm
+     * 主排序键：单调递增，不受车机 RTC 校时影响，冷启动取证永远可信。
+     */
+    static String formatUptime(long elapsedMs) {
+        long ms = elapsedMs % 1000;
+        long totalSec = elapsedMs / 1000;
+        long sec = totalSec % 60;
+        long min = (totalSec / 60) % 60;
+        long hour = totalSec / 3600;
+        return String.format(Locale.CHINA, "T+%02d:%02d:%02d.%03d", hour, min, sec, ms);
+    }
+
+    /**
+     * 【2026-12-07 B 步】判定墙上时间是否明显未校时。
+     * 实测冷启动日志里时间是 2010-01-01（出厂时间），年份低于 2020 一律视为未校时。
+     */
+    static boolean isClockUnsynced(long wallTimeMs) {
+        java.util.Calendar cal = java.util.Calendar.getInstance(Locale.CHINA);
+        cal.setTimeInMillis(wallTimeMs);
+        return cal.get(java.util.Calendar.YEAR) < 2020;
+    }
+
     private static void writeLog(final String level, final String rawModule, final String message, final Throwable tr) {
         final long time = System.currentTimeMillis();
         final String module = normalizeModule(rawModule);
@@ -288,13 +354,23 @@ public class AppLogger {
         if (!fileEnabled) return;
 
         // 纯内存写入：极速入队，零磁盘 I/O 损耗，彻底保护车机闪存芯片
+        // 【2026-12-07 守护日志整理 B 步】时间戳改双轨制。
+        // 实测日志 939660 的 guard.log 里 42 行有 17 行是「2010-01-01」：
+        // 车机冷启动时 RTC 尚未同步，new Date() 拿到的是出厂时间，时间轴从 2010 直接跳到 2026，
+        // 排查启动耗时会被彻底误导。
+        // 现在主键改为「开机相对耗时」（elapsedRealtime，单调递增，永不受校时影响），
+        // 墙上时间降为辅助列；年份明显不对时标注「未校时」。
         String timeStr;
         synchronized (dateFormat) {
             timeStr = dateFormat.format(new Date(time));
         }
+        final long elapsedMs = android.os.SystemClock.elapsedRealtime();
+        final String uptimeStr = formatUptime(elapsedMs);
+        final boolean clockUnsynced = isClockUnsynced(time);
+        final String wallStr = clockUnsynced ? timeStr + " 未校时" : timeStr;
 
-        StringBuilder sb = new StringBuilder(128);
-        sb.append('[').append(timeStr).append("] ")
+        StringBuilder sb = new StringBuilder(160);
+        sb.append('[').append(uptimeStr).append(" | ").append(wallStr).append("] ")
                 .append('[').append(level).append("] ")
                 .append('[').append(module).append("] ")
                 .append(message);
@@ -315,6 +391,86 @@ public class AppLogger {
         }
     }
 
+    // 【2026-12-07 守护日志整理 C 步】启动摘要区
+    // 实测 guard.log 42 行里 28 行是「启动取证」（占 67%），onResume 同事件重复 4 次，
+    // 最关键的「硬件就绪 ready=false」淹没在第 34 行没人看得到。
+    // 现在摘要区固定预留 20 行、永不被运行期日志冲掉，启动结论一行说清。
+    private static final int MAX_SUMMARY_LOGS = 20;
+    private static final java.util.LinkedList<String> summaryLogs = new java.util.LinkedList<>();
+    // 同事件去重：60 秒内同一事件只更新计数，不新增行
+    private static final long EVENT_DEDUP_MILLIS = 60_000L;
+    private static final java.util.Map<String, long[]> eventTracker = new java.util.HashMap<>();
+
+    /**
+     * 【C 步】写入启动摘要（固定预留区，永不被运行期日志冲掉）
+     * 用于：版本、车型、PID、就绪判定、失败原因等一眼要看到的结论。
+     */
+    public static void summary(String module, String message) {
+        String entry = buildEntry("INFO", normalizeModule(module), message);
+        synchronized (summaryLogs) {
+            if (summaryLogs.size() >= MAX_SUMMARY_LOGS) {
+                summaryLogs.removeFirst();
+            }
+            summaryLogs.addLast(entry);
+        }
+        Log.i(TAG, "[" + normalizeModule(module) + "] " + message);
+    }
+
+    /**
+     * 【C 步】写入启动结论（每次启动只写一条，异常自动升为 WARN/ERROR 并置顶）
+     * 解决「最重要的异常淹没在噪音里」：ready=false 时升为 ERROR 并插到摘要区首行。
+     */
+    public static void bootConclusion(boolean ok, String message) {
+        String entry = buildEntry(ok ? "INFO" : "ERROR", "系统启动", "启动结论 | " + message);
+        synchronized (summaryLogs) {
+            if (summaryLogs.size() >= MAX_SUMMARY_LOGS) {
+                summaryLogs.removeFirst();
+            }
+            if (ok) {
+                summaryLogs.addLast(entry);
+            } else {
+                summaryLogs.addFirst(entry); // 异常置顶
+            }
+        }
+        if (ok) Log.i(TAG, "[系统启动] 启动结论 | " + message);
+        else Log.e(TAG, "[系统启动] 启动结论 | " + message);
+    }
+
+    /**
+     * 【C 步】同事件去重写入：60 秒内同一 key 只更新计数，不新增行
+     * 实测 onResume 被记 4 次占 4 行，零新信息。
+     */
+    public static void eventOnce(String module, String eventKey, String message) {
+        final long now = android.os.SystemClock.elapsedRealtime();
+        final String key = normalizeModule(module) + "|" + eventKey;
+        long[] st;
+        synchronized (eventTracker) {
+            st = eventTracker.get(key);
+            if (st != null && (now - st[0]) < EVENT_DEDUP_MILLIS) {
+                st[1]++; // 计数 +1，不新增行
+                st[2] = now; // 更新末次时间
+                return;
+            }
+            if (eventTracker.size() > 200) eventTracker.clear();
+            eventTracker.put(key, new long[]{now, 1L, now});
+        }
+        writeLog("INFO", module, message, null);
+    }
+
+    /** 构造一行日志条目（与 writeLog 同格式，供摘要区复用） */
+    private static String buildEntry(String level, String module, String message) {
+        final long time = System.currentTimeMillis();
+        String timeStr;
+        synchronized (dateFormat) {
+            timeStr = dateFormat.format(new Date(time));
+        }
+        final long elapsedMs = android.os.SystemClock.elapsedRealtime();
+        final boolean unsynced = isClockUnsynced(time);
+        final String wallStr = unsynced ? timeStr + " 未校时" : timeStr;
+        return "[" + formatUptime(elapsedMs) + " | " + wallStr + "] "
+                + "[" + level + "] [" + module + "] " + message;
+    }
+
     /**
      * 将当前内存守护日志直接打包压缩为 ZIP，并在完成时物理清理历史碎片
      */
@@ -327,7 +483,21 @@ public class AppLogger {
             File zipFile = new File(downloadDir, "Geely_Log_Guard_" + timeStamp + ".zip");
             if (zipFile.exists()) zipFile.delete();
 
+            // 【C 步】导出三段拆分：摘要 / 明细，原先全部混在一起看不得
             StringBuilder sb = new StringBuilder(memoryLogs.size() * 128);
+            sb.append("=== 守护日志格式 v2 (2026-12-07) ===\n");
+            sb.append("时间轴主键为开机相对耗时 T+HH:MM:SS.mmm，竖线后为墙上时间（冷启动未校时会标注）\n\n");
+            sb.append("────────── 【摘要区：启动结论，固定保留 20 行】 ──────────\n");
+            synchronized (summaryLogs) {
+                if (summaryLogs.isEmpty()) {
+                    sb.append("（本次开机无启动摘要记录）\n");
+                } else {
+                    for (String l : summaryLogs) {
+                        sb.append(l).append('\n');
+                    }
+                }
+            }
+            sb.append("\n────────── 【明细区：运行期日志，上限 500 行】 ──────────\n");
             synchronized (memoryLogs) {
                 for (String l : memoryLogs) {
                     sb.append(l).append('\n');

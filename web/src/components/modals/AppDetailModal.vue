@@ -176,12 +176,6 @@ const isMapApp = computed(() => {
   return pkg.includes('autonavi') || filename.startsWith('automap') || name.includes('高德') || name.includes('地图');
 });
 
-// 地图类应用判定（与云端 category=navigation 对齐）：用于区分「直装版/卡主题版」说明框
-const isMapCategory = computed(() => {
-  if (!app.value) return false;
-  return app.value.category === 'navigation' || /高德|地图/.test(app.value.name || '');
-});
-
 const actionButtonText = computed(() => {
   if (!app.value) return '立即下载安装';
   return app.value.statusText || '立即下载安装';

@@ -172,7 +172,7 @@ import { ref, computed, watch } from 'vue';
 import ModalWrapper from './ModalWrapper.vue';
 import StatusDot from '../StatusDot.vue';
 import rewardQrImg from '../../assets/img_reward_code.webp';
-import { store, bridge, closeModal, openModal, showToast } from '../../store';
+import { store, bridge, closeModal, showToast } from '../../store';
 
 const autoCheckUpdateEnabled = ref(localStorage.getItem('geely_auto_check_update') !== 'false');
 const isTester = ref(localStorage.getItem('geely_tester_unlocked') === 'true');
@@ -306,18 +306,4 @@ function toggleAutoCheckUpdate() {
   showToast(autoCheckUpdateEnabled.value ? '已开启【自动检测更新】' : '已关闭【自动检测更新】');
 }
 
-function openReward() {
-  openModal('reward');
-}
-
-function handleGuideAction() {
-  closeModal('about');
-  if (isBeta.value) {
-    try {
-      window.dispatchEvent(new CustomEvent('open-geek-install-guide'));
-    } catch (e) {}
-  } else {
-    openModal('blogGuide');
-  }
-}
 </script>

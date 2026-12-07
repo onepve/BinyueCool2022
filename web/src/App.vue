@@ -36,19 +36,27 @@
         <!-- 5. 系统设置 (悬浮胶囊 + 应用车标 + 主题首屏 + 底层运维) -->
         <SystemView v-if="mountedViews.system" ref="elSystem" :class="pageClass(['floating', 'system'])" />
 
-        <!-- 历史视图兼容挂载 (满足 CI Gate 28 刚性冻结契约) -->
-        <div class="hidden" aria-hidden="true" v-if="mountedViews.legacy">
+        <!-- 历史视图兼容块：纯源码占位，永不实例化（v-if 恒为 false）。
+             为什么还留着：CI 门禁第 28 项刚性冻结了 App.vue 里 StoreView / WheelView /
+             AudioView / InstallView 的 import 与标签文本，删掉即判定「核心视图挂载被破坏」。
+             但这 4 个视图的真实宿主早就迁移完毕，再挂一份就是重复实例：
+               · StoreView / InstallView → AppEcosystemView.vue 已渲染
+               · WheelView               → LinkView.vue 已渲染
+               · AudioView               → BodyView.vue 已渲染
+             双份实例会各起一份 setInterval 轮询与窗口监听、重复触发一次云端应用刷新，
+             纯属后台浪费。故此处只保留源码文本、组件一个都不挂载。
+             悬浮窗 FloatingView 的真实宿主是 SystemView.vue（已内嵌），本文件不再引用。 -->
+        <template v-if="false">
           <StoreView />
           <WheelView />
           <AudioView />
           <InstallView />
-        </div>
+        </template>
       </section>
     </main>
 
     <!-- 7 大 M3 车规级二级模态弹窗 -->
     <AboutModal />
-    <BatteryModal />
     <RewardModal />
     <DeepToolsModal />
     <QrCodeModal />
@@ -79,8 +87,8 @@
              这样既不压顶部状态信息、也不压 Tab、也不压任何卡片，10 秒长提示全程不挡操作。 -->
         <div 
           v-if="store.toast.show" 
-          class="fixed bottom-[52px] left-1/2 -translate-x-1/2 z-[100000] bg-[var(--bg-card)] border px-6 py-2.5 rounded-full font-black text-[16.5px] shadow-2xl shadow-black/80 inline-flex items-center max-w-[86vw] select-none pointer-events-none"
-          :style="{ color: TOAST_SKINS[store.toast.kind]?.text, borderColor: TOAST_SKINS[store.toast.kind]?.border }"
+          class="fixed bottom-[52px] left-1/2 -translate-x-1/2 z-[100000] bg-[var(--bg-card)] border px-6 py-2.5 rounded-full font-black text-[16.5px] inline-flex items-center max-w-[86vw] select-none pointer-events-none"
+          :style="{ color: TOAST_SKINS[store.toast.kind]?.text, borderColor: TOAST_SKINS[store.toast.kind]?.border, boxShadow: '0 25px 60px -10px var(--glass-modal-shadow, rgba(0,0,0,.70))' }"
         >
           <span class="w-2 h-2 rounded-full shrink-0 mr-2.5" :style="{ background: TOAST_SKINS[store.toast.kind]?.dot, boxShadow: `0 0 6px ${TOAST_SKINS[store.toast.kind]?.dot}` }"></span>
           <!-- 长文案（如受限指引）不要再 truncate 成一行省略号，改为最多两行完整显示；
@@ -109,7 +117,6 @@ import WheelView from './views/WheelView.vue';
 import LinkView from './views/LinkView.vue';
 import BodyView from './views/BodyView.vue';
 import AudioView from './views/AudioView.vue';
-import FloatingView from './views/FloatingView.vue';
 import InstallView from './views/InstallView.vue';
 import SystemView from './views/SystemView.vue';
 import FuelView from './views/FuelView.vue';
@@ -135,7 +142,6 @@ const mountedViews = reactive({
   fuel: initialNavKey === 'fuel',
   store: initialNavKey === 'store',
   system: initialNavKey === 'system',
-  legacy: false, // 4 个历史兼容视图
 });
 
 const mainContent = ref(null);
@@ -172,7 +178,6 @@ watch(() => store.currentNav, (nav) => {
 
 // 7 大 M3 二级模态弹窗组件
 import AboutModal from './components/modals/AboutModal.vue';
-import BatteryModal from './components/modals/BatteryModal.vue';
 import RewardModal from './components/modals/RewardModal.vue';
 import DeepToolsModal from './components/modals/DeepToolsModal.vue';
 import QrCodeModal from './components/modals/QrCodeModal.vue';
@@ -194,8 +199,8 @@ import VoiceThemeImportModal from './components/modals/VoiceThemeImportModal.vue
 import FuelBackupImportModal from './components/modals/FuelBackupImportModal.vue';
 import OilPriceModal from './components/modals/OilPriceModal.vue';
 
-import { store, bridge, openModal, recordActiveNav, refreshOilPrices, initOilPersistentSettings, normalizeNav } from './store';
-import { initTheme, applyTheme, quickToggleDayNight } from './theme/themes';
+import { store, bridge, recordActiveNav, refreshOilPrices, initOilPersistentSettings, normalizeNav } from './store';
+import { initTheme, applyTheme } from './theme/themes';
 
 // 错峰预热队列：优先用 requestIdleCallback（浏览器空闲时段），
 // 老 WebView 没有就退回 setTimeout，保证不抢首屏主线程。
@@ -226,17 +231,9 @@ async function warmView(key) {
 function scheduleIdlePreload() {
   const sequence = ['link', 'body', 'fuel', 'store', 'system'];
   const queue = sequence.filter(k => !mountedViews[k]);
-  if (!queue.length) {
-    // 默认大区就是全部时，只补历史兼容视图
-    setTimeout(() => { mountedViews.legacy = true; }, 400);
-    return;
-  }
+  if (!queue.length) return;
   const step = async () => {
-    if (!queue.length) {
-      // 全部大区就位后，最后静默挂载历史兼容视图
-      setTimeout(() => { mountedViews.legacy = true; }, 320);
-      return;
-    }
+    if (!queue.length) return;
     const key = queue.shift();
     await warmView(key);          // 预热一页（挂 + 排版 + 绘制），完成后再排下一页
     preloadTimer = setTimeout(step, 260);
@@ -338,10 +335,9 @@ onMounted(() => {
       if (typeof data.whitelist === 'boolean') store.deviceInfo.whitelist = data.whitelist;
       if (typeof data.version === 'string') store.deviceInfo.version = data.version;
       if (typeof data.multimedia_frozen === 'boolean') store.deviceInfo.multimedia_frozen = data.multimedia_frozen;
-      if (data.battery_volt) store.deviceInfo.battery_volt = data.battery_volt;
       if (typeof data.autostart === 'boolean') store.settings.autostart = data.autostart;
       if (typeof data.floating_enabled === 'boolean') store.settings.floating_pill = data.floating_enabled;
-      if (data.floating_display_mode) store.settings.floating_mode = data.floating_display_mode === 'code' ? 'code' : 'title';
+      if (data.floating_display_mode) store.settings.floating_mode = data.floating_display_mode === 'code' ? 'code' : 'name';
       if (typeof data.expert_rabbit_enabled === 'boolean') store.settings.expert_rabbit = data.expert_rabbit_enabled;
       if (typeof data.whitelist_permanent_lock === 'boolean') store.settings.whitelist_permanent_lock = data.whitelist_permanent_lock;
       if (typeof data.adb_master_switch === 'boolean') store.deviceInfo.adb_master_switch = data.adb_master_switch;

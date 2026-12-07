@@ -58,7 +58,7 @@
         class="flex-1 min-h-0 overflow-y-auto rounded-2xl p-5 font-mono text-[14.5px] font-semibold leading-[1.75] select-text whitespace-pre-wrap shadow-inner transition-colors duration-200"
         :class="[
           store.isNight 
-            ? 'bg-car-card border-2 border-car-border text-car-text shadow-black/80' 
+            ? 'bg-car-card border-2 border-car-border text-car-text'
             : 'bg-car-item border-2 border-car-border text-car-text shadow-sm'
         ]"
       >{{ logContent || '暂无日志记录...' }}</pre>
@@ -82,8 +82,11 @@
         <div class="w-full h-3 bg-car-card rounded-full overflow-hidden p-0.5 border border-car-border">
           <div 
             class="h-full rounded-full transition-all duration-300 ease-out"
-            :class="exportFinished ? 'bg-emerald-500 shadow-[0_0_10px_#10B981]' : 'bg-car-accent shadow-[0_0_10px_rgba(245,158,11,0.5)]'"
-            :style="{ width: exportPercent + '%' }"
+            :style="{
+              width: exportPercent + '%',
+              backgroundColor: exportFinished ? 'var(--status-ok)' : 'var(--accent-gold)',
+              boxShadow: exportFinished ? '0 0 10px var(--status-ok)' : '0 0 10px var(--status-warn)'
+            }"
           ></div>
         </div>
         <div v-if="exportFinished && exportFileName" class="mt-2 text-[12.5px] text-car-sub font-mono flex items-center justify-between">
@@ -454,7 +457,8 @@ const MODULE_LABELS = {
   '音频与蓝牙': '音频与蓝牙',
   '专车语音': '专车语音',
   '屏保与主题': '屏保与主题',
-  '电源与系统': '电源与系统'
+  '电源与系统': '电源与系统',
+  '行程油耗': '行程油耗'
 };
 const moduleSwitches = ref([]);
 

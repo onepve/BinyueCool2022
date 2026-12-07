@@ -139,7 +139,10 @@ public class DoorHalChannel {
                 try {
                     mUnregisterMethod = mgrClass.getMethod("unregisterCallback", callbackClass);
                     mRegisteredManager = carPropertyManager;
-                } catch (NoSuchMethodException ignored) {}
+                } catch (NoSuchMethodException e) {
+                    // 拿不到注销方法 = 之后只能靠进程退出回收回调，必须留痕
+                    Log.w(TAG, "CarPropertyManager 无 unregisterCallback 方法，车门兜底回调将无法主动注销");
+                }
                 mRegistered.set(true);
                 mRegisteredAtMs = android.os.SystemClock.elapsedRealtime();
                 mLastFailReason = "";
@@ -159,12 +162,17 @@ public class DoorHalChannel {
 
     private boolean registerOne(Object mgr, Class<?> mgrClass, Class<?> callbackClass, int propId) {
         Method sig1 = null, sig2 = null;
+        // 两种签名都要试：只试一种会误判成「本车没这个属性」，实际只是 ROM 的 Car API 版本不同
         try {
             sig1 = mgrClass.getMethod("registerCallback", callbackClass, Integer.TYPE, Float.TYPE);
-        } catch (NoSuchMethodException ignored) {}
+        } catch (NoSuchMethodException e) {
+            Log.d(TAG, "registerOne(prop=" + propId + ") 无三参 registerCallback 签名，改试两参");
+        }
         try {
             sig2 = mgrClass.getMethod("registerCallback", callbackClass, Integer.TYPE);
-        } catch (NoSuchMethodException ignored) {}
+        } catch (NoSuchMethodException e) {
+            Log.d(TAG, "registerOne(prop=" + propId + ") 无两参 registerCallback 签名");
+        }
         if (sig1 == null && sig2 == null) {
             Log.w(TAG, "registerOne(prop=" + propId + ") 两种签名都不存在");
             return false;
@@ -197,7 +205,10 @@ public class DoorHalChannel {
             Method getInt = null;
             try {
                 getInt = mgrClass.getMethod("getIntProperty", Integer.TYPE, Integer.TYPE);
-            } catch (NoSuchMethodException ignored) {}
+            } catch (NoSuchMethodException e) {
+                // 快照只是锦上添花，没有这个方法就只靠回调推值
+                Log.d(TAG, "CarPropertyManager 无 getIntProperty 方法，跳过注册瞬间快照");
+            }
             if (getInt == null) return;
             vFl = (Integer) getInt.invoke(mgr, AndroidCarClient.DOOR_POS, AREA_FL);
             vFr = (Integer) getInt.invoke(mgr, AndroidCarClient.DOOR_POS, AREA_FR);

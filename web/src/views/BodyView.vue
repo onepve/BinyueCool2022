@@ -319,12 +319,11 @@
 // BodyView — 车载声音与智能播报控制中枢
 // 架构全景压平：换挡 / 模式 / 车门合并 / 车门分门 / 尾门 独立 Tab 直达，首屏卡片整卡即开关
 // ============================================================================
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { store, bridge, showToast, openModal } from '../store';
 import FeatureCard from '../components/FeatureCard.vue';
 import SubTabs from '../components/SubTabs.vue';
 import StatusDot from '../components/StatusDot.vue';
-import VoiceItemCard from '../components/VoiceItemCard.vue';
 import VoiceGroupCard from '../components/VoiceGroupCard.vue';
 import GearConfigModal from '../components/GearConfigModal.vue';
 import ModeConfigModal from '../components/ModeConfigModal.vue';
@@ -357,96 +356,38 @@ const showModeModal = ref(false);
 const showDoorModal = ref(false);
 const showTrunkModal = ref(false);
 
-const isGearVoicePlanActive = computed(() => {
-  return !!(store.vehicleAuto.voice_enable_gear_d || store.vehicleAuto.voice_enable_gear_r || store.vehicleAuto.voice_enable_gear_p);
-});
-
-const isModeVoicePlanActive = computed(() => {
-  return !!(store.vehicleAuto.voice_enable_mode_comfort || store.vehicleAuto.voice_enable_mode_eco || store.vehicleAuto.voice_enable_mode_sport || store.vehicleAuto.voice_enable_mode_smart);
-});
-
-const isDoorVoicePlanActive = computed(() => {
-  if (store.vehicleAuto.voice_door_mode_universal === true) {
-    return !!(store.vehicleAuto.voice_enable_door_universal_open !== false || store.vehicleAuto.voice_enable_door_universal_close !== false);
-  }
-  return !!(
-    store.vehicleAuto.voice_enable_door_fl !== false ||
-    store.vehicleAuto.voice_enable_door_fl_close !== false ||
-    store.vehicleAuto.voice_enable_door_fr !== false ||
-    store.vehicleAuto.voice_enable_door_fr_close !== false ||
-    store.vehicleAuto.voice_enable_door_rl !== false ||
-    store.vehicleAuto.voice_enable_door_rl_close !== false ||
-    store.vehicleAuto.voice_enable_door_rr !== false ||
-    store.vehicleAuto.voice_enable_door_rr_close !== false
-  );
-});
-
-const isTrunkVoicePlanActive = computed(() => {
-  return !!(store.vehicleAuto.voice_enable_trunk_open || store.vehicleAuto.voice_enable_trunk_close);
-});
-
+// 四个批量开关统一走组闸门（toggleGearAll / toggleModeAll / toggleDoorAll / toggleTrunkAll），
+// 只翻闸门、不回写子项。旧的实现把组内每个键逐个写成同一个值，会把车主调好的
+// 「只播 D 挡、不播 N 挡」一键抹成全开/全关 —— 已随本次清理彻底移除。
 function toggleAllGearVoice() {
-  const next = !isGearVoicePlanActive.value;
-  store.vehicleAuto.voice_enable_gear_d = next;
-  store.vehicleAuto.voice_enable_gear_r = next;
-  store.vehicleAuto.voice_enable_gear_p = next;
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_gear_d', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_gear_r', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_gear_p', next);
-  showToast(next ? '换挡播报已开启 (D/R/P)' : '换挡播报已关闭');
+  toggleGearAll();
 }
 
 function toggleAllModeVoice() {
-  const next = !isModeVoicePlanActive.value;
-  store.vehicleAuto.voice_enable_mode_comfort = next;
-  store.vehicleAuto.voice_enable_mode_eco = next;
-  store.vehicleAuto.voice_enable_mode_sport = next;
-  store.vehicleAuto.voice_enable_mode_smart = next;
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_mode_comfort', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_mode_eco', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_mode_sport', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_mode_smart', next);
-  showToast(next ? '驾驶模式播报已开启' : '驾驶模式播报已关闭');
+  toggleModeAll();
 }
 
 function toggleAllDoorVoice() {
-  const next = !isDoorVoicePlanActive.value;
-  store.vehicleAuto.voice_enable_door_universal_open = next;
-  store.vehicleAuto.voice_enable_door_universal_close = next;
-  store.vehicleAuto.voice_enable_door_fl = next;
-  store.vehicleAuto.voice_enable_door_fl_close = next;
-  store.vehicleAuto.voice_enable_door_fr = next;
-  store.vehicleAuto.voice_enable_door_fr_close = next;
-  store.vehicleAuto.voice_enable_door_rl = next;
-  store.vehicleAuto.voice_enable_door_rl_close = next;
-  store.vehicleAuto.voice_enable_door_rr = next;
-  store.vehicleAuto.voice_enable_door_rr_close = next;
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_door_universal_open', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_door_universal_close', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_door_fl', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_door_fl_close', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_door_fr', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_door_fr_close', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_door_rl', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_door_rl_close', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_door_rr', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_door_rr_close', next);
-  showToast(next ? '车门播报已开启' : '车门播报已关闭');
+  if (store.vehicleAuto.voice_door_mode_universal === true) {
+    toggleDoorUniversalAll();
+    return;
+  }
+  ['fl', 'fr', 'rl', 'rr'].forEach((pos) => toggleDoorAll(pos));
 }
 
 function toggleAllTrunkVoice() {
-  const next = !isTrunkVoicePlanActive.value;
-  store.vehicleAuto.voice_enable_trunk_open = next;
-  store.vehicleAuto.voice_enable_trunk_close = next;
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_trunk_open', next);
-  bridge.call('setVehicleAutomationSetting', 'voice_enable_trunk_close', next);
-  showToast(next ? '电动尾门播报已开启' : '电动尾门播报已关闭');
+  toggleTrunkAll();
 }
 
 function toggleVoiceMasterSwitch() {
   const next = !store.vehicleAuto.voice_master_switch;
+  const ok = bridge.call('setVehicleAutomationSetting', 'voice_master_switch', next);
+  if (ok !== true) {
+    store.vehicleAuto.voice_master_switch = !next;
+    showToast('语音播报总开关保存失败，请重试', 'error');
+    return;
+  }
   store.vehicleAuto.voice_master_switch = next;
-  bridge.call('setVehicleAutomationSetting', 'voice_master_switch', next);
   showToast(next ? '全车语音播报总开关: 已开启 (正常播报)' : '全车语音播报总开关: 已关闭 (全车静音)');
 }
 
@@ -502,7 +443,6 @@ function customVoiceByKey(voiceKey) {
   if (m) openCustomVoice(m[0], m[1], m[0] + '.mp3');
 }
 
-/** 分组总开关：把一组开关整体置为 next（以「是否已全开」决定翻向） */
 /**
  * 组总开关 —— 只做「拦截」，绝不改写组内每一项。
  *
@@ -515,14 +455,6 @@ function customVoiceByKey(voiceKey) {
  * 由于车机侧 method body 被门禁哈希锁死，无法新增后端键，这里用
  * 「组闸门键 × 子项」的与运算在前端算出生效态，闸门键单独持久化。
  */
-const GROUP_GATE_KEYS = {
-  gear: 'voice_gate_gear',
-  mode: 'voice_gate_mode',
-  doorUniversal: 'voice_gate_door_universal',
-  trunk: 'voice_gate_trunk',
-  hood: 'voice_gate_hood'
-};
-
 /** 读组闸门（默认开启，绝不因为缺字段就判成关闭） */
 function gateOn(gateKey) {
   const v = store.vehicleAuto[gateKey];
@@ -536,16 +468,16 @@ function effOn(gateKey, itemKey) {
 
 /** 组总开关：只翻闸门，子项一个都不碰 */
 function setGroupAll(gateKey, next) {
+  const ok = bridge.call('setVehicleAutomationSetting', gateKey, next);
+  if (ok !== true) {
+    showToast('本组播报开关保存失败，请重试', 'error');
+    return;
+  }
   store.vehicleAuto[gateKey] = next;
-  bridge.call('setVehicleAutomationSetting', gateKey, next);
   showToast(next ? '本组播报已恢复，各按键保持原有设置' : '本组播报已整体静音，各按键设置已保留');
-}
-function isAllOn(keys) {
-  return keys.every((k) => !!store.vehicleAuto[k]);
 }
 
 // ---------- 换挡播报 ----------
-const GEAR_KEYS = ['voice_enable_gear_p', 'voice_enable_gear_d', 'voice_enable_gear_n', 'voice_enable_gear_r'];
 const gearItems = computed(() => [
   { voiceKey: 'gear_p', settingKey: 'voice_enable_gear_p', label: '驻车挡 P', line: '已驻车', active: effOn('voice_gate_gear', 'voice_enable_gear_p'), rawOn: !!store.vehicleAuto.voice_enable_gear_p },
   { voiceKey: 'gear_d', settingKey: 'voice_enable_gear_d', label: '前进挡 D', line: '前进挡', active: effOn('voice_gate_gear', 'voice_enable_gear_d'), rawOn: !!store.vehicleAuto.voice_enable_gear_d },
@@ -555,7 +487,6 @@ const gearItems = computed(() => [
 function toggleGearAll() { setGroupAll('voice_gate_gear', !gateOn('voice_gate_gear')); }
 
 // ---------- 驾驶模式 ----------
-const MODE_KEYS = ['voice_enable_mode_comfort', 'voice_enable_mode_eco', 'voice_enable_mode_sport', 'voice_enable_mode_smart'];
 const modeItems = computed(() => [
   { voiceKey: 'mode_smart', settingKey: 'voice_enable_mode_smart', label: '智能', line: '智能', active: effOn('voice_gate_mode', 'voice_enable_mode_smart'), rawOn: !!store.vehicleAuto.voice_enable_mode_smart },
   { voiceKey: 'mode_comfort', settingKey: 'voice_enable_mode_comfort', label: '舒适', line: '舒适', active: effOn('voice_gate_mode', 'voice_enable_mode_comfort'), rawOn: !!store.vehicleAuto.voice_enable_mode_comfort },
@@ -583,7 +514,6 @@ const doorModes = computed(() => [
 // ---------- 车门：极简合并 ----------
 // 后端 DoorStateManager 极简合并实际读 voice_enable_door_universal_open / _close，
 // 不是 voice_enable_door_open —— 后者改了不生效，是本次对账查出的真 bug。
-const DOOR_UNIVERSAL_KEYS = ['voice_enable_door_universal_open', 'voice_enable_door_universal_close'];
 const doorUniversalItems = computed(() => [
   { voiceKey: 'door_open', settingKey: 'voice_enable_door_universal_open', label: '开门播报', line: '车门已打开', active: store.vehicleAuto.voice_enable_door_universal_open !== false },
   { voiceKey: 'door_close', settingKey: 'voice_enable_door_universal_close', label: '关门播报', line: '车门已关闭', active: store.vehicleAuto.voice_enable_door_universal_close !== false }
@@ -603,9 +533,6 @@ const DOOR_META = {
   rl: { openLine: '左后侧门已打开', closeLine: '左后侧门已关闭' },
   rr: { openLine: '右后侧门已打开', closeLine: '右后侧门已关闭' }
 };
-function doorKeysOf(pos) {
-  return ['voice_enable_door_' + pos, 'voice_enable_door_' + pos + '_close'];
-}
 function doorItemsOf(pos) {
   const m = DOOR_META[pos];
   const ok = 'voice_enable_door_' + pos;
@@ -621,7 +548,6 @@ function toggleDoorAll(pos) {
 }
 
 // ---------- 电动尾门 ----------
-const TRUNK_KEYS = ['voice_enable_trunk_open', 'voice_enable_trunk_close'];
 const trunkItems = computed(() => [
   { voiceKey: 'trunk_open', settingKey: 'voice_enable_trunk_open', label: '尾门打开', line: '后备箱已打开', active: effOn('voice_gate_trunk', 'voice_enable_trunk_open'), rawOn: !!store.vehicleAuto.voice_enable_trunk_open },
   { voiceKey: 'trunk_close', settingKey: 'voice_enable_trunk_close', label: '尾门关闭', line: '后备箱已关闭', active: effOn('voice_gate_trunk', 'voice_enable_trunk_close'), rawOn: !!store.vehicleAuto.voice_enable_trunk_close }
@@ -629,7 +555,6 @@ const trunkItems = computed(() => [
 function toggleTrunkAll() { setGroupAll('voice_gate_trunk', !gateOn('voice_gate_trunk')); }
 
 // ---------- 前引擎盖 ----------
-const HOOD_KEYS = ['voice_enable_hood_open', 'voice_enable_hood_close'];
 const hoodItems = computed(() => [
   { voiceKey: 'hood_open', settingKey: 'voice_enable_hood_open', label: '引擎盖打开', line: '引擎盖已打开', active: effOn('voice_gate_hood', 'voice_enable_hood_open'), rawOn: !!store.vehicleAuto.voice_enable_hood_open },
   { voiceKey: 'hood_close', settingKey: 'voice_enable_hood_close', label: '引擎盖关闭', line: '引擎盖已关闭', active: effOn('voice_gate_hood', 'voice_enable_hood_close'), rawOn: !!store.vehicleAuto.voice_enable_hood_close }
@@ -653,8 +578,14 @@ function loadVoiceThemes() {
 }
 
 function applyVoiceTheme(themeName) {
-  bridge.call('setActiveVoiceTheme', themeName);
+  // 原生返回 false 表示语音包切换没生效（文件缺失或写失败），不能照旧显示已切换
+  if (bridge.call('setActiveVoiceTheme', themeName) !== true) {
+    showToast('语音包切换失败，请重试', 'error');
+    loadVoiceThemes();
+    return;
+  }
   activeThemeName.value = themeName;
+  showToast(`已切换语音包【${themeName}】`);
   loadVoiceThemes();
 }
 
@@ -684,7 +615,10 @@ function confirmClearAllCustomVoices() {
     confirmText: '确认清空释放',
     isDanger: true,
     onConfirm: () => {
-      bridge.call('clearAllCustomVoices');
+      if (bridge.call('clearAllCustomVoices') !== true) {
+        showToast('清空自定义音频失败，请重试', 'error');
+        return;
+      }
       try {
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const k = localStorage.key(i);
@@ -713,7 +647,11 @@ function confirmDeleteTheme(themeName) {
     message: `确定要彻底删除该语音包吗？\n删除后将释放其占用的存储空间，若正在生效将自动恢复为出厂晓晓原声。`,
     isDanger: true,
     onConfirm: () => {
-      bridge.call('deleteVoiceTheme', themeName);
+      if (bridge.call('deleteVoiceTheme', themeName) !== true) {
+        showToast(`语音包【${themeName}】删除失败，请重试`, 'error');
+        return;
+      }
+      showToast(`语音包【${themeName}】已删除`);
       loadVoiceThemes();
     }
   });

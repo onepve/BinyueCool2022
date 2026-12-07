@@ -127,7 +127,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
     private WebView webView;
     private View splashView;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private boolean isWhitelistEnabled = false;
+    // 【2026-12-07 加 volatile】该字段在后台线程(954/1448/1692/2600)写、主线程读，
+    //   非 volatile 时主线程可能一直读到旧值（可见性问题），导致界面白名单状态与实际不符。
+    private volatile boolean isWhitelistEnabled = false;
     private Runnable pendingShowPillRunnable = null;
 
     private final Runnable statusTicker = new Runnable() {
@@ -146,6 +148,15 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         public void onReceive(Context context, Intent intent) {
             pushNetworkStatusToWeb();
             pushNetworkDeviceStatusToWeb();
+        }
+    };
+
+    // 【2026-12-07】快传服务绑定 IP 变化广播：网络切换后 WebServer 会重绑到新 IP，
+    //   这里立即把新 IP 推给界面，车主无需手动刷新即可看到正确的访问地址。
+    private final BroadcastReceiver webServerBoundIpReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            pushNetworkStatusToWeb();
         }
     };
 
@@ -184,11 +195,22 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 try {
                     SystemUtils.NetStatus net = SystemUtils.getNetworkStatus();
                     JSONObject obj = net.toJson();
-                    obj.put("ip", net.ip);
-                    obj.put("car_ip", net.ip);
+                    // 【2026-12-07】NetStatus.ip 初值已改为 null（原先恒为 127.0.0.1 会误导车主），
+                    //   这里统一兜底成空串，避免前端拿到 null。
+                    String ip = net.ip == null ? "" : net.ip;
+                    obj.put("ip", ip);
+                    obj.put("car_ip", ip);
                     obj.put("net_type", net.typeName);
                     obj.put("is_wifi", net.isWifiOrLan);
                     obj.put("is_cellular", net.isCellular);
+                    // 【2026-12-07】快传服务实际绑定到的 IP：WebServer 现在只绑局域网 IP，
+                    //   未连热点时不绑定（不降级绑全网卡）。界面应据此提示车主。
+                    try {
+                        WebServer ws = WebServer.getSharedInstance();
+                        String bound = ws == null ? null : ws.getBoundIp();
+                        obj.put("web_bound_ip", bound == null ? "" : bound);
+                        obj.put("web_bound_port", 8888);
+                    } catch (Exception ignored) {}
                     if (webView != null) {
                         webView.evaluateJavascript("if(window.onNetworkChanged) window.onNetworkChanged(" + obj.toString() + ");", null);
                     }
@@ -236,15 +258,15 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         super.onCreate(savedInstanceState);
         currentActivity = new WeakReference<>(this);
         AppLogger.init(this);
-        // ── 启动取证（v1.8.33.5：只打点，不改任何执行顺序与判断逻辑）──────────────
         // 1) 进程被拉起 → onCreate 入口之间耗掉的时间：dex 加载、类校验、资源预加载都在这里。
         //    之前只有「界面启动完成」一个总耗时，无法区分「进程加载慢」与「onCreate 慢」。
         try {
             long procStart = android.os.Process.getStartElapsedRealtime();
-            AppLogger.i("系统启动", "启动取证 | 界面进程已就绪 | 进程启动到 onCreate 耗时 "
+            // 【保留】有诊断价值：区分「进程加载慢」与「onCreate 慢」
+            AppLogger.summary("系统启动", "界面进程已就绪 | 进程启动到 onCreate 耗时 "
                     + (SystemClock.elapsedRealtime() - procStart) + "ms");
         } catch (Throwable t) {
-            AppLogger.i("系统启动", "启动取证 | 界面进程已就绪 | 取进程启动时间失败: " + t.getMessage());
+            AppLogger.summary("系统启动", "界面进程已就绪 | 取进程启动时间失败: " + t.getMessage());
         }
         // 2) 谁把界面拉起来的：点火后本应只在后台跑服务，界面被拉起必须查清来源。
         try {
@@ -256,10 +278,8 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             }
             String ref = "null";
             try { ref = String.valueOf(getReferrer()); } catch (Throwable ignored) {}
-            AppLogger.i("系统启动", "启动取证 | 界面被拉起 | action=" + act + " | extras键=" + extras
-                    + " | referrer=" + ref);
         } catch (Throwable t) {
-            AppLogger.i("系统启动", "启动取证 | 界面被拉起 | 取启动来源失败: " + t.getMessage());
+            AppLogger.summary("系统启动", "界面被拉起 | 取启动来源失败: " + t.getMessage());
         }
         // 启动分段计时：车主反馈「开机后要等很久界面才出来」，但旧日志只有「界面启动完成」
         // 一个总耗时，无法判断卡在哪一段。这里按段打点，每段都带累计毫秒，
@@ -292,6 +312,11 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             registerReceiver(networkChangeReceiver, netFilter);
         } catch (Exception ignored) {}
         try {
+            // 【2026-12-07】快传服务绑定 IP 变化（WebServer 重绑后广播）
+            registerReceiver(webServerBoundIpReceiver,
+                    new IntentFilter("app.onepve.geely2022.ACTION_WEB_SERVER_BOUND_IP"));
+        } catch (Exception ignored) {}
+        try {
             registerReceiver(volumeChangeReceiver, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
         } catch (Exception ignored) {}
         try {
@@ -304,7 +329,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         } catch (Exception ignored) {}
         AppLogger.i("启动耗时", "段4 权限与广播注册: " + (SystemClock.elapsedRealtime() - t3) + "ms（累计 "
                 + (SystemClock.elapsedRealtime() - bootT0) + "ms）");
-        AppLogger.i("系统启动", "启动取证 | 界面 onCreate 全部完成（总耗时 " + (SystemClock.elapsedRealtime() - bootT0) + "ms）");
 
         // 【v1.8.33】界面被打开 = 用户在车机前面，不会同时换挡/听迎宾播报，
         // 所以这里可以直接同步语音资产，不必等空闲。（后台冷启动那条路才等空闲）
@@ -552,8 +576,10 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
     protected void onResume() {
         super.onResume();
         // 启动取证：界面真正可见的时刻（onCreate 完成 ≠ 用户看到画面）
+        // 【2026-12-07 C 步】改走 eventOnce：实测同一事件被记 4 次占 4 行零新信息，
+        // 现在 60 秒内只写一次，重复只更新计数。
         try {
-            AppLogger.i("系统启动", "启动取证 | 界面 onResume 可见 | 进程已运行 "
+            AppLogger.eventOnce("系统启动", "界面onResume可见", "启动取证 | 界面 onResume 可见 | 进程已运行 "
                     + (SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()) + "ms");
         } catch (Throwable ignored) {}
         isForeground = true;
@@ -740,6 +766,10 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         super.onDestroy();
         try {
             unregisterReceiver(networkChangeReceiver);
+        } catch (Exception ignored) {}
+        try {
+            // 【2026-12-07】与注册处对应，避免重复注册异常
+            unregisterReceiver(webServerBoundIpReceiver);
         } catch (Exception ignored) {}
         try {
             unregisterReceiver(volumeChangeReceiver);
@@ -959,18 +989,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         currentVer = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
                     } catch (Exception ignored) {}
                     obj.put("version", currentVer);
-                    int batteryVolt = 126;
-                    try {
-                        android.content.Intent batIntent = registerReceiver(null, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
-                        if (batIntent != null) {
-                            int v = batIntent.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE, -1);
-                            if (v > 0) {
-                                if (v > 1000) v = v / 100;
-                                batteryVolt = v;
-                            }
-                        }
-                    } catch (Exception ignored) {}
-                    obj.put("battery_volt", batteryVolt);
+                    // 【2026-12-07 已删除】battery_volt 字段
+                    //   原这里读 ACTION_BATTERY_CHANGED 的系统电池电压（车机主板电池，非整车 12V 蓄电池，
+                    //   数值恒为假数据来源），且前端电瓶功能已整体移除，无人再读。
                     boolean isMediaFrozen = (SystemUtils.getAppDetailedState(MainActivity.this, "com.ecarx.multimedia") == SystemUtils.APP_STATE_DISABLED) ||
                                            (SystemUtils.getAppDetailedState(MainActivity.this, "com.ecarx.xcmedia") == SystemUtils.APP_STATE_DISABLED);
                     obj.put("rabbit", ThemePatcher.getRabbitDisguiseInfo(MainActivity.this));
@@ -979,7 +1000,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     obj.put("autostart", prefs.getBoolean("autostart_enabled", true));
                     obj.put("floating_enabled", prefs.getBoolean("floating_enabled", false));
                     obj.put("adb_master_switch", prefs.getBoolean(SystemUtils.KEY_ADB_MASTER_SWITCH, true));
-                    obj.put("floating_display_mode", prefs.getString("floating_display_mode", "battery"));
+                    obj.put("floating_display_mode", prefs.getString("floating_display_mode", "name"));
                     obj.put("rabbit_safe_mode", prefs.getBoolean("rabbit_safe_mode_enabled", true));
                     obj.put("expert_rabbit_enabled", prefs.getBoolean("expert_rabbit_theme_enabled", false));
                     obj.put("has_system_settings", SystemUtils.isPackageInstalled(MainActivity.this, "com.android.settings"));
@@ -1358,8 +1379,17 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             @Override
             public void run() {
                 if ("open_files".equals(action)) {
-                    SystemUtils.openFileManager(MainActivity.this);
-                    Toast.makeText(MainActivity.this, "已通过手机端远程打开车机文件管理", Toast.LENGTH_SHORT).show();
+                    // 【2026-12-07 手机端文件管理无响应修复】
+                    // 原来：不管成败一律弹「已通过手机端远程打开车机文件管理」，
+                    //       且 App 在后台时 Intent 发出去了界面也起不来（Android 9+ 限制后台起界面）。
+                    // 现在：先把 App 拉到前台，再开文件管理，并按真实结果提示。
+                    bringAppToFront();
+                    boolean ok = SystemUtils.openFileManager(MainActivity.this);
+                    if (ok) {
+                        Toast.makeText(MainActivity.this, "已通过手机端远程打开车机文件管理", Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(MainActivity.this, "未找到可用的文件管理入口，请在车机端打开", Toast.LENGTH_LONG).show();
+                    }
                 } else if ("open_settings".equals(action)) {
                     if (SystemUtils.openSystemSettings(MainActivity.this)) {
                         Toast.makeText(MainActivity.this, "已调起安卓原生系统设置", Toast.LENGTH_SHORT).show();
@@ -1378,38 +1408,28 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     } else {
                         Toast.makeText(MainActivity.this, "调起无障碍辅助设置失败", Toast.LENGTH_SHORT).show();
                     }
-                } else if ("open_wireless_settings".equals(action)) {
-                    try {
-                        Intent intent = new Intent(Settings.ACTION_WIRELESS_SETTINGS);
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(intent);
-                        Toast.makeText(MainActivity.this, "已调起网络与热点设置", Toast.LENGTH_SHORT).show();
-                    } catch (Throwable t) {
-                        try {
-                            Intent intent = new Intent(Settings.ACTION_WIFI_SETTINGS);
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            startActivity(intent);
-                            Toast.makeText(MainActivity.this, "已调起无线网络设置", Toast.LENGTH_SHORT).show();
-                        } catch (Throwable t2) {
-                            Toast.makeText(MainActivity.this, "调起网络设置失败", Toast.LENGTH_SHORT).show();
-                        }
-                    }
-                } else if ("clean_memory".equals(action)) {
-                    int killed = SystemUtils.cleanBackgroundProcesses(MainActivity.this);
-                    Toast.makeText(MainActivity.this, "后台已清理，释放运行内存 (关闭非核心后台: " + killed + "个)", Toast.LENGTH_SHORT).show();
                 } else if ("edit_desktop_widget".equals(action)) {
+                    // 【2026-12-07 ADB 总开关接入】总开关关闭时只提示，不执行。
+                    // 原实现 AdbClient 被拦后 adbRes 为 null，代码会掉进 executeShell 裸跑，
+                    // 等于绕过总闸 —— 总开关形同虚设。现在先查开关，且删掉裸跑兜底。
+                    if (!SystemUtils.isAdbMasterSwitchEnabled(MainActivity.this)) {
+                        Toast.makeText(MainActivity.this, "ADB 授权通道已关闭\n请到车机：应用生态 → 特权安装通道 → ADB 授权通道，打开后再试", Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     new Thread(new Runnable() {
                         @Override
                         public void run() {
                             String cmd = "am start -n ecarx.launcher3/ecarx.launcher3.widget.WidgetEditActivity";
                             AdbClient.AdbResult adbRes = AdbClient.execute(MainActivity.this, cmd);
-                            if (adbRes == null || (!adbRes.success && (adbRes.output == null || adbRes.output.isEmpty()))) {
-                                SystemUtils.executeShell(cmd);
-                            }
+                            final boolean ok = adbRes != null && adbRes.success;
                             mainHandler.post(new Runnable() {
                                 @Override
                                 public void run() {
-                                    Toast.makeText(MainActivity.this, "已调起车机桌面卡片编辑界面", Toast.LENGTH_SHORT).show();
+                                    if (ok) {
+                                        Toast.makeText(MainActivity.this, "已调起车机桌面卡片编辑界面", Toast.LENGTH_SHORT).show();
+                                    } else {
+                                        Toast.makeText(MainActivity.this, "调起桌面卡片编辑失败，请确认 ADB 通道可用", Toast.LENGTH_LONG).show();
+                                    }
                                 }
                             });
                         }
@@ -1433,6 +1453,12 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         }
                     });
                 } else if ("enable_whitelist".equals(action)) {
+                    // 【2026-12-07 ADB 总开关接入】原实现不查开关，失败时只说「请核对状态」，
+                    // 让人误以为执行过了。现在开关关闭直接说明原因。
+                    if (!SystemUtils.isAdbMasterSwitchEnabled(MainActivity.this)) {
+                        Toast.makeText(MainActivity.this, "ADB 授权通道已关闭\n请到车机：应用生态 → 特权安装通道 → ADB 授权通道，打开后再试", Toast.LENGTH_LONG).show();
+                        return;
+                    }
                     new Thread(new Runnable() {
                         @Override
                         public void run() {
@@ -1444,7 +1470,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                     if (ok) {
                                         Toast.makeText(MainActivity.this, "车机安装白名单已成功放行 (sys.jsbd.apk_verify = 1) (๑•̀ㅂ•́)و", Toast.LENGTH_LONG).show();
                                     } else {
-                                        Toast.makeText(MainActivity.this, "放行白名单执行完毕，请核对状态", Toast.LENGTH_SHORT).show();
+                                        Toast.makeText(MainActivity.this, "白名单放行未成功，请确认 ADB 通道可用后重试", Toast.LENGTH_LONG).show();
                                     }
                                     pushDeviceInfoToWeb();
                                 }
@@ -1454,6 +1480,22 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 }
             }
         });
+    }
+
+    /**
+     * 把 App 自身拉到前台。
+     * 【2026-12-07 新增】手机端远程操作走后台 HTTP 触发，Android 9+ 限制后台启动界面，
+     * 直接 startActivity 会「发出去了但界面起不来」——必须先把自身拉到前台。
+     */
+    private void bringAppToFront() {
+        try {
+            Intent intent = new Intent(this, MainActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(intent);
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -1597,20 +1639,12 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 obj.put("autostart", prefs.getBoolean("autostart_enabled", true));
                 obj.put("floating_enabled", prefs.getBoolean("floating_enabled", false));
                 obj.put("adb_master_switch", prefs.getBoolean(SystemUtils.KEY_ADB_MASTER_SWITCH, true));
-                obj.put("floating_display_mode", prefs.getString("floating_display_mode", "battery"));
+                obj.put("floating_display_mode", prefs.getString("floating_display_mode", "name"));
                 obj.put("expert_rabbit_enabled", prefs.getBoolean("expert_rabbit_theme_enabled", false));
-                float batteryVolt = VehicleAutomationService.latestBatteryVoltage;
-                if (batteryVolt < 9.0f || batteryVolt > 16.5f) {
-                    batteryVolt = prefs.getFloat("vehicle_real_battery_volt", 0.0f);
-                }
-                if (batteryVolt < 9.0f || batteryVolt > 16.5f) {
-                    batteryVolt = 0.0f;
-                    try {
-                        prefs.edit().putFloat("vehicle_real_battery_volt", 0.0f).apply();
-                    } catch (Exception ignored) {}
-                }
-                obj.put("real_battery_volt", batteryVolt > 0 ? (double)batteryVolt : 0.0);
-                obj.put("battery_volt", batteryVolt > 0 ? (int)(batteryVolt * 10) : 0);
+                // 【2026-12-07 已删除】real_battery_volt / battery_volt 字段
+                //   前端电瓶功能（弹窗 + 顶栏胶囊 + 悬浮窗模式）已整体移除，无人再读这两个字段。
+                //   后台采集 latestBatteryVoltage 保留：isEngineRunning() / isDrivingModeAllowed()
+                //   仍依赖它做熄火判断，与显示无关。
                 obj.put("door_fl", VehicleAutomationService.currentDoorFL);
                 obj.put("door_fr", VehicleAutomationService.currentDoorFR);
                 obj.put("door_rl", VehicleAutomationService.currentDoorRL);
@@ -1622,28 +1656,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             }
         }
 
-        @JavascriptInterface
-        public void saveTerminalLog(final String logText) {
-            mainHandler.post(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        File downloadDir = new File(Environment.getExternalStorageDirectory(), "Download");
-                        if (!downloadDir.exists()) {
-                            downloadDir.mkdirs();
-                        }
-                        String timeStamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(new Date());
-                        File logFile = new File(downloadDir, "adb_terminal_" + timeStamp + ".log");
-                        try (FileOutputStream fos = new FileOutputStream(logFile)) {
-                            fos.write((logText != null ? logText : "").getBytes(StandardCharsets.UTF_8));
-                        }
-                        Toast.makeText(context, "终端日志已保存至: " + logFile.getAbsolutePath() + " (" + logFile.length() + " 字节)", Toast.LENGTH_LONG).show();
-                    } catch (Exception e) {
-                        Toast.makeText(context, "保存日志失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                    }
-                }
-            });
-        }
+        // 【2026-12-07 已删除】saveTerminalLog
+        //   前端与 Java 内部均无人调用的死接口，且硬编码 /sdcard/Download 路径、
+        //   无存储权限时静默失败。日志导出已由 dumpFullSystemLogcat 承担。
 
         @JavascriptInterface
         public void openDialer() {
@@ -1730,17 +1745,8 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             return true;
         }
 
-        @JavascriptInterface
-        public String setVehicleTrim(final String trim) {
-            return safeCall("error", () -> {
-                android.content.SharedPreferences sp = PrefUtils.getAppPreferences(MainActivity.this);
-                if (sp != null) {
-                    sp.edit().putString("custom_vehicle_trim", trim == null ? "" : trim.trim()).apply();
-                }
-                pushDeviceInfoToWeb();
-                return "ok";
-            });
-        }
+        // 【2026-12-07 已删除】setVehicleTrim
+        //   前端与 Java 内部均无人调用的死接口（车型配置已由 VehicleConfigHelper 统一负责）。
 
         @JavascriptInterface
         public void selectApkInject() {
@@ -3139,24 +3145,10 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             }
         }
 
-        @JavascriptInterface
-        public void openWidgetEdit() {
-            mainHandler.post(new Runnable() {
-                @Override
-                public void run() {
-                    new Thread(new Runnable() {
-                        @Override
-                        public void run() {
-                            String cmd = "am start -n ecarx.launcher3/ecarx.launcher3.widget.WidgetEditActivity";
-                            AdbClient.AdbResult adbRes = AdbClient.execute(context, cmd);
-                            if (adbRes == null || (!adbRes.success && (adbRes.output == null || adbRes.output.isEmpty()))) {
-                                SystemUtils.executeShell(cmd);
-                            }
-                        }
-                    }).start();
-                }
-            });
-        }
+                // 【2026-12-07 已删除】openWidgetEdit
+        //   前端与 Java 内部均无人调用的死接口，且内部仍带 executeShell 裸跑兜底
+        //   （会在 ADB 总开关关闭时绕过门禁）。手机端「编辑桌面卡片」走的是
+        //   edit_desktop_widget 分支，那个已加总开关检查并删掉了裸跑兜底。
 
         @JavascriptInterface
         public void exitApp() {
@@ -3851,17 +3843,9 @@ public void importVoiceZipFromDownload(final String fileName) {
             });
         }
 
-        @JavascriptInterface
-        public boolean isPackageFrozen(String pkg) {
-            if (pkg == null || pkg.isEmpty()) return false;
-            return SystemUtils.getAppDetailedState(context, pkg) == SystemUtils.APP_STATE_DISABLED;
-        }
-
-        @JavascriptInterface
-        public int getPackageDetailedState(String pkg) {
-            if (pkg == null || pkg.isEmpty()) return SystemUtils.APP_STATE_NOT_INSTALLED;
-            return SystemUtils.getAppDetailedState(context, pkg);
-        }
+        // 【2026-12-07 已删除】isPackageFrozen / getPackageDetailedState
+        //   这两个 @JavascriptInterface 前端与 Java 内部均无人调用（纯死接口），
+        //   且与 isPackageInstalled 功能重叠。SystemUtils 侧实现保留，供内部使用。
 
         @JavascriptInterface
         public boolean isPackageInstalled(String pkg) {

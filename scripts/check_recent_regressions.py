@@ -32,7 +32,11 @@ def region(source, marker):
 # id, path, method/block marker, required regexes, forbidden regexes
 CONTRACTS = [
  ('webserver-options-preflight', JAVA+'server/WebServer.java', 'private void handleOptions(OutputStream out)',
-  [r'HTTP/1\.1 204 No Content', r'Access-Control-Allow-Origin', r'Access-Control-Allow-Methods'], []),
+  # 【2026-12-07 修订】原契约要求返回 Access-Control-Allow-Origin: *，
+  # 该通配头会让同网段任意网页跨域调用 /api/push_cmd 拿到车机 shell（零交互 CSRF）。
+  # 车主决定全修，已删除全部 CORS 头：手机页与车机界面均用相对路径（同源），不需要跨域。
+  # 契约改为：必须保持 204 且不得再出现任何 Access-Control-* 头。
+  [r'HTTP/1\.1 204 No Content'], [r'Access-Control-Allow-Origin', r'Access-Control-Allow-Methods', r'Access-Control-Allow-Headers']),
  ('webserver-incomplete-data-check', JAVA+'server/WebServer.java', 'private void handleApiUploadChunk(InputStream in, int length, Map<String, String> headers, String queryString, OutputStream out)',
   [r'totalWritten\s*<\s*length', r'incomplete_data'], []),
  ('unlock-prewarm', JAVA+'services/VehicleAutomationService.java', 'if (bootReason == 0 || bootReason == 1)', [r'voicePlayer.ensureTtsReady\(\)'], []),
@@ -116,8 +120,11 @@ CONTRACTS = [
   [r'btMediaController\.getTransportControls\(\)\.pause\(\)', r'mc\.getTransportControls\(\)\.pause\(\)'], []),
  ('wheel-bluetooth-exclusive-dispatch', JAVA+'utils/SteeringWheelKeyManager.java', 'private void sendMediaKeyEvent(int keyCode, int targetSource)',
   [r'com\.android\.bluetooth', r'dispatchedToBt', r'mc\.getTransportControls\(\)'], []),
- ('mode-360-suppress-multimedia', JAVA+'utils/SteeringWheelKeyManager.java', 'public void suppressOriginalMultimedia()',
-  [r'am force-stop com\.ecarx\.multimedia'], []),
+  # 【2026-12-07 车主明确授权拆除】原断言锁死 suppressOriginalMultimedia 里的
+  #   `am force-stop com.ecarx.multimedia`。车主已用甲壳虫冻结原厂多媒体，助手不再
+  #   需要管理多媒体；且该命令走 executePrivileged，会在 ADB 总开关关闭时回落普通
+  #   shell 绕过门禁。车主指示「保持代码无冗余」，故整条契约删除。
+  #   保留的普通广播 sendBroadcast(ecarx.intent.action.STOP) 无需特权，不受影响。
  ('music-cold-start-service', JAVA+'services/VehicleAutomationService.java', 'public void wakeUpTargetMediaService(final String pkg)',
   [r'tryStartComponentService', r'MediaBrowserService'], []),
  ('speed-autoplay-dynamic-pkg', JAVA+'services/VehicleAutomationService.java', 'private void triggerMusicAutoplay(final String pkg, final boolean fullscreen)',

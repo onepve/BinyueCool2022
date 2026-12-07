@@ -72,7 +72,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { computed, onMounted, onUnmounted } from 'vue';
 import { store, bridge, openModal, showToast, navigateTo } from '../store';
 import { getDaysToAdjustment } from '../utils/oilPriceData';
 import { quickToggleDayNight } from '../theme/themes';
@@ -89,43 +89,12 @@ const badgeStyleClass = computed(() => {
   return 'bg-car-card border-car-accent text-car-accent';
 });
 
-const isBeta = computed(() => {
-  const ver = (store.deviceInfo.version || '').toLowerCase();
-  return ver.includes('beta');
-});
-
 const statusPills = computed(() => {
   const vis = store.capsuleVisibility || {};
-  let v = null;
-  if (store.batteryVoltage && store.batteryVoltage > 0) {
-    v = store.batteryVoltage;
-  } else if (store.deviceInfo.real_battery_volt && store.deviceInfo.real_battery_volt > 0) {
-    v = store.deviceInfo.real_battery_volt;
-  } else if (store.deviceInfo.battery_volt && store.deviceInfo.battery_volt > 0) {
-    v = store.deviceInfo.battery_volt / 10.0;
-  }
-
-  let batteryText = '电瓶: 采集中...';
-  let dot = { color: 'warn', pulse: true };
-
-  // 车规 12V 蓄电池有效区间校验 (严格限制在 9.0V ~ 16.5V，低于 9V 坚决视为未就绪，杜绝 4.2V 等假数据污染)
-  if (v && v >= 9.0 && v <= 16.5) {
-    const voltStr = v.toFixed(1);
-    const isCharging = v >= 13.4;
-    let batteryStatus = '健康充沛';
-    dot = { color: 'ok', pulse: false };
-    if (isCharging) {
-      batteryStatus = '充能中';
-      dot = { color: 'ok', pulse: true };
-    } else if (v < 11.5) {
-      batteryStatus = '重度亏电';
-      dot = { color: 'err', pulse: true };
-    } else if (v < 11.8) {
-      batteryStatus = '低电警戒';
-      dot = { color: 'warn', pulse: false };
-    }
-    batteryText = `电瓶: ${voltStr}V (${batteryStatus})`;
-  }
+  // 【2026-12-07 已删除】电瓶电压胶囊（顶部状态栏）
+  //   车主确认电瓶显示功能用不上，弹窗 + 胶囊 + 悬浮窗模式一并移除。
+  //   注意：后台电压采集（VehicleAutomationService.latestBatteryVoltage）必须保留，
+  //   它被 isEngineRunning() / isDrivingModeAllowed() 用于熄火判断，与显示无关。
 
   const pills = [];
 
@@ -154,17 +123,7 @@ const statusPills = computed(() => {
     });
   }
 
-  // 1. 电瓶胶囊
-  if (vis.battery !== false) {
-    pills.push({ 
-      id: 'battery',
-      text: batteryText, 
-      dot,
-      onClick: () => openModal('battery') 
-    });
-  }
-
-  // 2. 油价胶囊
+  // 1. 油价胶囊
   if (vis.oilPrice !== false) {
     pills.push({
       id: 'oilPrice',
@@ -276,9 +235,7 @@ function autoPollDeviceInfo() {
         store.deviceInfo.ip = parsed.ip;
         store.deviceInfo.car_ip = parsed.ip;
       }
-      if (parsed.real_battery_volt && parsed.real_battery_volt >= 9.0 && parsed.real_battery_volt <= 16.5) {
-        store.batteryVoltage = parsed.real_battery_volt;
-      }
+
     }
   } catch (e) {}
 }
@@ -312,10 +269,6 @@ onUnmounted(() => {
 function toggleTheme() {
   quickToggleDayNight();
   showToast(store.isNight ? '已切换为夜间护眼模式' : '已切换为日间高对比模式');
-}
-
-function openAbout() {
-  openModal('about');
 }
 
 function exitApp() {

@@ -20,7 +20,7 @@ import java.util.Deque;
  *    新请求一律拒绝 (不重启、不排队、不打断 P0)。
  * 5. 去重：与当前活跃语音完全相同的请求 (同名同优先级) 不重启。
  * 6. P1 同级最新：同级 P1 新请求打断当前 P1，只播最新。
- * 7. P2 单条浅队列：仅保留 1 条最新 P2，TTL 3 秒；出队时再次校验新鲜度，
+ * 7. P2 单条浅队列：仅保留 1 条最新 P2，TTL 5 秒；出队时再次校验新鲜度，
  *    过期/环境变化 (通话中) 则丢弃。
  * 8. P3 遇忙即丢：绝不排队积压。
  * 9. 时序基准：统一单调时钟 (SystemClock.elapsedRealtime / 可注入 Clock)，
@@ -288,7 +288,58 @@ final class VoiceArbiter {
         current = req;
         state = State.PREPARING;
         emit("begin p" + req.priority + " " + safeName(req));
-        engine.enginePlay(req.voiceFileName, req.fallbackText);
+        // 【2026-12-07 修复永久失声】原实现直接调 enginePlay：
+        //   ① 同步抛异常 → 状态永远卡在 PREPARING，且异常向上冒泡打断调用链；
+        //   ② 引擎受理了但迟迟不回调 onEngineStarted/onEngineFinished（回调丢失）→ 同样永久卡死。
+        //   后果：state != IDLE 永远成立，之后所有播报都走「忙碌仲裁」被丢弃，车机彻底失声，
+        //   只能重启 App 才能恢复。
+        // 现在：异常当场复位；并启动超时看门狗，到点未见开始回调就强制释放通道。
+        try {
+            engine.enginePlay(req.voiceFileName, req.fallbackText);
+        } catch (Throwable t) {
+            emit("engine-play-failed " + safeName(req) + " " + t);
+            state = State.IDLE;
+            active = null;
+            current = null;
+            generation++; // 作废在途回调
+            return;
+        }
+        armWatchdogLocked(generation, req);
+    }
+
+    /**
+     * 启动准备期看门狗：TTS_PLAY_TIMEOUT_MS 内若引擎既没报开始也没报结束，
+     * 判定回调丢失，强制把通道释放回 IDLE，避免永久占道。
+     */
+    private void armWatchdogLocked(final long gen, final Request req) {
+        final Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(TTS_PLAY_TIMEOUT_MS);
+                } catch (InterruptedException ignored) {
+                    return;
+                }
+                onPrepareTimeout(gen, req);
+            }
+        }, "voice-arbiter-watchdog");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** 看门狗到点：仅当仍是同一代数且仍在 PREPARING 时才强制释放 */
+    private synchronized void onPrepareTimeout(long gen, Request req) {
+        if (gen != generation || state != State.PREPARING) return; // 已正常开始/结束/被新请求顶替
+        emit("prepare-timeout " + safeName(req));
+        try {
+            engine.engineStop();
+        } catch (Throwable ignored) {
+        }
+        state = State.IDLE;
+        active = null;
+        current = null;
+        generation++;
+        tryDequeue();
     }
 
     private void emit(String event) {

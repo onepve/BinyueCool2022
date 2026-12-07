@@ -51,7 +51,7 @@
               <div class="flex items-center space-x-2.5">
                 <span class="text-[16px] font-black text-car-text truncate">{{ bk.name }}</span>
                 <span class="px-2 py-0.5 rounded-md bg-car-item border border-car-accent text-car-accent text-[12px] font-black shrink-0">
-                  {{ bk.records }} 笔
+                  {{ bk.records < 0 ? '文件损坏' : `${bk.records} 笔` }}
                 </span>
               </div>
               <span class="text-[13.5px] text-car-sub font-mono font-bold">
@@ -115,6 +115,10 @@ onMounted(() => {
 });
 
 function onImport(bk) {
+  if (bk.records < 0) {
+    showToast('这份备份文件已损坏，无法导入', 'danger');
+    return;
+  }
   // 整体替换不可逆，必须二次确认（用户规范：不可逆操作要有明确弹窗）
   openModal('confirm', {
     title: '确认导入这份台账备份？',

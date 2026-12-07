@@ -1,13 +1,16 @@
 package app.onepve.geely2022.server;
 
 import android.content.Context;
+import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.widget.Toast;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
 import app.onepve.geely2022.utils.SystemUtils;
-import app.onepve.geely2022.utils.PrefUtils;
 import app.onepve.geely2022.utils.UploadNoticeOverlay;
 
 import java.io.ByteArrayOutputStream;
@@ -17,6 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
@@ -28,6 +32,11 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -44,13 +53,64 @@ public class WebServer {
     }
 
     private static final int PORT = 8888;
+
+    // 【2026-12-07】请求体上限，防 Content-Length 伪造导致车机 OOM
+    private static final int MAX_BODY_BYTES = 16 * 1024 * 1024;
+
+    // 【2026-12-07 L1】单连接 socket 读超时 + 固定线程池有界队列。
+    // 原实现每连接裸起一个线程且全文无 setSoTimeout：攻击者开几百个连接、
+    // 每人只发 1 个字节就挂住，线程全部卡死在头部单字节读上，后续连接全挂。
+    private static final int SOCKET_TIMEOUT_MS = 15000;
+    private static final int MAX_WORKER_THREADS = 8;
+    private static final int MAX_PENDING_CONNECTIONS = 32;
+    private final ExecutorService clientPool = new ThreadPoolExecutor(
+            MAX_WORKER_THREADS, MAX_WORKER_THREADS, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<Runnable>(MAX_PENDING_CONNECTIONS),
+            new ThreadPoolExecutor.AbortPolicy());
+
+    // 【2026-12-07 M5】上传会话表：车机不再直接写正式文件名，全程写 .part 临时文件，
+    // 只有收到「最后一片」才改名成正式文件；中途全失败则删临时文件，
+    // 车机 Download 里永远不会留下带空洞的残缺包。
+    // key = 目标目录绝对路径 + "|" + 逻辑文件名（首片定名后由服务端记账）
+    private static final ConcurrentHashMap<String, UploadSession> uploadSessions = new ConcurrentHashMap<>();
+
+    /** 一个上传会话：已确定的临时文件与逻辑文件名 */
+    private static final class UploadSession {
+        final File partFile;       // 实际落盘位置（xxx.apk.part）
+        final String logicalName;  // 传完后要改成的正式文件名
+        final String requestedName; // 客户端首片报上来的原始文件名（后续分片改用 savedName）
+        final File dir;
+        final long createdAt;
+
+        UploadSession(File dir, File partFile, String logicalName, String requestedName) {
+            this.dir = dir;
+            this.partFile = partFile;
+            this.logicalName = logicalName;
+            this.requestedName = requestedName;
+            this.createdAt = System.currentTimeMillis();
+        }
+    }
+
+    /** 会话超时：超过该时长没有新分片，就判定上传已中止，清掉残留临时文件 */
+    private static final long UPLOAD_SESSION_TTL_MS = 10 * 60 * 1000L;
+    /** 会话表硬上限，防止未鉴权端点把内存撑爆 */
+    private static final int MAX_UPLOAD_SESSIONS = 64;
+
     private final Context context;
     // callback 可被前台宿主（界面/服务）热替换；volatile 保证跨线程可见，
     // 实际调用均经 mainHandler.post 切主线程执行
     private volatile WebServerCallback callback;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ServerSocket serverSocket;
-    private boolean isRunning = false;
+    private volatile boolean isRunning = false;
+
+    // 【2026-12-07】当前绑定到的局域网 IP，供界面显示与日志排查
+    private volatile String boundIp;
+
+    // 【2026-12-07】网络变化监听：Wi-Fi 切换/热点断开时自动重绑
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private final Handler rebindHandler = new Handler(Looper.getMainLooper());
+    private Runnable pendingRebind;
 
     /**
      * v1.8.33.24: 快传服务全局单例化，生命周期随进程常驻。
@@ -84,6 +144,11 @@ public class WebServer {
         this.callback = callback;
     }
 
+    /** 当前共享实例；未启动时返回 null */
+    public static WebServer getSharedInstance() {
+        return sSharedInstance;
+    }
+
     private WebServer(Context context, WebServerCallback callback) {
         this.context = context.getApplicationContext();
         this.callback = callback;
@@ -92,20 +157,12 @@ public class WebServer {
     public synchronized void start() {
         if (isRunning) return;
         isRunning = true;
+        registerNetworkCallback();
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    serverSocket = new ServerSocket(PORT);
-                    while (isRunning && !serverSocket.isClosed()) {
-                        try {
-                            Socket client = serverSocket.accept();
-                            handleClient(client);
-                        } catch (Exception e) {
-                            if (!isRunning) break;
-                        }
-                    }
-                } catch (Exception ignored) {
+                    bindAndServe();
                 } finally {
                     isRunning = false;
                 }
@@ -113,110 +170,277 @@ public class WebServer {
         }, "GeelyWebServer").start();
     }
 
-    public synchronized void stop() {
-        isRunning = false;
-        if (serverSocket != null) {
-            try {
-                serverSocket.close();
-            } catch (Exception ignored) {
+    /**
+     * 【2026-12-07 重写】绑定局域网 IP 并服务。
+     *
+     * 原实现 new ServerSocket(PORT) 绑定 0.0.0.0，会把 8888 端口同时暴露在
+     * 车联网 TBox 内部网卡与蜂窝网络上，违反「严禁外网暴露端口」。
+     * 现只绑定 SystemUtils.pickBindableLanIp() 返回的局域网 IP。
+     *
+     * 车主确认：只有「车机连手机热点」或「手机连车机热点」时才允许绑定；
+     * 一个局域网 IP 都挑不到时绝不降级绑全网卡——宁可不服务，也不外泄。
+     */
+    private void bindAndServe() {
+        while (isRunning) {
+            String ip = SystemUtils.pickBindableLanIp();
+            if (ip == null) {
+                boundIp = null;
+                Log.w(TAG, "【快传服务】未检测到可用局域网 IP，暂不绑定端口（不降级绑全网卡）");
+                sleepQuietly(3000);
+                continue;   // 继续轮询，等车主连上热点
             }
+            ServerSocket socket = null;
+            try {
+                socket = new ServerSocket(PORT, 50, InetAddress.getByName(ip));
+                serverSocket = socket;
+                boundIp = ip;
+                Log.i(TAG, "【快传服务】已绑定 " + ip + ":" + PORT + "（仅局域网，不暴露外网）");
+                notifyBoundIpChanged();
+                while (isRunning && !socket.isClosed()) {
+                    try {
+                        Socket client = socket.accept();
+                        handleClient(client);
+                    } catch (Exception e) {
+                        if (!isRunning || socket.isClosed()) break;
+                    }
+                }
+            } catch (Exception e) {
+                boundIp = null;
+                Log.w(TAG, "【快传服务】绑定 " + ip + " 失败: " + e.getMessage());
+                sleepQuietly(3000);
+            } finally {
+                closeQuietly(socket);
+                if (serverSocket == socket) serverSocket = null;
+            }
+        }
+        boundIp = null;
+    }
+
+    private void sleepQuietly(long ms) {
+        try { Thread.sleep(ms); } catch (InterruptedException ignored) {}
+    }
+
+    private void closeQuietly(ServerSocket s) {
+        if (s == null) return;
+        try { s.close(); } catch (Exception ignored) {}
+    }
+
+    /** 当前绑定到的局域网 IP；未绑定时返回 null */
+    public String getBoundIp() {
+        return boundIp;
+    }
+
+    /**
+     * 【2026-12-07】网络变化时自动重绑。
+     * 车机从家里 Wi-Fi 切到手机热点后，旧 IP 失效，必须重新挑 IP 重建监听，
+     * 否则手机访问不到助手。
+     */
+    private void registerNetworkCallback() {
+        if (networkCallback != null) return;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            networkCallback = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network network) {
+                    scheduleRebind();
+                }
+
+                @Override
+                public void onLost(Network network) {
+                    scheduleRebind();
+                }
+
+                @Override
+                public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+                    scheduleRebind();
+                }
+            };
+            cm.registerDefaultNetworkCallback(networkCallback);
+        } catch (Exception e) {
+            Log.w(TAG, "【快传服务】注册网络监听失败，改为轮询: " + e.getMessage());
+            networkCallback = null;
         }
     }
 
-    private void handleClient(final Socket socket) {
-        new Thread(new Runnable() {
+    /** 300ms 去抖：网络抖动时 onLost/onAvailable 会连发多次，避免反复重建端口 */
+    private void scheduleRebind() {
+        if (!isRunning) return;
+        rebindHandler.post(new Runnable() {
             @Override
             public void run() {
-                try {
-                    InputStream in = socket.getInputStream();
-                    OutputStream out = socket.getOutputStream();
-
-                    // Read request line and headers
-                    ByteArrayOutputStream headerBuf = new ByteArrayOutputStream();
-                    int b;
-                    int consecutiveNewlines = 0;
-                    while ((b = in.read()) != -1) {
-                        headerBuf.write(b);
-                        if (b == '\n') {
-                            consecutiveNewlines++;
-                            if (consecutiveNewlines == 2 || (headerBuf.size() >= 4 && headerBuf.toString().endsWith("\r\n\r\n"))) {
-                                break;
-                            }
-                        } else if (b != '\r') {
-                            consecutiveNewlines = 0;
+                if (pendingRebind != null) rebindHandler.removeCallbacks(pendingRebind);
+                pendingRebind = new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!isRunning) return;
+                        String newIp = SystemUtils.pickBindableLanIp();
+                        if (newIp == null) {
+                            boundIp = null;
+                            Log.w(TAG, "【快传服务】网络变化后无可用局域网 IP");
+                        } else if (!newIp.equals(boundIp)) {
+                            Log.i(TAG, "【快传服务】网络变化 " + boundIp + " -> " + newIp + "，重建监听");
+                            closeCurrentSocket();   // 唤醒 accept 循环，由 bindAndServe 重新挑 IP
                         }
                     }
-
-                    String headerStr = headerBuf.toString(StandardCharsets.UTF_8.name());
-                    String[] lines = headerStr.split("\r\n");
-                    if (lines.length == 0 || lines[0].isEmpty()) {
-                        socket.close();
-                        return;
-                    }
-
-                    String[] reqParts = lines[0].split(" ");
-                    String method = reqParts[0];
-                    String fullPath = reqParts.length > 1 ? reqParts[1] : "/";
-                    String path = fullPath;
-                    String queryString = "";
-                    int qIdx = fullPath.indexOf('?');
-                    if (qIdx != -1) {
-                        path = fullPath.substring(0, qIdx);
-                        queryString = fullPath.substring(qIdx + 1);
-                    }
-
-                    Map<String, String> headers = new HashMap<>();
-                    for (int i = 1; i < lines.length; i++) {
-                        int idx = lines[i].indexOf(":");
-                        if (idx > 0) {
-                            headers.put(lines[i].substring(0, idx).trim().toLowerCase(), lines[i].substring(idx + 1).trim());
-                        }
-                    }
-
-                    int contentLength = 0;
-                    if (headers.containsKey("content-length")) {
-                        try {
-                            contentLength = Integer.parseInt(headers.get("content-length"));
-                        } catch (Exception ignored) {
-                        }
-                    }
-
-                    if ("OPTIONS".equalsIgnoreCase(method)) {
-                        handleOptions(out);
-                    } else if ("/api/status".equals(path) && "GET".equalsIgnoreCase(method)) {
-                        handleApiStatus(out);
-                    } else if ("/api/list_downloads".equals(path) && "GET".equalsIgnoreCase(method)) {
-                        handleApiListDownloads(out);
-                    } else if (path.startsWith("/api/download") && "GET".equalsIgnoreCase(method)) {
-                        handleApiDownloadFile(fullPath, out);
-                    } else if ("/api/push_url".equals(path) && "POST".equalsIgnoreCase(method)) {
-                        handleApiPushUrl(in, contentLength, out);
-                    } else if ("/api/upload_chunk".equals(path) && "POST".equalsIgnoreCase(method)) {
-                        handleApiUploadChunk(in, contentLength, headers, queryString, out);
-                    } else if ("/api/clean_download".equals(path) && "POST".equalsIgnoreCase(method)) {
-                        handleApiCleanDownload(in, contentLength, out);
-                    } else if ("/api/action".equals(path) && "POST".equalsIgnoreCase(method)) {
-                        handleApiAction(in, contentLength, out);
-                    } else if ("/api/push_cmd".equals(path) && "POST".equalsIgnoreCase(method)) {
-                        handleApiPushCmd(in, contentLength, out);
-                    } else if ("/api/get_tts".equals(path)) {
-                        handleApiGetTts(out);
-                    } else if ("/api/save_tts".equals(path) && "POST".equalsIgnoreCase(method)) {
-                        handleApiSaveTts(in, contentLength, out);
-                    } else if ("/api/voice_template".equals(path) && "GET".equalsIgnoreCase(method)) {
-                        handleApiVoiceTemplate(out);
-                    } else if ("/api/voice_readme".equals(path) && "GET".equalsIgnoreCase(method)) {
-                        handleApiVoiceReadme(out);
-                    } else {
-                        handleWebPage(out);
-                    }
-
-                    out.flush();
-                    socket.close();
-                } catch (Exception ignored) {
-                }
+                };
+                rebindHandler.postDelayed(pendingRebind, 300);
             }
-        }).start();
+        });
+    }
+
+    private synchronized void closeCurrentSocket() {
+        if (serverSocket != null) closeQuietly(serverSocket);
+    }
+
+    /** 绑定 IP 变化后通知界面刷新显示的车机 IP */
+    private void notifyBoundIpChanged() {
+        try {
+            Intent intent = new Intent("app.onepve.geely2022.ACTION_WEB_SERVER_BOUND_IP");
+            intent.putExtra("ip", boundIp == null ? "" : boundIp);
+            intent.putExtra("port", PORT);
+            intent.setPackage(context.getPackageName());
+            context.sendBroadcast(intent);
+        } catch (Exception ignored) {}
+    }
+
+    // 【2026-12-07 L3】stop() 及其配套的 unregisterNetworkCallback() 已删除。
+    // 理由：全工程 grep 确认零调用者（VehicleAutomationService 与 MainActivity 都只调 startShared），
+    // 且原实现即使被调用也修不好 —— 它不清 sSharedInstance，startShared 会拿到已 stop 的实例
+    // （isRunning=false 但 sSharedInstance != null），走「仅换 callback」分支，端口永远起不来。
+    // 服务设计即「进程存活期间端口始终监听」，不需要停止入口；真要停进程直接退出即可。
+    // 另：删掉后 rebindHandler / pendingRebind 仍由 scheduleRebind 使用，保留。
+
+    private void handleClient(final Socket socket) {
+        try {
+            clientPool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    // 【2026-12-07 L2】socket 全程 try-with-resources：原实现 socket.close()
+                    // 裸写在末尾，中间任何异常都会走到 catch(Exception ignored){} 把连接泄漏掉。
+                    try (Socket client = socket) {
+                        // 【2026-12-07 L1】慢连接只发 1 字节就挂住的攻击，靠读超时兜底。
+                        client.setSoTimeout(SOCKET_TIMEOUT_MS);
+                        serveClient(client);
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        } catch (Exception rejected) {
+            // 线程池队列满（并发连接已打满 8 个工作线程），直接关连接，不无限排队
+            try { socket.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    private void serveClient(Socket socket) throws IOException {
+        InputStream in = socket.getInputStream();
+        OutputStream out = socket.getOutputStream();
+
+        // Read request line and headers
+        ByteArrayOutputStream headerBuf = new ByteArrayOutputStream();
+        int b;
+        int consecutiveNewlines = 0;
+        while ((b = in.read()) != -1) {
+            headerBuf.write(b);
+            if (b == '\n') {
+                consecutiveNewlines++;
+                if (consecutiveNewlines == 2 || (headerBuf.size() >= 4 && headerBuf.toString().endsWith("\r\n\r\n"))) {
+                    break;
+                }
+            } else if (b != '\r') {
+                consecutiveNewlines = 0;
+            }
+        }
+
+        String headerStr = headerBuf.toString(StandardCharsets.UTF_8.name());
+        // 【2026-12-07 L5】原实现只按 "\r\n" 切，纯 LF 换行的客户端会拿到 lines.length==1，
+        // 所有 header 丢失 → contentLength=0 → POST body 被当空读，服务端仍回 success:true。
+        String[] lines = headerStr.split("\r?\n");
+        if (lines.length == 0 || lines[0].isEmpty()) {
+            return;
+        }
+
+        String[] reqParts = lines[0].split(" ");
+        String method = reqParts[0];
+        String fullPath = reqParts.length > 1 ? reqParts[1] : "/";
+        String path = fullPath;
+        String queryString = "";
+        int qIdx = fullPath.indexOf('?');
+        if (qIdx != -1) {
+            path = fullPath.substring(0, qIdx);
+            queryString = fullPath.substring(qIdx + 1);
+        }
+
+        Map<String, String> headers = new HashMap<>();
+        for (int i = 1; i < lines.length; i++) {
+            int idx = lines[i].indexOf(":");
+            if (idx > 0) {
+                headers.put(lines[i].substring(0, idx).trim().toLowerCase(), lines[i].substring(idx + 1).trim());
+            }
+        }
+
+        int contentLength = 0;
+        if (headers.containsKey("content-length")) {
+            try {
+                contentLength = Integer.parseInt(headers.get("content-length"));
+            } catch (Exception ignored) {
+                contentLength = 0;
+            }
+            // 【2026-12-07】原实现无上限校验，readExactBytes 会按该长度直接 new byte[length]。
+            // 单条 Content-Length: 2147483647 即可让车机 OOM 崩溃（拒绝服务）。
+            // 手机端分片上传最大 8MB（mobile_web.html:654-655），上限取 16MB 留足余量。
+            if (contentLength < 0 || contentLength > MAX_BODY_BYTES) {
+                Log.w(TAG, "【快传服务】拒绝超限 Content-Length: " + contentLength);
+                sendJsonResponse(out, "{\"success\":false,\"message\":\"请求体超过上限 16MB\"}");
+                return;
+            }
+        }
+
+        if ("OPTIONS".equalsIgnoreCase(method)) {
+            handleOptions(out);
+        } else if ("/api/status".equals(path) && "GET".equalsIgnoreCase(method)) {
+            handleApiStatus(out);
+        } else if ("/api/list_downloads".equals(path) && "GET".equalsIgnoreCase(method)) {
+            handleApiListDownloads(out);
+        } else if ("/api/download".equals(path) && "GET".equalsIgnoreCase(method)) {
+            // 【2026-12-07 M2】原实现 path.startsWith("/api/download")，/api/downloadXXX
+            // 这类瞎编的路径也会进文件下载分支。改为精确匹配，参数统一走 parseQueryParams。
+            handleApiDownloadFile(queryString, out);
+        } else if ("/api/push_url".equals(path) && "POST".equalsIgnoreCase(method)) {
+            handleApiPushUrl(in, contentLength, out);
+        } else if ("/api/upload_chunk".equals(path) && "POST".equalsIgnoreCase(method)) {
+            handleApiUploadChunk(in, contentLength, headers, queryString, out);
+        } else if ("/api/clean_download".equals(path) && "POST".equalsIgnoreCase(method)) {
+            handleApiCleanDownload(in, contentLength, out);
+        } else if ("/api/action".equals(path) && "POST".equalsIgnoreCase(method)) {
+            handleApiAction(in, contentLength, out);
+        } else if ("/api/push_cmd".equals(path) && "POST".equalsIgnoreCase(method)) {
+            handleApiPushCmd(in, contentLength, out);
+        } else if ("/api/voice_template".equals(path) && "GET".equalsIgnoreCase(method)) {
+            handleApiVoiceTemplate(out);
+        } else if ("/api/voice_readme".equals(path) && "GET".equalsIgnoreCase(method)) {
+            handleApiVoiceReadme(out);
+        } else if (path.startsWith("/api/")) {
+            // 【2026-12-07 修复静默吞请求】原实现把一切未匹配请求都丢给
+            //   handleWebPage，也就是任何打错的 API 路径都会拿到一整页 HTML（200）。
+            //   表现：前端以为调通了，实际一行逻辑都没走；排查时看到 HTML 误判链路正常。
+            //   现在：/api/ 前缀未命中一律返回 404，页面路径才走 handleWebPage。
+            //   路径本身是外部可控的，回显进 JSON 前必须转义，否则带个引号就能把响应体搞坏。
+            String notFound;
+            try {
+                JSONObject jo = new JSONObject();
+                jo.put("ok", false);
+                jo.put("error", "接口不存在: " + path);
+                notFound = jo.toString();
+            } catch (Exception e) {
+                notFound = "{\"ok\":false,\"error\":\"接口不存在\"}";
+            }
+            sendJsonResponse(out, notFound);
+        } else {
+            handleWebPage(out);
+        }
+
+        out.flush();
     }
 
     private void handleWebPage(OutputStream out) throws IOException {
@@ -233,20 +457,21 @@ public class WebServer {
     private void handleApiStatus(OutputStream out) throws IOException {
         SystemUtils.MemInfo mem = SystemUtils.getMemInfo();
         SystemUtils.StorageInfo storage = SystemUtils.getStorageInfo();
-        String dynamicCode = SystemUtils.calculateDynamicCode();
         boolean lockActive = SystemUtils.isPlaceholderLockActive();
 
         app.onepve.geely2022.hal.IVehiclePlatform platform = app.onepve.geely2022.hal.VehiclePlatformFactory.getPlatform(context);
         String pCode = platform != null ? platform.getPlatformCode() : "COOL";
         String pName = platform != null ? platform.getPlatformName() : "吉利缤越 COOL";
 
-        String json = String.format("{\"code\":\"%s\",\"mem\":\"%s\",\"storage\":\"%s\",\"lock\":%b,\"platform_code\":\"%s\",\"platform_name\":\"%s\",\"status\":\"ok\"}",
-                dynamicCode, mem.getSummary(), storage.getSummary(), lockActive, pCode, pName);
+        // 【2026-12-07 S2】原实现把 SystemUtils.calculateDynamicCode()（车机工程模式动态暗码，
+        // 形如 #*XXXXXX）明文放进对外 JSON。任何能访问 8888 的人都能读到，拿去进工程模式
+        // 开无线 ADB。暗码只保留在车机本地界面（悬浮窗/主界面）展示，对外接口一律不再吐出。
+        String json = String.format("{\"mem\":\"%s\",\"storage\":\"%s\",\"lock\":%b,\"platform_code\":\"%s\",\"platform_name\":\"%s\",\"status\":\"ok\"}",
+                mem.getSummary(), storage.getSummary(), lockActive, pCode, pName);
 
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
         String header = "HTTP/1.1 200 OK\r\n" +
                 "Content-Type: application/json; charset=UTF-8\r\n" +
-                "Access-Control-Allow-Origin: *\r\n" +
                 "Content-Length: " + bytes.length + "\r\n" +
                 "Connection: close\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
@@ -307,60 +532,46 @@ public class WebServer {
         byte[] bytes = root.toString().getBytes(StandardCharsets.UTF_8);
         String header = "HTTP/1.1 200 OK\r\n" +
                 "Content-Type: application/json; charset=UTF-8\r\n" +
-                "Access-Control-Allow-Origin: *\r\n" +
                 "Content-Length: " + bytes.length + "\r\n" +
                 "Connection: close\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
         out.write(bytes);
     }
 
-    private void handleApiDownloadFile(String path, OutputStream out) throws IOException {
-        String fileName = "";
-        int qIdx = path.indexOf("?file=");
-        if (qIdx != -1) {
-            fileName = path.substring(qIdx + 6);
-        } else if (path.startsWith("/api/download/")) {
-            fileName = path.substring("/api/download/".length());
-        }
+    private void handleApiDownloadFile(String queryString, OutputStream out) throws IOException {
+        // 【2026-12-07 M2】原实现 path.indexOf("?file=") 是首个匹配而非参数解析：
+        //   /api/download?file=a.apk&x=1 会把文件名解析成 "a.apk&x=1"；
+        //   且 startsWith("/api/download") 让 /api/downloadXXX 也进这个分支。
+        // 现统一走 parseQueryParams（已会 URLDecoder.decode 一次），路径由路由层精确匹配。
+        Map<String, String> params = parseQueryParams(queryString);
+        String fileName = params.get("file");
+        if (fileName == null) fileName = "";
 
-        try {
-            fileName = URLDecoder.decode(fileName, "UTF-8");
-        } catch (Exception ignored) {
-        }
-
-        if (fileName.isEmpty() || fileName.contains("..") || fileName.contains("/") || fileName.contains("\\")) {
-            String err = "{\"status\":\"error\",\"message\":\"非法文件名\"}";
-            byte[] errBytes = err.getBytes(StandardCharsets.UTF_8);
-            String header = "HTTP/1.1 400 Bad Request\r\n" +
-                    "Content-Type: application/json; charset=UTF-8\r\n" +
-                    "Content-Length: " + errBytes.length + "\r\n" +
-                    "Connection: close\r\n\r\n";
-            out.write(header.getBytes(StandardCharsets.UTF_8));
-            out.write(errBytes);
+        // 【2026-12-07 M6】文件名未过滤 CR/LF 时，先传一个名字里带 \r\nX-Evil: 1 的文件，
+        // 再请求下载它，就能往响应里注入任意头（HTTP 响应头拆分）。
+        // 这里直接拒收带控制字符的文件名，不给它拼进响应头的机会。
+        if (!isSafeFileName(fileName)) {
+            sendJsonResponse(out, "{\"status\":\"error\",\"message\":\"非法文件名\"}");
             return;
         }
 
         File downloadDir = SystemUtils.getAppDownloadDir();
         File targetFile = new File(downloadDir, fileName);
-        if (!targetFile.exists() || !targetFile.isFile()) {
-            String err = "{\"status\":\"error\",\"message\":\"文件不存在\"}";
-            byte[] errBytes = err.getBytes(StandardCharsets.UTF_8);
-            String header = "HTTP/1.1 404 Not Found\r\n" +
-                    "Content-Type: application/json; charset=UTF-8\r\n" +
-                    "Content-Length: " + errBytes.length + "\r\n" +
-                    "Connection: close\r\n\r\n";
-            out.write(header.getBytes(StandardCharsets.UTF_8));
-            out.write(errBytes);
+        // 规范路径复核：必须确实落在 Download 目录之内（防符号链接/编码绕过）
+        if (!isInsideDir(downloadDir, targetFile) || !targetFile.exists() || !targetFile.isFile()) {
+            sendJsonResponse(out, "{\"status\":\"error\",\"message\":\"文件不存在\"}");
             return;
         }
 
         long fileLen = targetFile.length();
+        // 【2026-12-07 M6】Content-Disposition 里的 filename 只保留安全字符，
+        // 中文等非 ASCII 走 filename*=UTF-8''（RFC 5987），不再出现裸控制字符。
+        String asciiName = sanitizeHeaderFileName(targetFile.getName());
         String encodedName = URLEncoder.encode(targetFile.getName(), "UTF-8").replace("+", "%20");
         String header = "HTTP/1.1 200 OK\r\n" +
                 "Content-Type: application/octet-stream\r\n" +
                 "Content-Length: " + fileLen + "\r\n" +
-                "Content-Disposition: attachment; filename=\"" + targetFile.getName().replace("\"", "_") + "\"; filename*=UTF-8''" + encodedName + "\r\n" +
-                "Access-Control-Allow-Origin: *\r\n" +
+                "Content-Disposition: attachment; filename=\"" + asciiName + "\"; filename*=UTF-8''" + encodedName + "\r\n" +
                 "Connection: close\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
 
@@ -370,6 +581,47 @@ public class WebServer {
             while ((read = fis.read(buffer)) != -1) {
                 out.write(buffer, 0, read);
             }
+        }
+    }
+
+    /**
+     * 【2026-12-07 M6】判断文件名是否可安全用于下载响应头。
+     * 只接受「纯文件名」：不能含目录分隔符、不能是 . / .. 、不能带任何控制字符（含 CR/LF）。
+     */
+    private static boolean isSafeFileName(String name) {
+        if (name == null || name.isEmpty()) return false;
+        if (".".equals(name) || "..".equals(name)) return false;
+        if (name.indexOf('/') >= 0 || name.indexOf('\\') >= 0) return false;
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c < 0x20 || c == 0x7f) return false;   // 控制字符，含 \r \n \0
+        }
+        return true;
+    }
+
+    /** 【2026-12-07 M6】把文件名压成可安全拼进响应头的形式：控制字符与引号/反斜杠一律换下划线 */
+    private static String sanitizeHeaderFileName(String name) {
+        if (name == null || name.isEmpty()) return "download";
+        StringBuilder sb = new StringBuilder(name.length());
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c < 0x20 || c == 0x7f || c == '"' || c == '\\') {
+                sb.append('_');
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 规范路径复核：child 必须确实落在 dir 之内（防 .. 穿越与符号链接绕过） */
+    private static boolean isInsideDir(File dir, File child) {
+        try {
+            String base = dir.getCanonicalPath();
+            String path = child.getCanonicalPath();
+            return path.startsWith(base + File.separator);
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -416,10 +668,13 @@ public class WebServer {
                     }
                 }
             });
+            sendJsonResponse(out, "{\"success\":true,\"message\":\"已向车机推送下载任务\"}");
+        } else {
+            // 【2026-12-07 修复假成功】原实现无论 url 是否解析出来都回 success:true，
+            //   手机端看到「已推送」但车机根本没收到任何下载任务（多半是参数名写错或空提交）。
+            //   现在如实报错，让调用方立刻能看出问题。
+            sendJsonResponse(out, "{\"success\":false,\"message\":\"未解析到下载地址，请确认参数名为 url\"}");
         }
-
-        String resp = "{\"success\":true,\"message\":\"已向车机推送下载任务\"}";
-        sendJsonResponse(out, resp);
     }
 
     /**
@@ -430,28 +685,6 @@ public class WebServer {
     private static String stripApkSequenceSuffix(String name) {
         if (name == null || name.isEmpty()) return name;
         return name.replaceAll("(?i)^(.+\\.apk)\\.[0-9]{1,3}$", "$1");
-    }
-
-    private String getUniqueFileName(File dir, String rawName) {
-        if (dir == null || rawName == null) return rawName;
-        File file = new File(dir, rawName);
-        if (!file.exists()) return rawName;
-
-        String name = rawName;
-        String ext = "";
-        int dot = rawName.lastIndexOf('.');
-        if (dot > 0) {
-            name = rawName.substring(0, dot);
-            ext = rawName.substring(dot);
-        }
-
-        int idx = 1;
-        while (file.exists()) {
-            String newName = name + "_" + idx + ext;
-            file = new File(dir, newName);
-            idx++;
-        }
-        return file.getName();
     }
 
     /**
@@ -511,12 +744,14 @@ public class WebServer {
         }
     }
 
+    /**
+     * 【2026-12-07】OPTIONS 预检响应。
+     * 原实现返回 Access-Control-Allow-Origin: *，允许同网段任意网页跨域调用
+     * /api/push_cmd 拿到车机 shell（零交互 CSRF）。现已删除全部 CORS 头：
+     * 手机页与车机界面都用相对路径（同源）访问，不需要跨域。
+     */
     private void handleOptions(OutputStream out) throws IOException {
         String header = "HTTP/1.1 204 No Content\r\n" +
-                "Access-Control-Allow-Origin: *\r\n" +
-                "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" +
-                "Access-Control-Allow-Headers: Content-Type, x-file-name, x-chunk-offset, x-last-chunk, x-name-resolved, x-file-size, x-target-dir, x-rel-path, *\r\n" +
-                "Access-Control-Max-Age: 86400\r\n" +
                 "Content-Length: 0\r\n" +
                 "Connection: close\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
@@ -579,12 +814,6 @@ public class WebServer {
         }
         boolean isLastChunk = "true".equalsIgnoreCase(lastChunkStr);
 
-        String nameResolvedStr = headers.get("x-name-resolved");
-        if (nameResolvedStr == null || nameResolvedStr.isEmpty()) {
-            nameResolvedStr = queryParams.get("nameResolved");
-        }
-        boolean isNameResolved = "true".equalsIgnoreCase(nameResolvedStr);
-
         File downloadDir = SystemUtils.getAppDownloadDir();
         String targetSubDir = headers.get("x-target-dir");
         if (targetSubDir == null || targetSubDir.isEmpty()) {
@@ -614,47 +843,90 @@ public class WebServer {
 
         if (!downloadDir.exists()) downloadDir.mkdirs();
 
-        // 仅在分片 offset == 0 且未经过重命名处理时检测同名冲突并自动重命名
-        if (chunkOffset == 0 && !isNameResolved) {
-            fileName = getUniqueFileName(downloadDir, fileName);
+        // 【2026-12-07 M3】原实现完全信任客户端的 x-name-resolved 开关：
+        //   声明 nameResolved=true 就能跳过同名检测，直接 new RandomAccessFile(targetFile,"rw")
+        //   覆盖车主即将安装的同名 APK / 语音包；chunkOffset 也由客户端任意指定，可在文件内任意位置写。
+        // 现改为服务端会话表：写入目标只可能是本服务自己新建的 .part 临时文件，
+        // 永远碰不到任何已存在的正式文件；偏移量必须严格等于 .part 当前长度（只允许顺序追加）。
+        sweepExpiredUploadSessions();
+
+        UploadSession session = findUploadSession(downloadDir, fileName);
+        if (session == null) {
+            if (chunkOffset != 0) {
+                // 后续分片必须命中首片建立的会话，否则一律拒绝（不给「任意文件任意偏移写」留口子）
+                sendJsonResponse(out, "{\"success\":false,\"error\":\"no_upload_session\",\"message\":\"上传会话不存在，请从首片重新上传\"}");
+                return;
+            }
+            session = openUploadSession(downloadDir, fileName);
+            if (session == null) {
+                sendJsonResponse(out, "{\"success\":false,\"error\":\"upload_busy\",\"message\":\"车机上传通道繁忙，请稍后重试\"}");
+                return;
+            }
         }
 
-        final File targetFile = new File(downloadDir, fileName);
+        final File partFile = session.partFile;
+        final String logicalName = session.logicalName;
 
-        RandomAccessFile raf = new RandomAccessFile(targetFile, "rw");
-        raf.seek(chunkOffset);
-
-        byte[] buf = new byte[32 * 1024];
-        int remaining = length;
-        int totalWritten = 0;
-        while (remaining > 0) {
-            int toRead = Math.min(buf.length, remaining);
-            int read = in.read(buf, 0, toRead);
-            if (read == -1) break;
-            raf.write(buf, 0, read);
-            remaining -= read;
-            totalWritten += read;
-        }
-        raf.close();
-
-        if (totalWritten < length) {
-            String errResp = "{\"success\":false,\"error\":\"incomplete_data\",\"written\":" + totalWritten + ",\"expected\":" + length + "}";
-            sendJsonResponse(out, errResp);
+        // 首片（含首片重试）一律从空文件开始写，保证「同 offset 重发同一片」是幂等的；
+        // 后续分片的 offset 必须严格等于 .part 当前长度（只允许顺序追加，既防跳着写留空洞，
+        // 也防往回覆盖已有内容）。
+        long expectedOffset = (chunkOffset == 0) ? 0 : partFile.length();
+        if (chunkOffset != expectedOffset) {
+            sendJsonResponse(out, "{\"success\":false,\"error\":\"bad_offset\",\"expected\":" + expectedOffset + ",\"got\":" + chunkOffset + "}");
             return;
         }
 
+        // 【2026-12-07 L2】RandomAccessFile 改 try-with-resources：原实现 raf.close() 裸写在中间，
+        // in.read 抛异常时句柄直接泄漏。
+        int totalWritten = 0;
+        try (RandomAccessFile raf = new RandomAccessFile(partFile, "rw")) {
+            if (chunkOffset == 0) raf.setLength(0);
+            raf.seek(chunkOffset);
+
+            byte[] buf = new byte[32 * 1024];
+            int remaining = length;
+            while (remaining > 0) {
+                int toRead = Math.min(buf.length, remaining);
+                int read = in.read(buf, 0, toRead);
+                if (read == -1) break;
+                raf.write(buf, 0, read);
+                remaining -= read;
+                totalWritten += read;
+            }
+
+            if (totalWritten < length) {
+                // 本片没传完：把这半片截掉，保证客户端重试同一 offset 时不会把脏数据留在文件里
+                raf.setLength(chunkOffset);
+                String errResp = "{\"success\":false,\"error\":\"incomplete_data\",\"written\":" + totalWritten + ",\"expected\":" + length + "}";
+                sendJsonResponse(out, errResp);
+                return;
+            }
+        }
+
+        File finishedFile = null;
         if (isLastChunk) {
+            // 【2026-12-07 M5】只有收到最后一片才把 .part 改名成正式文件。
+            // 之前任何时刻中断（3 次重试全失败、车主关页面、网络断），Download 里留下的都只是
+            // 带 .part 后缀的临时文件，既不会出现在文件列表里，也不会被车主当成完整包点装。
+            finishedFile = finalizeUpload(partFile, logicalName);
+            if (finishedFile == null) {
+                sendJsonResponse(out, "{\"success\":false,\"error\":\"finalize_failed\",\"message\":\"车机写入正式文件失败\"}");
+                return;
+            }
+            removeUploadSession(session);
+
             // 车机端提示：窗口级悬浮横幅，助手界面在前台/后台都能弹（多选连传按顺序累计）
             try {
-                UploadNoticeOverlay.notifyUploaded(context, targetFile);
+                UploadNoticeOverlay.notifyUploaded(context, finishedFile);
             } catch (Throwable t) {
                 Log.w(TAG, "快传提示横幅调用失败: " + t.getMessage());
             }
+            final File uploaded = finishedFile;
             mainHandler.post(new Runnable() {
                 @Override
                 public void run() {
                     if (callback != null) {
-                        callback.onFileUploaded(targetFile);
+                        callback.onFileUploaded(uploaded);
                     }
                 }
             });
@@ -667,7 +939,7 @@ public class WebServer {
             jo.put("success", true);
             jo.put("offset", chunkOffset + length);
             jo.put("done", isLastChunk);
-            jo.put("savedName", fileName);
+            jo.put("savedName", logicalName);
             resp = jo.toString();
         } catch (Exception e) {
             resp = "{\"success\":true,\"offset\":" + (chunkOffset + length) + ",\"done\":" + isLastChunk + "}";
@@ -675,49 +947,110 @@ public class WebServer {
         sendJsonResponse(out, resp);
     }
 
-    private void handleApiGetTts(OutputStream out) throws IOException {
-        android.content.SharedPreferences prefs = PrefUtils.getAppPreferences(context);
-        JSONObject root = new JSONObject();
-        String[] keys = {
-            "door_open", "door_close",
-            "door_fl", "door_fl_close", "door_fr", "door_fr_close",
-            "door_rl", "door_rl_close", "door_rr", "door_rr_close",
-            "trunk_open", "trunk_close",
-            "gear_d", "gear_r", "gear_p", "gear_n",
-            "mode_smart", "mode_comfort", "mode_eco", "mode_sport"
-        };
-        try {
-            for (String k : keys) {
-                String val = prefs.getString("custom_voice_text_" + k, "");
-                if (val.isEmpty()) {
-                    val = prefs.getString("custom_text_" + k + ".mp3", "");
-                }
-                root.put(k, val);
-            }
-        } catch (Exception ignored) {}
-        sendJsonResponse(out, root.toString());
+    // ──────────────────────────────────────────────────────────────────────────
+    // 上传会话（临时文件 + 唯一命名），见 handleApiUploadChunk 的 M3/M4/M5 说明
+    // ──────────────────────────────────────────────────────────────────────────
+
+    private static String sessionKey(File dir, String name) {
+        return dir.getAbsolutePath() + "|" + name;
     }
 
-    private void handleApiSaveTts(InputStream in, int length, OutputStream out) throws IOException {
-        byte[] body = readExactBytes(in, length);
-        String bodyStr = new String(body, StandardCharsets.UTF_8);
-        try {
-            JSONObject json = new JSONObject(bodyStr);
-            android.content.SharedPreferences prefs = PrefUtils.getAppPreferences(context);
-            android.content.SharedPreferences.Editor editor = prefs.edit();
-            java.util.Iterator<String> it = json.keys();
-            while (it.hasNext()) {
-                String k = it.next();
-                String text = json.optString(k, "").trim();
-                editor.putString("custom_voice_text_" + k, text);
-                editor.putString("custom_text_" + k + ".mp3", text);
+    private static UploadSession findUploadSession(File dir, String name) {
+        return uploadSessions.get(sessionKey(dir, name));
+    }
+
+    /**
+     * 【2026-12-07 M4】开一个上传会话。
+     * 原实现 getUniqueFileName 是 check-then-act（先 file.exists() 再返回名字，无锁）：
+     * 两个并发首片都看到「不存在」→ 选同一个名字 → 两个 RandomAccessFile 交替 seek/write → 文件损坏。
+     * 现改为用 File.createNewFile() 原子占位：抢不到就换下一个序号，绝不撞名。
+     * 同时绝不覆盖已存在的正式文件（正式名存在就跳过，finalize 时会再复核一次）。
+     */
+    private UploadSession openUploadSession(File dir, String requestedName) {
+        if (uploadSessions.size() >= MAX_UPLOAD_SESSIONS) {
+            Log.w(TAG, "【快传服务】上传会话数已达上限 " + MAX_UPLOAD_SESSIONS + "，拒绝新会话");
+            return null;
+        }
+        String base = requestedName;
+        String ext = "";
+        int dot = requestedName.lastIndexOf('.');
+        if (dot > 0) {
+            base = requestedName.substring(0, dot);
+            ext = requestedName.substring(dot);
+        }
+        for (int idx = 0; idx < 1000; idx++) {
+            String candidate = (idx == 0) ? requestedName : (base + "_" + idx + ext);
+            // 不覆盖任何已存在的正式文件
+            if (new File(dir, candidate).exists()) continue;
+            File part = new File(dir, candidate + ".part");
+            try {
+                if (!part.createNewFile()) continue;   // 已被并发会话抢占，换下一个序号
+            } catch (IOException e) {
+                Log.w(TAG, "【快传服务】创建上传临时文件失败: " + e.getMessage());
+                return null;
             }
-            editor.commit();
-            sendJsonResponse(out, "{\"success\":true,\"message\":\"台词已成功保存并实时同步至车机！\"}");
-        } catch (Exception e) {
-            sendJsonResponse(out, "{\"success\":false,\"message\":\"解析失败: " + e.getMessage() + "\"}");
+            UploadSession session = new UploadSession(dir, part, candidate, requestedName);
+            // 首片客户端发的是原始名，后续分片发的是服务端返回的 savedName，两个 key 都登记
+            uploadSessions.put(sessionKey(dir, candidate), session);
+            uploadSessions.put(sessionKey(dir, requestedName), session);
+            return session;
+        }
+        return null;
+    }
+
+    private static void removeUploadSession(UploadSession session) {
+        if (session == null) return;
+        uploadSessions.remove(sessionKey(session.dir, session.logicalName));
+        uploadSessions.remove(sessionKey(session.dir, session.requestedName));
+    }
+
+    /**
+     * 【2026-12-07 M5】把 .part 落成正式文件。
+     * 正式名若已被占用（例如车主此刻正好下完一个同名包），换下一个序号重试，绝不覆盖。
+     */
+    private static File finalizeUpload(File partFile, String logicalName) {
+        File dir = partFile.getParentFile();
+        String base = logicalName;
+        String ext = "";
+        int dot = logicalName.lastIndexOf('.');
+        if (dot > 0) {
+            base = logicalName.substring(0, dot);
+            ext = logicalName.substring(dot);
+        }
+        for (int idx = 0; idx < 1000; idx++) {
+            String candidate = (idx == 0) ? logicalName : (base + "_" + idx + ext);
+            File target = new File(dir, candidate);
+            if (target.exists()) continue;
+            if (partFile.renameTo(target)) return target;
+        }
+        return null;
+    }
+
+    /**
+     * 【2026-12-07 M5】清理超时会话：上传中途彻底失败（前端 3 次重试全挂 / 车主关页面）时，
+     * 车机上只剩一个 .part 残留。这里按 TTL 清掉，保证 Download 里不会越攒越多垃圾。
+     */
+    private static void sweepExpiredUploadSessions() {
+        long now = System.currentTimeMillis();
+        java.util.Set<UploadSession> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<UploadSession, Boolean>());
+        java.util.Iterator<Map.Entry<String, UploadSession>> it = uploadSessions.entrySet().iterator();
+        while (it.hasNext()) {
+            UploadSession s = it.next().getValue();
+            if (!seen.add(s)) continue;
+            if (now - s.createdAt > UPLOAD_SESSION_TTL_MS) {
+                it.remove();
+                if (s.partFile.exists() && !s.partFile.delete()) {
+                    Log.w(TAG, "【快传服务】上传残留临时文件删除失败: " + s.partFile.getName());
+                }
+            }
         }
     }
+
+    // 【2026-12-07 M9】/api/get_tts 与 /api/save_tts 已整条删除。
+    // 理由：grep 全工程（assets/、web/、java）确认零调用者 —— 手机端页面与车机界面都不调这两个端点，
+    // 自定义台词本身走的是车机本地设置（toolbox_ui.html + PrefUtils），不经过 8888 端口。
+    // 而这两个端点未鉴权、客户端可控 key 数量、可无限膨胀 SharedPreferences XML，
+    // 属于纯粹的攻击面。车主要求「保持代码无冗余」，故直接删掉，不加白名单续命。
 
     private void handleApiVoiceTemplate(OutputStream out) throws IOException {
         try {
@@ -734,7 +1067,6 @@ public class WebServer {
                     "Content-Type: application/zip\r\n" +
                     "Content-Disposition: attachment; filename=\"voice_template.zip\"\r\n" +
                     "Content-Length: " + bytes.length + "\r\n" +
-                    "Access-Control-Allow-Origin: *\r\n" +
                     "Connection: close\r\n\r\n";
             out.write(header.getBytes(StandardCharsets.UTF_8));
             out.write(bytes);
@@ -757,7 +1089,6 @@ public class WebServer {
             String header = "HTTP/1.1 200 OK\r\n" +
                     "Content-Type: text/plain; charset=UTF-8\r\n" +
                     "Content-Length: " + bytes.length + "\r\n" +
-                    "Access-Control-Allow-Origin: *\r\n" +
                     "Connection: close\r\n\r\n";
             out.write(header.getBytes(StandardCharsets.UTF_8));
             out.write(bytes);
@@ -868,7 +1199,6 @@ public class WebServer {
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
         String header = "HTTP/1.1 200 OK\r\n" +
                 "Content-Type: application/json; charset=UTF-8\r\n" +
-                "Access-Control-Allow-Origin: *\r\n" +
                 "Content-Length: " + bytes.length + "\r\n" +
                 "Connection: close\r\n\r\n";
         out.write(header.getBytes(StandardCharsets.UTF_8));
@@ -886,17 +1216,48 @@ public class WebServer {
         return data;
     }
 
+    /**
+     * 【2026-12-07 修复】提取 JSON 字段值，同时支持字符串、布尔、数字三种类型。
+     *
+     * 原实现硬编码 "key":" 模式，只认字符串值。手机端实际发送的是：
+     *   {"cmd":"...","auto_exec":true}   ← 布尔  → 原实现返回 ""，误判为「未开启自动执行」
+     *   {"mode":2}                       ← 数字  → 原实现返回 ""，清理三档全部退化为默认档
+     * 导致手机端提示「已自动执行」而车机实际未执行、清理档位与用户选择不符。
+     *
+     * 现按 JSON 语法取裸值（true/false/数字），遇到字符串才取引号内内容。
+     *
+     * @return 字段值；字段不存在时返回 ""（保持调用方既有判空逻辑不变）
+     */
     private String extractJsonValue(String json, String key) {
-        String pattern = "\"" + key + "\":\"";
-        int idx = json.indexOf(pattern);
-        if (idx != -1) {
-            int start = idx + pattern.length();
-            int end = json.indexOf("\"", start);
-            if (end != -1) {
-                return json.substring(start, end);
-            }
+        if (json == null || key == null) return "";
+        String keyPattern = "\"" + key + "\"";
+        int idx = json.indexOf(keyPattern);
+        if (idx == -1) return "";
+        int pos = idx + keyPattern.length();
+        // 跳过空白与冒号
+        while (pos < json.length() && (json.charAt(pos) == ' ' || json.charAt(pos) == '\t'
+                || json.charAt(pos) == '\r' || json.charAt(pos) == '\n' || json.charAt(pos) == ':')) {
+            pos++;
         }
-        return "";
+        if (pos >= json.length()) return "";
+        char c = json.charAt(pos);
+        if (c == '"') {
+            // 字符串值：取引号内内容
+            int end = json.indexOf('"', pos + 1);
+            if (end != -1) return json.substring(pos + 1, end);
+            return "";
+        }
+        if (c == '{' || c == '[') return "";   // 复合值不展开
+        // 裸值：数字 / true / false / null
+        int end = pos;
+        while (end < json.length()) {
+            char e = json.charAt(end);
+            if (e == ',' || e == '}' || e == ']' || e == ' ' || e == '\t'
+                    || e == '\r' || e == '\n') break;
+            end++;
+        }
+        String raw = json.substring(pos, end).trim();
+        return "null".equals(raw) ? "" : raw;
     }
 
     private String getWebHtml() {
@@ -915,14 +1276,33 @@ public class WebServer {
 
             String otaUrl = SystemUtils.sOtaCaptureUrl != null ? SystemUtils.sOtaCaptureUrl : "";
             boolean hasOta = !otaUrl.isEmpty();
-            html = html.replace("__PLATFORM_CODE__", pCode)
-                       .replace("__PLATFORM_NAME__", pName)
-                       .replace("__OTA_CAPTURE_URL__", otaUrl)
+            // 【2026-12-07 M10】原实现直接把抓包拿到的 OTA 直链 / 平台名 replace 进
+            // mobile_web.html 的 JS 字符串字面量（const OTA_URL = "__OTA_CAPTURE_URL__";）。
+            // URL 里只要含 " 或 \ 或 </script>，就能跳出字符串字面量，形成车机端页面 XSS，
+            // 或者把整段脚本语法搞坏导致页面白屏。注入前一律按 JS 字符串字面量转义。
+            html = html.replace("__PLATFORM_CODE__", escapeJsStringLiteral(pCode))
+                       .replace("__PLATFORM_NAME__", escapeJsStringLiteral(pName))
+                       .replace("__OTA_CAPTURE_URL__", escapeJsStringLiteral(otaUrl))
                        .replace("__OTA_HAS_URL__", hasOta ? "1" : "0");
             return html;
         } catch (Exception e) {
             Log.w(TAG, "Failed to load mobile_web.html from assets: " + e.getMessage());
             return "<!DOCTYPE html><html><body><h3>吉利车机无线快传</h3><p>资源加载异常，请重启应用重试。</p></body></html>";
         }
+    }
+
+    /**
+     * 【2026-12-07 M10】把任意字符串转成可安全嵌进 HTML 内联脚本「双引号字符串字面量」的内容。
+     * 占位符在 mobile_web.html 里已经自带两侧双引号，所以这里返回的是不带外层引号的转义后内容：
+     *   · JSON 层面：反斜杠、双引号、控制字符由 JSONObject.quote 转义；
+     *   · HTML 层面：小于号、大于号、与号换成 Unicode 转义写法，否则字符串里的 script 结束标签会提前闭合脚本标签。
+     */
+    private static String escapeJsStringLiteral(String raw) {
+        if (raw == null || raw.isEmpty()) return "";
+        String quoted = JSONObject.quote(raw);
+        String inner = quoted.substring(1, quoted.length() - 1);
+        return inner.replace("<", "\\u003c")
+                    .replace(">", "\\u003e")
+                    .replace("&", "\\u0026");
     }
 }

@@ -159,9 +159,8 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import FeatureCard from '../components/FeatureCard.vue';
-import StatusDot from '../components/StatusDot.vue';
 import HelpDot from '../components/HelpDot.vue';
-import { store, bridge, openModal, showToast, getInstalledMusicAppsCached, updateInstalledMusicAppsCache } from '../store';
+import { store, bridge, openModal, showToast, getInstalledMusicAppsCached } from '../store';
 
 function showBluetoothCoexistHelp() {
   openModal('confirm', {

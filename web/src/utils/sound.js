@@ -1,7 +1,6 @@
 // Web Audio 原生毫秒级微触感 "嗒" 声
 // 性能铁律：异步非阻塞，预置解锁，杜绝阻塞主线程 UI/触控响应与掉帧
 let audioCtx = null;
-let isUnlocked = false;
 
 function getAudioContext() {
   if (!audioCtx) {

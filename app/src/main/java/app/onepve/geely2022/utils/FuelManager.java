@@ -51,8 +51,11 @@ public class FuelManager {
      */
     public static File getFuelDir() {
         File dir = new File(Environment.getExternalStorageDirectory(), DIR_NAME);
-        if (!dir.exists()) {
-            dir.mkdirs();
+        if (!dir.exists() && !dir.mkdirs()) {
+            // 目录建不出来时绝不返回「看起来能用」的路径：后续写盘必然失败，
+            // 调用方拿到 null 就该明确中止，而不是把失败当成功。
+            Log.e(TAG, "外部燃油目录创建失败: " + dir.getAbsolutePath());
+            return null;
         }
         return dir;
     }
@@ -63,10 +66,17 @@ public class FuelManager {
     public static File getInternalFuelDir(Context context) {
         if (context == null) return null;
         File dir = new File(context.getFilesDir(), "fuel");
-        if (!dir.exists()) {
-            dir.mkdirs();
+        if (!dir.exists() && !dir.mkdirs()) {
+            Log.e(TAG, "内部燃油目录创建失败: " + dir.getAbsolutePath());
+            return null;
         }
         return dir;
+    }
+
+    /** 外部燃油目录下的文件；目录不可用时返回 null，由调用方自行中止 */
+    private static File fuelFile(String name) {
+        File dir = getFuelDir();
+        return dir == null ? null : new File(dir, name);
     }
 
     /**
@@ -134,8 +144,8 @@ public class FuelManager {
 
             // 6. 从外部共享 fuel_config.json 读取
             try {
-                File extConfigFile = new File(getFuelDir(), FILE_CONFIG);
-                if (extConfigFile.exists() && extConfigFile.length() > 0) {
+                File extConfigFile = fuelFile(FILE_CONFIG);
+                if (extConfigFile != null && extConfigFile.exists() && extConfigFile.length() > 0) {
                     JSONObject cfg = new JSONObject(readFileContent(extConfigFile));
                     String p = cfg.optString("plate_number", "").trim();
                     if (!p.isEmpty()) return p;
@@ -155,41 +165,61 @@ public class FuelManager {
         if (p.isEmpty()) return false; // 严禁空字符串抹除已有车牌
         synchronized (LOCK) {
             try {
+                // 六路写盘只要有一路真正落盘就算成功；全失败必须报失败，绝不能骗车主「已保存」
+                int okCount = 0;
+                StringBuilder failReason = new StringBuilder();
+
                 // 1. 独立写入私有目录 plate.txt 单文件 (绝无权限问题，开机秒读)
                 try {
                     File internalDir = getInternalFuelDir(context);
                     if (internalDir != null) {
-                        File pFile = new File(internalDir, "plate.txt");
-                        writeFileContent(pFile, p);
+                        writeFileContent(new File(internalDir, "plate.txt"), p);
+                        okCount++;
+                    } else {
+                        failReason.append("内部目录不可用；");
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    failReason.append("内部 plate.txt 失败；");
+                }
 
                 // 2. 独立写入外部共享目录 plate.txt 单文件
                 try {
                     File extDir = getFuelDir();
                     if (extDir != null) {
-                        File pFile = new File(extDir, "plate.txt");
-                        writeFileContent(pFile, p);
+                        writeFileContent(new File(extDir, "plate.txt"), p);
+                        okCount++;
+                    } else {
+                        failReason.append("外部目录不可用；");
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    failReason.append("外部 plate.txt 失败；");
+                }
 
                 // 3. commit 同步强制刷入磁盘 (CE 存储，不用异步 apply 杜绝断电丢失)
                 try {
                     android.content.SharedPreferences sp = PrefUtils.getAppPreferences(context);
-                    if (sp != null) {
-                        sp.edit().putString("fuel_plate_number", p).commit();
+                    if (sp != null && sp.edit().putString("fuel_plate_number", p).commit()) {
+                        okCount++;
+                    } else {
+                        failReason.append("CE 存储失败；");
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    failReason.append("CE 存储异常；");
+                }
 
                 // 4. commit 同步强制刷入 Direct Boot (DE 存储)
                 try {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
                         android.content.SharedPreferences deSp = context.createDeviceProtectedStorageContext().getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
-                        if (deSp != null) {
-                            deSp.edit().putString("fuel_plate_number", p).commit();
+                        if (deSp != null && deSp.edit().putString("fuel_plate_number", p).commit()) {
+                            okCount++;
+                        } else {
+                            failReason.append("DE 存储失败；");
                         }
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    failReason.append("DE 存储异常；");
+                }
 
                 // 5. 更新内部私有存储 fuel_config.json
                 JSONObject cfg = getConfig(context);
@@ -197,18 +227,29 @@ public class FuelManager {
                 try {
                     File internalDir = getInternalFuelDir(context);
                     if (internalDir != null) {
-                        File intConfigFile = new File(internalDir, FILE_CONFIG);
-                        writeFileContent(intConfigFile, cfg.toString(2));
+                        writeFileContent(new File(internalDir, FILE_CONFIG), cfg.toString(2));
+                        okCount++;
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    failReason.append("内部配置失败；");
+                }
 
                 // 6. 同步更新外部共享存储 fuel_config.json
                 try {
-                    File extConfigFile = new File(getFuelDir(), FILE_CONFIG);
-                    writeFileContent(extConfigFile, cfg.toString(2));
-                } catch (Throwable ignored) {}
+                    File extConfigFile = fuelFile(FILE_CONFIG);
+                    if (extConfigFile != null) {
+                        writeFileContent(extConfigFile, cfg.toString(2));
+                        okCount++;
+                    }
+                } catch (Throwable t) {
+                    failReason.append("外部配置失败；");
+                }
 
-                AppLogger.i("行程油耗", "已完成车牌号多重加固物理落盘持久化: " + p);
+                if (okCount == 0) {
+                    Log.e(TAG, "车牌号六路落盘全部失败，车牌未保存: " + failReason);
+                    return false;
+                }
+                AppLogger.i("行程油耗", "已完成车牌号多重加固物理落盘持久化: " + p + "（成功 " + okCount + " 路）");
                 return true;
             } catch (Throwable t) {
                 Log.e(TAG, "setPlateNumber error: " + t.getMessage());
@@ -223,8 +264,8 @@ public class FuelManager {
     public static JSONObject getConfig(Context context) {
         synchronized (LOCK) {
             String reliablePlate = getPlateNumber(context);
-            File configFile = new File(getFuelDir(), FILE_CONFIG);
-            if (configFile.exists() && configFile.length() > 0) {
+            File configFile = fuelFile(FILE_CONFIG);
+            if (configFile != null && configFile.exists() && configFile.length() > 0) {
                 try {
                     String content = readFileContent(configFile);
                     JSONObject cfg = new JSONObject(content);
@@ -288,8 +329,8 @@ public class FuelManager {
     public static String getHardwareCarIdentity(Context context) {
         // 1. 检查 /sdcard/GeelyPilot/fuel/vehicle_identity.key 物理持久烙印
         try {
-            File keyFile = new File(getFuelDir(), FILE_VEHICLE_KEY);
-            if (keyFile.exists() && keyFile.length() > 0) {
+            File keyFile = fuelFile(FILE_VEHICLE_KEY);
+            if (keyFile != null && keyFile.exists() && keyFile.length() > 0) {
                 String savedKey = readFileContent(keyFile).trim();
                 if (!savedKey.isEmpty() && !isKnownDummyId(savedKey)) {
                     return savedKey;
@@ -354,8 +395,8 @@ public class FuelManager {
 
         // 写入外部共享持久文件做物理烙印，即使后续被双清也能跨环境恢复识别
         try {
-            File keyFile = new File(getFuelDir(), FILE_VEHICLE_KEY);
-            writeFileContent(keyFile, finalId);
+            File keyFile = fuelFile(FILE_VEHICLE_KEY);
+            if (keyFile != null) writeFileContent(keyFile, finalId);
         } catch (Throwable ignored) {}
 
         return finalId;
@@ -392,8 +433,8 @@ public class FuelManager {
     public static JSONObject getLastFuelState(Context context) {
         synchronized (LOCK) {
             try {
-                File stateFile = new File(getFuelDir(), FILE_STATE);
-                if (stateFile.exists() && stateFile.length() > 0) {
+                File stateFile = fuelFile(FILE_STATE);
+                if (stateFile != null && stateFile.exists() && stateFile.length() > 0) {
                     String content = readFileContent(stateFile);
                     return new JSONObject(content);
                 }
@@ -414,7 +455,11 @@ public class FuelManager {
                 state.put("oil", oilLiters);
                 state.put("odo", odoKm);
                 state.put("timestamp", System.currentTimeMillis());
-                File stateFile = new File(getFuelDir(), FILE_STATE);
+                File stateFile = fuelFile(FILE_STATE);
+                if (stateFile == null) {
+                    Log.w(TAG, "保存 fuel_state.json 跳过：外部燃油目录不可用");
+                    return;
+                }
                 writeFileContent(stateFile, state.toString(2));
             } catch (Throwable t) {
                 Log.w(TAG, "保存 fuel_state.json 异常: " + t.getMessage());
@@ -507,37 +552,58 @@ public class FuelManager {
 
     /**
      * 保存燃油配置
+     *
+     * 两路存储（内部私有 + 外部共享）至少一路真正落盘成功才算成功；
+     * 两路全失败必须返回 false，让调用方中止，而不是照样报「已持久化」。
      */
     public static boolean saveConfig(Context context, JSONObject config) {
         synchronized (LOCK) {
             try {
+                if (config == null) return false;
                 // 车牌防抹除核心防护：若传入的车牌非空，触发多重固化；若传入为空但本地已有车牌，强制回填防护
-                if (config != null) {
-                    String p = config.optString("plate_number", "").trim();
-                    if (!p.isEmpty()) {
-                        setPlateNumber(context, p);
-                    } else {
-                        String reliable = getPlateNumber(context);
-                        if (!reliable.isEmpty()) {
-                            config.put("plate_number", reliable);
-                        }
+                String p = config.optString("plate_number", "").trim();
+                if (!p.isEmpty()) {
+                    setPlateNumber(context, p);
+                } else {
+                    String reliable = getPlateNumber(context);
+                    if (!reliable.isEmpty()) {
+                        config.put("plate_number", reliable);
                     }
                 }
+                String payload = config.toString(2);
+                boolean anyOk = false;
+                StringBuilder failReason = new StringBuilder();
+
                 // 1. 同步写入内部私有存储 (绝无权限问题，开机即读)
                 try {
                     File internalDir = getInternalFuelDir(context);
-                    if (internalDir != null) {
-                        File intConfigFile = new File(internalDir, FILE_CONFIG);
-                        writeFileContent(intConfigFile, config.toString(2));
+                    if (internalDir == null) {
+                        failReason.append("内部目录不可用；");
+                    } else {
+                        writeFileContent(new File(internalDir, FILE_CONFIG), payload);
+                        anyOk = true;
                     }
-                } catch (Throwable ignored) {}
+                } catch (Throwable t) {
+                    failReason.append("内部存储写入失败: ").append(t.getMessage()).append("；");
+                }
 
                 // 2. 同步写入外部共享存储
                 try {
-                    File configFile = new File(getFuelDir(), FILE_CONFIG);
-                    writeFileContent(configFile, config.toString(2));
-                } catch (Throwable ignored) {}
+                    File configFile = fuelFile(FILE_CONFIG);
+                    if (configFile == null) {
+                        failReason.append("外部目录不可用；");
+                    } else {
+                        writeFileContent(configFile, payload);
+                        anyOk = true;
+                    }
+                } catch (Throwable t) {
+                    failReason.append("外部存储写入失败: ").append(t.getMessage()).append("；");
+                }
 
+                if (!anyOk) {
+                    Log.e(TAG, "保存 fuel_config.json 失败（两路存储均未落盘）: " + failReason);
+                    return false;
+                }
                 AppLogger.i("行程油耗", "已持久化更新 fuel_config.json 至多重存储");
                 return true;
             } catch (Throwable t) {
@@ -548,23 +614,43 @@ public class FuelManager {
     }
 
     /**
+     * 台账文件是否损坏（供写入链路在动手术前先判断，绝不把「坏了」当成「空的」）
+     */
+    private static boolean isRecordsCorrupted() {
+        File recordsFile = fuelFile(FILE_RECORDS);
+        if (recordsFile == null || !recordsFile.exists() || recordsFile.length() == 0) return false;
+        try {
+            new JSONArray(readFileContent(recordsFile));
+            return false;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /**
      * 获取所有加油历史记录 (降序排列，最新记录排最前)
+     *
+     * 「文件不存在」与「文件存在但解析失败」必须分开：前者是真空账本，
+     * 后者是数据已经坏了 —— 那种情况下任何写入都会把仅存的原始内容彻底覆盖，
+     * 所以这里会把损坏状态记下来，供所有写入入口中止并报错。
      */
     public static JSONArray getRecords(Context context) {
         synchronized (LOCK) {
-            File recordsFile = new File(getFuelDir(), FILE_RECORDS);
-            if (recordsFile.exists() && recordsFile.length() > 0) {
+            File recordsFile = fuelFile(FILE_RECORDS);
+            if (recordsFile != null && recordsFile.exists() && recordsFile.length() > 0) {
                 try {
                     String content = readFileContent(recordsFile);
                     JSONArray arr = new JSONArray(content);
                     if (migrateReviewNotes(arr)) {
                         // 旧版本把「待核对」写进备注，车主核对保存后文案永远不消失。
                         // 这里一次性迁移成独立标记 needs_review，备注只留干净标签。
-                        try { saveRecordsInternal(arr); } catch (Throwable ignored) {}
+                        if (!saveRecordsInternal(arr)) {
+                            Log.w(TAG, "备注迁移回写失败，下次读取会再迁移一次（幂等，不丢数据）");
+                        }
                     }
                     return arr;
                 } catch (Throwable t) {
-                    Log.w(TAG, "读取 fuel_records.json 异常: " + t.getMessage());
+                    Log.e(TAG, "读取 fuel_records.json 失败，台账文件可能已损坏: " + t.getMessage());
                 }
             }
             return new JSONArray();
@@ -604,7 +690,11 @@ public class FuelManager {
      */
     private static boolean saveRecordsInternal(JSONArray records) {
         try {
-            File recordsFile = new File(getFuelDir(), FILE_RECORDS);
+            File recordsFile = fuelFile(FILE_RECORDS);
+            if (recordsFile == null) {
+                Log.e(TAG, "持久化 fuel_records.json 失败：外部燃油目录不可用");
+                return false;
+            }
             writeFileContent(recordsFile, records.toString(2));
             return true;
         } catch (Throwable t) {
@@ -647,7 +737,10 @@ public class FuelManager {
     /** 备份文件落地目录：/sdcard/Download/（与语音包同心智模型，用户好找） */
     private static File getBackupDir() {
         File dir = new File(Environment.getExternalStorageDirectory(), "Download");
-        if (!dir.exists()) dir.mkdirs();
+        if (!dir.exists() && !dir.mkdirs()) {
+            Log.e(TAG, "备份目录创建失败: " + dir.getAbsolutePath());
+            return null;
+        }
         return dir;
     }
 
@@ -678,12 +771,35 @@ public class FuelManager {
 
                 String stamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date());
                 String fileName = BACKUP_PREFIX + stamp + ".json";
-                File out = new File(getBackupDir(), fileName);
+                File backupDir = getBackupDir();
+                if (backupDir == null) {
+                    ret.put("ok", false);
+                    ret.put("msg", "Download 目录不可用，请检查存储空间");
+                    return ret.toString();
+                }
+                File out = new File(backupDir, fileName);
                 writeFileContent(out, root.toString(2));
 
                 if (!out.exists() || out.length() <= 0) {
                     ret.put("ok", false);
                     ret.put("msg", "写入 Download 失败，请检查存储空间");
+                    return ret.toString();
+                }
+                // 导出后必须回读校验：写了一半被截断的文件绝不能报「导出成功」，
+                // 否则车主拿到的正是一份导不回来的假备份。
+                try {
+                    JSONObject verify = new JSONObject(readFileContent(out));
+                    JSONArray verifyRecords = verify.optJSONArray("records");
+                    int expectCount = root.optInt("record_count", -1);
+                    if (verifyRecords == null || verifyRecords.length() != expectCount) {
+                        ret.put("ok", false);
+                        ret.put("msg", "导出文件回读校验不通过，已作废，请重试");
+                        return ret.toString();
+                    }
+                } catch (Throwable t) {
+                    Log.e(TAG, "导出备份回读校验失败: " + t.getMessage());
+                    ret.put("ok", false);
+                    ret.put("msg", "导出文件回读校验失败，已作废，请重试");
                     return ret.toString();
                 }
                 AppLogger.i("行程油耗", "台账已导出备份: " + fileName
@@ -715,7 +831,7 @@ public class FuelManager {
         JSONArray list = new JSONArray();
         try {
             File dir = getBackupDir();
-            File[] files = dir.listFiles();
+            File[] files = dir == null ? null : dir.listFiles();
             if (files != null) {
                 // 先按文件名（含时间戳）倒序，最新备份排前面
                 java.util.Arrays.sort(files, (a, b) -> b.getName().compareTo(a.getName()));
@@ -748,19 +864,119 @@ public class FuelManager {
         }
     }
 
-    /** 轻量读一眼备份里的笔数，只解析外层字段，不整份反序列化 */
+    /**
+     * 轻量读一眼备份里的笔数，只解析外层字段，不整份反序列化。
+     *
+     * @return 笔数；-1 表示文件损坏（与「真的是空备份」严格区分，界面据此提示「文件损坏」）
+     */
     private static int peekBackupRecordCount(File f) {
         try {
             String txt = readFileContent(f);
-            if (txt == null || txt.isEmpty()) return 0;
+            if (txt == null || txt.isEmpty()) return -1;
             JSONObject o = new JSONObject(txt);
             int c = o.optInt("record_count", -1);
             if (c >= 0) return c;
             JSONArray arr = o.optJSONArray("records");
-            return arr != null ? arr.length() : 0;
+            return arr != null ? arr.length() : -1;
         } catch (Throwable t) {
-            return 0;
+            return -1;
         }
+    }
+
+    /**
+     * 导入备份的流水逐条 schema 白名单校验。
+     *
+     * @return null 表示全部合规；否则返回给车主看的第一条违规原因
+     */
+    private static String validateImportedRecords(JSONArray records) {
+        java.util.Set<Long> seenIds = new java.util.HashSet<>();
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
+        sdf.setLenient(false);
+        for (int i = 0; i < records.length(); i++) {
+            Object raw = records.opt(i);
+            if (!(raw instanceof JSONObject)) {
+                return "第 " + (i + 1) + " 笔不是有效的记录对象";
+            }
+            JSONObject r = (JSONObject) raw;
+            long id = r.optLong("id", 0);
+            if (id <= 0) {
+                return "第 " + (i + 1) + " 笔缺少有效的编号";
+            }
+            if (!seenIds.add(id)) {
+                return "第 " + (i + 1) + " 笔编号重复";
+            }
+            String date = r.optString("date", "");
+            if (date.isEmpty()) {
+                return "第 " + (i + 1) + " 笔缺少加油时间";
+            }
+            try {
+                if (sdf.parse(date) == null) {
+                    return "第 " + (i + 1) + " 笔的加油时间格式不对";
+                }
+            } catch (Throwable t) {
+                return "第 " + (i + 1) + " 笔的加油时间格式不对";
+            }
+            if (!isSaneNumber(r, "liters", 0.0, 500.0)) {
+                return "第 " + (i + 1) + " 笔的加油升数不合理";
+            }
+            if (!isSaneNumber(r, "actual_paid", 0.0, 100000.0)) {
+                return "第 " + (i + 1) + " 笔的加油金额不合理";
+            }
+        }
+        return null;
+    }
+
+    /** 字段存在时必须是有限数值且落在 [min, max] 区间内；不存在视为 0 放行 */
+    private static boolean isSaneNumber(JSONObject o, String key, double min, double max) {
+        if (!o.has(key) || o.isNull(key)) return true;
+        Object v = o.opt(key);
+        if (!(v instanceof Number)) return false;
+        double d = ((Number) v).doubleValue();
+        if (Double.isNaN(d) || Double.isInfinite(d)) return false;
+        return d >= min && d <= max;
+    }
+
+    /**
+     * 导入备份的 config 结构校验（重点是归档与校准基底，结构坏了统计页会崩）
+     *
+     * @return null 表示合规；否则返回给车主看的原因
+     */
+    private static String validateImportedConfig(JSONObject config) {
+        if (config == null) return null;
+        Object basesRaw = config.opt("monthly_bases");
+        if (basesRaw != null && !config.isNull("monthly_bases")) {
+            if (!(basesRaw instanceof JSONObject)) return "月度校准基底结构不对";
+            JSONObject bases = (JSONObject) basesRaw;
+            java.util.Iterator<String> it = bases.keys();
+            while (it.hasNext()) {
+                String mKey = it.next();
+                Object b = bases.opt(mKey);
+                if (!(b instanceof JSONObject)) return "月度校准基底「" + mKey + "」结构不对";
+                if (!isSaneNumber((JSONObject) b, "base_paid", -1000000.0, 1000000.0)
+                        || !isSaneNumber((JSONObject) b, "base_liters", -1000000.0, 1000000.0)) {
+                    return "月度校准基底「" + mKey + "」的金额或升数不合理";
+                }
+            }
+        }
+        Object archivesRaw = config.opt("yearly_archives");
+        if (archivesRaw != null && !config.isNull("yearly_archives")) {
+            if (!(archivesRaw instanceof JSONObject)) return "年度归档结构不对";
+            JSONObject archives = (JSONObject) archivesRaw;
+            java.util.Iterator<String> it = archives.keys();
+            while (it.hasNext()) {
+                String y = it.next();
+                Object a = archives.opt(y);
+                if (!(a instanceof JSONObject)) return "年度归档「" + y + "」结构不对";
+                if (!isSaneNumber((JSONObject) a, "total_paid", 0.0, 10000000.0)
+                        || !isSaneNumber((JSONObject) a, "total_liters", 0.0, 1000000.0)) {
+                    return "年度归档「" + y + "」的金额或升数不合理";
+                }
+            }
+        }
+        if (!isSaneNumber(config, "tank_capacity", 1.0, 300.0)) {
+            return "油箱容积不合理";
+        }
+        return null;
     }
 
     /**
@@ -789,7 +1005,13 @@ public class FuelManager {
                     ret.put("msg", "不是有效的台账备份文件");
                     return ret.toString();
                 }
-                backupFile = new File(getBackupDir(), safeName);
+                File backupDir = getBackupDir();
+                if (backupDir == null) {
+                    ret.put("ok", false);
+                    ret.put("msg", "Download 目录不可用，请检查存储空间");
+                    return ret.toString();
+                }
+                backupFile = new File(backupDir, safeName);
                 if (!backupFile.exists() || !backupFile.isFile()) {
                     ret.put("ok", false);
                     ret.put("msg", "备份文件不存在，请重新扫描");
@@ -823,6 +1045,26 @@ public class FuelManager {
                     ret.put("msg", "备份里没有加油流水数据");
                     return ret.toString();
                 }
+                // 逐条 schema 白名单校验：手改过的或别的 json 改个 format 字段绝不能放进来，
+                // 否则统计页会出现负数、巨额金额甚至 NaN。
+                String badReason = validateImportedRecords(inRecords);
+                if (badReason != null) {
+                    ret.put("ok", false);
+                    ret.put("msg", "备份内容有问题，已拒绝导入：" + badReason);
+                    return ret.toString();
+                }
+                int declaredCount = root.optInt("record_count", -1);
+                if (declaredCount >= 0 && declaredCount != inRecords.length()) {
+                    ret.put("ok", false);
+                    ret.put("msg", "备份声称有 " + declaredCount + " 笔但实际是 " + inRecords.length() + " 笔，文件可能被改过，已拒绝导入");
+                    return ret.toString();
+                }
+                String badConfig = validateImportedConfig(inConfig);
+                if (badConfig != null) {
+                    ret.put("ok", false);
+                    ret.put("msg", "备份里的参数配置有问题，已拒绝导入：" + badConfig);
+                    return ret.toString();
+                }
 
                 // ① 先做保险备份（失败即中止，不留空窗）
                 String safetyName = "";
@@ -841,16 +1083,23 @@ public class FuelManager {
                 }
 
                 // ② 整体替换：先写流水，再写配置（config 内含归档与校准基底）
+                JSONArray prevRecords = getRecords(context);
                 if (!saveRecordsInternal(inRecords)) {
                     ret.put("ok", false);
                     ret.put("msg", "写入流水失败，当前数据未变，请重试");
                     return ret.toString();
                 }
                 if (inConfig != null) {
-                    try {
-                        saveConfig(context, inConfig);
-                    } catch (Throwable t) {
-                        Log.e(TAG, "导入时写 config 失败: " + t.getMessage());
+                    // 配置写失败必须回滚流水：否则流水是新的、归档基底还是旧的，
+                    // 统计页就出现「流水与年度归档对不上」的分裂状态。
+                    if (!saveConfig(context, inConfig)) {
+                        Log.e(TAG, "导入时写配置失败，回滚流水到导入前状态");
+                        if (!saveRecordsInternal(prevRecords)) {
+                            Log.e(TAG, "导入回滚流水失败，当前台账可能不完整，请用保险备份恢复");
+                        }
+                        ret.put("ok", false);
+                        ret.put("msg", "写入参数配置失败，已回滚到导入前状态，请重试");
+                        return ret.toString();
                     }
                 }
 
@@ -873,29 +1122,57 @@ public class FuelManager {
 
     /**
      * 将溢出淘汰的记录归档至月度历史基底 (防止超限滚动导致月度总额缩水)
+     *
+     * @return true 表示基底已真正落盘；false 表示归档失败，调用方必须中止本次新增，
+     *         否则那笔旧记录会「从流水里消失、也没进基底」，等于静默丢钱。
      */
-    public static void archiveToMonthlyBase(Context context, String monthKey, double paid, double liters) {
-        try {
-            JSONObject cfg = getConfig(context);
-            JSONObject bases = cfg.optJSONObject("monthly_bases");
-            if (bases == null) bases = new JSONObject();
-            JSONObject mBase = bases.optJSONObject(monthKey);
-            if (mBase == null) mBase = new JSONObject();
-            mBase.put("base_paid", Math.round((mBase.optDouble("base_paid", 0.0) + paid) * 100.0) / 100.0);
-            mBase.put("base_liters", Math.round((mBase.optDouble("base_liters", 0.0) + liters) * 10.0) / 10.0);
-            mBase.put("base_count", mBase.optInt("base_count", 0) + 1);
-            bases.put(monthKey, mBase);
-            cfg.put("monthly_bases", bases);
-            saveConfig(context, cfg);
-        } catch (Throwable ignored) {}
+    public static boolean archiveToMonthlyBase(Context context, String monthKey, double paid, double liters) {
+        synchronized (LOCK) {
+            try {
+                JSONObject cfg = getConfig(context);
+                JSONObject bases = cfg.optJSONObject("monthly_bases");
+                if (bases == null) bases = new JSONObject();
+                JSONObject mBase = bases.optJSONObject(monthKey);
+                if (mBase == null) mBase = new JSONObject();
+                // 金额以「分」、升数以「毫升」整数累加，避免逐年浮点漂移
+                long paidCents = mBase.optLong("base_paid_cents", Math.round(mBase.optDouble("base_paid", 0.0) * 100.0))
+                        + Math.round(paid * 100.0);
+                long litersMl = mBase.optLong("base_liters_ml", Math.round(mBase.optDouble("base_liters", 0.0) * 1000.0))
+                        + Math.round(liters * 1000.0);
+                mBase.put("base_paid_cents", paidCents);
+                mBase.put("base_liters_ml", litersMl);
+                mBase.put("base_paid", paidCents / 100.0);
+                mBase.put("base_liters", Math.round(litersMl / 100.0) / 10.0);
+                mBase.put("base_count", mBase.optInt("base_count", 0) + 1);
+                bases.put(monthKey, mBase);
+                cfg.put("monthly_bases", bases);
+                if (!saveConfig(context, cfg)) {
+                    Log.e(TAG, "归档月度基底失败（配置未落盘）: " + monthKey);
+                    return false;
+                }
+                return true;
+            } catch (Throwable t) {
+                Log.e(TAG, "归档月度基底异常: " + t.getMessage());
+                return false;
+            }
+        }
     }
 
     /**
      * 新增一条加油记录 (自动执行 MAX_LOCAL_RECORDS = 120 轻量化滑动窗口滚动淘汰，多余的最旧记录自动固化至月度基底)
+     *
+     * 写入顺序刻意做成「先流水、后基底」：流水落盘失败就整笔中止，基底还没动过；
+     * 反过来先固化基底再写流水，一旦流水写失败，同一笔加油会被基底和流水各记一次，金额翻倍。
+     * 流水写成功后若基底固化失败，则把刚写入的流水回滚回原样，绝不留下半笔账。
      */
     public static boolean addRecord(Context context, JSONObject record) {
         synchronized (LOCK) {
             try {
+                // 台账文件已损坏时一律中止：此刻写任何东西都会把仅存的原始内容彻底覆盖
+                if (isRecordsCorrupted()) {
+                    Log.e(TAG, "台账文件已损坏，拒绝新增记录以免覆盖历史数据");
+                    return false;
+                }
                 if (!record.has("id") || record.optLong("id", 0) <= 0) {
                     record.put("id", System.currentTimeMillis());
                 }
@@ -917,24 +1194,36 @@ public class FuelManager {
                 }
                 JSONArray current = getRecords(context);
                 JSONArray updated = new JSONArray();
+                // 被滑动窗口挤出去的旧记录，先攒着，等流水真正落盘后再固化进基底
+                java.util.List<JSONObject> overflow = new java.util.ArrayList<>();
                 // 新记录插在最前
                 updated.put(record);
                 for (int i = 0; i < current.length(); i++) {
                     JSONObject item = current.getJSONObject(i);
                     // 车机本地滑动窗口截断淘汰：保留最新 120 条，多余的最旧记录自动固化到月度历史基底
                     if (updated.length() >= MAX_LOCAL_RECORDS) {
-                        String d = item.optString("date", "");
-                        String mKey = d.length() >= 7 ? d.substring(0, 7) : "近期";
-                        archiveToMonthlyBase(context, mKey, item.optDouble("actual_paid", 0.0), item.optDouble("liters", 0.0));
+                        overflow.add(item);
                     } else {
                         updated.put(item);
                     }
                 }
-                boolean ok = saveRecordsInternal(updated);
-                if (ok) {
-                    AppLogger.i("行程油耗", "成功记录一笔加油台账: " + record.optDouble("liters") + "L (¥" + record.optDouble("actual_paid") + ")，当前本地保留: " + updated.length() + "/" + MAX_LOCAL_RECORDS);
+                // ① 先写流水：失败即整笔中止，基底分文未动
+                if (!saveRecordsInternal(updated)) {
+                    Log.e(TAG, "写入加油流水失败，本次记账已中止，历史数据未被改动");
+                    return false;
                 }
-                return ok;
+                // ② 再固化淘汰记录：失败则把流水回滚，避免旧记录既不在流水也没进基底
+                for (JSONObject item : overflow) {
+                    String d = item.optString("date", "");
+                    String mKey = d.length() >= 7 ? d.substring(0, 7) : "近期";
+                    if (!archiveToMonthlyBase(context, mKey, item.optDouble("actual_paid", 0.0), item.optDouble("liters", 0.0))) {
+                        Log.e(TAG, "淘汰记录归档失败，已回滚本次记账，原台账保持不变");
+                        saveRecordsInternal(current);
+                        return false;
+                    }
+                }
+                AppLogger.i("行程油耗", "成功记录一笔加油台账: " + record.optDouble("liters") + "L (¥" + record.optDouble("actual_paid") + ")，当前本地保留: " + updated.length() + "/" + MAX_LOCAL_RECORDS);
+                return true;
             } catch (Throwable t) {
                 Log.e(TAG, "新增加油台账失败: " + t.getMessage());
                 return false;
@@ -950,6 +1239,10 @@ public class FuelManager {
             try {
                 long targetId = updatedRecord.optLong("id", 0);
                 if (targetId <= 0) return false;
+                if (isRecordsCorrupted()) {
+                    Log.e(TAG, "台账文件已损坏，拒绝修改记录以免覆盖历史数据");
+                    return false;
+                }
 
                 JSONArray current = getRecords(context);
                 JSONArray updated = new JSONArray();
@@ -983,6 +1276,10 @@ public class FuelManager {
     public static boolean deleteRecord(Context context, long recordId) {
         synchronized (LOCK) {
             try {
+                if (isRecordsCorrupted()) {
+                    Log.e(TAG, "台账文件已损坏，拒绝删除记录以免覆盖历史数据");
+                    return false;
+                }
                 JSONArray current = getRecords(context);
                 JSONArray updated = new JSONArray();
                 boolean found = false;
@@ -1035,7 +1332,11 @@ public class FuelManager {
                     JSONObject bases = cfg.optJSONObject("monthly_bases");
                     if (bases != null && bases.has(month)) {
                         bases.remove(month);
-                        saveConfig(context, cfg);
+                        // 基底清理失败就中止：否则流水清了、基底还留着，统计页会出现「没记录却有金额」
+                        if (!saveConfig(context, cfg)) {
+                            Log.e(TAG, "清理 " + month + " 月度基底失败，已中止清空，流水保持不变");
+                            return false;
+                        }
                     }
                 }
                 boolean ok = saveRecordsInternal(updated);
@@ -1062,7 +1363,10 @@ public class FuelManager {
                 if (archives != null && archives.has(year)) {
                     archives.remove(year);
                     cfg.put("yearly_archives", archives);
-                    saveConfig(context, cfg);
+                    if (!saveConfig(context, cfg)) {
+                        Log.e(TAG, "清空【" + year + "】年度归档失败：配置未落盘，归档数据仍在");
+                        return false;
+                    }
                     AppLogger.i("行程油耗", "已清空【" + year + "】年度历史归档");
                     return true;
                 }
@@ -1106,9 +1410,15 @@ public class FuelManager {
 
                 mBase.put("base_paid", diffPaid);
                 mBase.put("base_liters", diffLiters);
+                // 校准直接改写基底，同步把整数累加口径也重算一遍，避免与旧口径打架
+                mBase.put("base_paid_cents", Math.round(diffPaid * 100.0));
+                mBase.put("base_liters_ml", Math.round(diffLiters * 1000.0));
                 bases.put(month, mBase);
                 cfg.put("monthly_bases", bases);
-                saveConfig(context, cfg);
+                if (!saveConfig(context, cfg)) {
+                    Log.e(TAG, "月度校准保存失败：配置未落盘，校准未生效");
+                    return false;
+                }
                 AppLogger.i("行程油耗", "已手动校准 " + month + " 月度总额为: ¥" + totalPaid + ", " + totalLiters + "L");
                 return true;
             } catch (Throwable t) {
@@ -1124,12 +1434,19 @@ public class FuelManager {
     public static boolean clearRecords(Context context) {
         synchronized (LOCK) {
             try {
+                // 基底清不掉就整体中止：流水空了基底还在，统计页会冒出「没记录却有金额」
                 JSONObject cfg = getConfig(context);
                 if (cfg.has("monthly_bases")) {
                     cfg.remove("monthly_bases");
-                    saveConfig(context, cfg);
+                    if (!saveConfig(context, cfg)) {
+                        Log.e(TAG, "清空月度基底失败，已中止清空，流水与基底均保持不变");
+                        return false;
+                    }
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                Log.e(TAG, "清空月度基底异常，已中止清空: " + t.getMessage());
+                return false;
+            }
             boolean ok = saveRecordsInternal(new JSONArray());
             if (ok) {
                 AppLogger.i("行程油耗", "已清空所有加油流水台账及历史基底");
@@ -1145,10 +1462,11 @@ public class FuelManager {
         JSONObject stats = new JSONObject();
         try {
             int len = records.length();
-            double totalPaid = 0.0;
-            double totalOriginal = 0.0;
-            double totalSaved = 0.0;
-            double totalLiters = 0.0;
+            // 金额按分、升数按毫升整数累加，避免长期浮点漂移（只在输出那一刻换算）
+            long totalPaidCents = 0L;
+            long totalOriginalCents = 0L;
+            long totalSavedCents = 0L;
+            long totalLitersMl = 0L;
             int fullCount = 0;
 
             for (int i = 0; i < len; i++) {
@@ -1156,20 +1474,22 @@ public class FuelManager {
                 double paid = r.optDouble("actual_paid", r.optDouble("amount", 0.0));
                 double coupon = r.optDouble("coupon", 0.0);
                 double l = r.optDouble("liters", 0.0);
-                totalPaid += paid;
-                totalSaved += coupon;
-                totalOriginal += (paid + coupon);
-                totalLiters += l;
+                long paidCents = Math.round(paid * 100.0);
+                long couponCents = Math.round(coupon * 100.0);
+                totalPaidCents += paidCents;
+                totalSavedCents += couponCents;
+                totalOriginalCents += paidCents + couponCents;
+                totalLitersMl += Math.round(l * 1000.0);
                 if (r.optBoolean("is_full", false)) {
                     fullCount++;
                 }
             }
 
             stats.put("total_records", len);
-            stats.put("total_spend", Math.round(totalPaid * 100.0) / 100.0);
-            stats.put("total_original", Math.round(totalOriginal * 100.0) / 100.0);
-            stats.put("total_saved", Math.round(totalSaved * 100.0) / 100.0);
-            stats.put("total_liters", Math.round(totalLiters * 10.0) / 10.0);
+            stats.put("total_spend", totalPaidCents / 100.0);
+            stats.put("total_original", totalOriginalCents / 100.0);
+            stats.put("total_saved", totalSavedCents / 100.0);
+            stats.put("total_liters", Math.round(totalLitersMl / 100.0) / 10.0);
             stats.put("full_count", fullCount);
 
             // ------------------- 油耗核算引擎（三条路径） -------------------
@@ -1341,8 +1661,12 @@ public class FuelManager {
                         JSONObject mObj = new JSONObject();
                         mObj.put("month", mKey);
                         mObj.put("count", b.optInt("base_count", 0));
-                        mObj.put("total_paid", b.optDouble("base_paid", 0.0));
-                        mObj.put("total_liters", b.optDouble("base_liters", 0.0));
+                        long basePaidCents = b.optLong("base_paid_cents", Math.round(b.optDouble("base_paid", 0.0) * 100.0));
+                        long baseLitersMl = b.optLong("base_liters_ml", Math.round(b.optDouble("base_liters", 0.0) * 1000.0));
+                        mObj.put("paid_cents", basePaidCents);
+                        mObj.put("liters_ml", baseLitersMl);
+                        mObj.put("total_paid", basePaidCents / 100.0);
+                        mObj.put("total_liters", Math.round(baseLitersMl / 100.0) / 10.0);
                         mObj.put("archived_count", b.optInt("base_count", 0));
                         map.put(mKey, mObj);
                     }
@@ -1373,16 +1697,25 @@ public class FuelManager {
                 double p = r.optDouble("actual_paid", r.optDouble("amount", 0.0));
                 double coup = r.optDouble("coupon", 0.0);
                 double l = r.optDouble("liters", 0.0);
-                double currentPaid = mObj.optDouble("total_paid", 0.0) + p;
-                double currentSaved = mObj.optDouble("total_saved", 0.0) + coup;
-                double currentOriginal = mObj.optDouble("total_original", 0.0) + (p + coup);
-                double currentLiters = mObj.optDouble("total_liters", 0.0) + l;
+                // 金额按分、升数按毫升整数累加，只在输出那一刻换算，避免长期浮点漂移
+                long paidCents = mObj.optLong("paid_cents", Math.round(mObj.optDouble("total_paid", 0.0) * 100.0))
+                        + Math.round(p * 100.0);
+                long savedCents = mObj.optLong("saved_cents", Math.round(mObj.optDouble("total_saved", 0.0) * 100.0))
+                        + Math.round(coup * 100.0);
+                long originalCents = mObj.optLong("original_cents", Math.round(mObj.optDouble("total_original", 0.0) * 100.0))
+                        + Math.round((p + coup) * 100.0);
+                long litersMl = mObj.optLong("liters_ml", Math.round(mObj.optDouble("total_liters", 0.0) * 1000.0))
+                        + Math.round(l * 1000.0);
 
                 mObj.put("count", c);
-                mObj.put("total_paid", Math.round(currentPaid * 100.0) / 100.0);
-                mObj.put("total_saved", Math.round(currentSaved * 100.0) / 100.0);
-                mObj.put("total_original", Math.round(currentOriginal * 100.0) / 100.0);
-                mObj.put("total_liters", Math.round(currentLiters * 10.0) / 10.0);
+                mObj.put("paid_cents", paidCents);
+                mObj.put("saved_cents", savedCents);
+                mObj.put("original_cents", originalCents);
+                mObj.put("liters_ml", litersMl);
+                mObj.put("total_paid", paidCents / 100.0);
+                mObj.put("total_saved", savedCents / 100.0);
+                mObj.put("total_original", originalCents / 100.0);
+                mObj.put("total_liters", Math.round(litersMl / 100.0) / 10.0);
             }
 
             // 按月份降序排序 (最新月份排最前)
@@ -1411,8 +1744,8 @@ public class FuelManager {
         synchronized (LOCK) {
             try {
                 String currentYear = new SimpleDateFormat("yyyy", Locale.getDefault()).format(new Date());
-                File recordsFile = new File(getFuelDir(), FILE_RECORDS);
-                if (!recordsFile.exists() || recordsFile.length() == 0) return;
+                File recordsFile = fuelFile(FILE_RECORDS);
+                if (recordsFile == null || !recordsFile.exists() || recordsFile.length() == 0) return;
 
                 String content = readFileContent(recordsFile);
                 if (content == null || content.isEmpty()) return;
@@ -1467,8 +1800,12 @@ public class FuelManager {
                         double odo = r.optDouble("odo", 0.0);
                         boolean isFull = r.optBoolean("is_full", false);
 
-                        double totPaid = yArchive.optDouble("total_paid", 0.0) + paid;
-                        double totLit = yArchive.optDouble("total_liters", 0.0) + liters;
+                        // 金额按「分」、升数按「毫升」做整数累加，只在落盘那一刻换算回小数，
+                        // 避免逐年滚雪球式的浮点舍入漂移（分/升级误差会被记录数放大）。
+                        long paidCents = yArchive.optLong("total_paid_cents", Math.round(yArchive.optDouble("total_paid", 0.0) * 100.0))
+                                + Math.round(paid * 100.0);
+                        long litersMl = yArchive.optLong("total_liters_ml", Math.round(yArchive.optDouble("total_liters", 0.0) * 1000.0))
+                                + Math.round(liters * 1000.0);
                         int cnt = yArchive.optInt("count", 0) + 1;
                         int fullCnt = yArchive.optInt("full_count", 0) + (isFull ? 1 : 0);
 
@@ -1479,8 +1816,10 @@ public class FuelManager {
                             if (maxOdo <= 0 || odo > maxOdo) maxOdo = odo;
                         }
 
-                        yArchive.put("total_paid", Math.round(totPaid * 100.0) / 100.0);
-                        yArchive.put("total_liters", Math.round(totLit * 10.0) / 10.0);
+                        yArchive.put("total_paid_cents", paidCents);
+                        yArchive.put("total_liters_ml", litersMl);
+                        yArchive.put("total_paid", paidCents / 100.0);
+                        yArchive.put("total_liters", Math.round(litersMl / 100.0) / 10.0);
                         yArchive.put("count", cnt);
                         yArchive.put("full_count", fullCnt);
                         if (minOdo > 0) yArchive.put("min_odo", minOdo);
@@ -1494,12 +1833,20 @@ public class FuelManager {
                         if (mData == null) {
                             mData = new JSONObject();
                             mData.put("month", monthKey);
+                            mData.put("paid_cents", 0L);
+                            mData.put("liters_ml", 0L);
                             mData.put("paid", 0.0);
                             mData.put("liters", 0.0);
                             mData.put("count", 0);
                         }
-                        mData.put("paid", Math.round((mData.optDouble("paid", 0.0) + paid) * 100.0) / 100.0);
-                        mData.put("liters", Math.round((mData.optDouble("liters", 0.0) + liters) * 10.0) / 10.0);
+                        long mPaidCents = mData.optLong("paid_cents", Math.round(mData.optDouble("paid", 0.0) * 100.0))
+                                + Math.round(paid * 100.0);
+                        long mLitersMl = mData.optLong("liters_ml", Math.round(mData.optDouble("liters", 0.0) * 1000.0))
+                                + Math.round(liters * 1000.0);
+                        mData.put("paid_cents", mPaidCents);
+                        mData.put("liters_ml", mLitersMl);
+                        mData.put("paid", mPaidCents / 100.0);
+                        mData.put("liters", Math.round(mLitersMl / 100.0) / 10.0);
                         mData.put("count", mData.optInt("count", 0) + 1);
                         months.put(monthKey, mData);
                         yArchive.put("months", months);
@@ -1538,8 +1885,14 @@ public class FuelManager {
                                         double bLit = b.optDouble("base_liters", 0.0);
                                         int bCnt = b.optInt("base_count", 0);
 
-                                        yArchive.put("total_paid", Math.round((yArchive.optDouble("total_paid", 0.0) + bPaid) * 100.0) / 100.0);
-                                        yArchive.put("total_liters", Math.round((yArchive.optDouble("total_liters", 0.0) + bLit) * 10.0) / 10.0);
+                                        long bPaidCents = yArchive.optLong("total_paid_cents", Math.round(yArchive.optDouble("total_paid", 0.0) * 100.0))
+                                                + b.optLong("base_paid_cents", Math.round(bPaid * 100.0));
+                                        long bLitersMl = yArchive.optLong("total_liters_ml", Math.round(yArchive.optDouble("total_liters", 0.0) * 1000.0))
+                                                + b.optLong("base_liters_ml", Math.round(bLit * 1000.0));
+                                        yArchive.put("total_paid_cents", bPaidCents);
+                                        yArchive.put("total_liters_ml", bLitersMl);
+                                        yArchive.put("total_paid", bPaidCents / 100.0);
+                                        yArchive.put("total_liters", Math.round(bLitersMl / 100.0) / 10.0);
                                         yArchive.put("count", yArchive.optInt("count", 0) + bCnt);
 
                                         JSONObject months = yArchive.optJSONObject("months");
@@ -1548,12 +1901,20 @@ public class FuelManager {
                                         if (mData == null) {
                                             mData = new JSONObject();
                                             mData.put("month", mKey);
+                                            mData.put("paid_cents", 0L);
+                                            mData.put("liters_ml", 0L);
                                             mData.put("paid", 0.0);
                                             mData.put("liters", 0.0);
                                             mData.put("count", 0);
                                         }
-                                        mData.put("paid", Math.round((mData.optDouble("paid", 0.0) + bPaid) * 100.0) / 100.0);
-                                        mData.put("liters", Math.round((mData.optDouble("liters", 0.0) + bLit) * 10.0) / 10.0);
+                                        long mbPaidCents = mData.optLong("paid_cents", Math.round(mData.optDouble("paid", 0.0) * 100.0))
+                                                + b.optLong("base_paid_cents", Math.round(bPaid * 100.0));
+                                        long mbLitersMl = mData.optLong("liters_ml", Math.round(mData.optDouble("liters", 0.0) * 1000.0))
+                                                + b.optLong("base_liters_ml", Math.round(bLit * 1000.0));
+                                        mData.put("paid_cents", mbPaidCents);
+                                        mData.put("liters_ml", mbLitersMl);
+                                        mData.put("paid", mbPaidCents / 100.0);
+                                        mData.put("liters", Math.round(mbLitersMl / 100.0) / 10.0);
                                         mData.put("count", mData.optInt("count", 0) + bCnt);
                                         months.put(mKey, mData);
                                         yArchive.put("months", months);
@@ -1744,15 +2105,56 @@ public class FuelManager {
     }
 
     /**
-     * 辅助工具: 写入文件内容 (覆盖写)
+     * 辅助工具: 原子写入文件内容 (临时文件 + 刷盘 + 改名替换)
+     *
+     * 绝不允许「原地截断重写」：那样一旦写到一半车机掉电或进程被杀，
+     * 目标文件就被截成空或半截 JSON，整个油耗台账当场报废。
+     * 这里先把完整内容写进 .tmp 并 fsync，确认落盘后再用 rename 原子替换目标，
+     * 任何时刻掉电，目标文件要么是旧的完整版、要么是新的完整版。
      */
     private static void writeFileContent(File f, String content) throws Exception {
-        FileOutputStream fos = new FileOutputStream(f, false);
-        OutputStreamWriter osw = new OutputStreamWriter(fos, StandardCharsets.UTF_8);
-        osw.write(content);
-        osw.flush();
-        fos.getFD().sync();
-        osw.close();
-        fos.close();
+        File parent = f.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw new java.io.IOException("无法创建目录: " + parent.getAbsolutePath());
+        }
+        File tmp = new File(f.getAbsolutePath() + ".tmp");
+        FileOutputStream fos = new FileOutputStream(tmp, false);
+        try {
+            OutputStreamWriter osw = new OutputStreamWriter(fos, StandardCharsets.UTF_8);
+            osw.write(content);
+            osw.flush();
+            fos.getFD().sync();
+            osw.close();
+        } catch (Throwable t) {
+            try { fos.close(); } catch (Throwable ignored) {}
+            // 失败时把半截临时文件清掉，绝不留在目录里冒充数据
+            if (tmp.exists() && !tmp.delete()) {
+                Log.w(TAG, "临时文件清理失败: " + tmp.getAbsolutePath());
+            }
+            throw t;
+        }
+        if (!tmp.renameTo(f)) {
+            // 个别存储介质上 rename 覆盖会失败，退回「先删旧再改名」并保留旧版备份
+            File bak = new File(f.getAbsolutePath() + ".bak");
+            if (f.exists() && f.renameTo(bak)) {
+                if (!tmp.renameTo(f)) {
+                    if (bak.exists() && !bak.renameTo(f)) {
+                        Log.e(TAG, "原子替换失败且旧版回滚失败: " + f.getAbsolutePath());
+                    }
+                    if (tmp.exists() && !tmp.delete()) {
+                        Log.w(TAG, "临时文件清理失败: " + tmp.getAbsolutePath());
+                    }
+                    throw new java.io.IOException("原子替换失败: " + f.getAbsolutePath());
+                }
+                if (bak.exists() && !bak.delete()) {
+                    Log.w(TAG, "旧版备份清理失败: " + bak.getAbsolutePath());
+                }
+            } else {
+                if (tmp.exists() && !tmp.delete()) {
+                    Log.w(TAG, "临时文件清理失败: " + tmp.getAbsolutePath());
+                }
+                throw new java.io.IOException("原子替换失败: " + f.getAbsolutePath());
+            }
+        }
     }
 }

@@ -16,9 +16,10 @@
             :class="[
               'text-[14px] px-3 py-1 rounded-full font-extrabold border',
               updateInfo.is_beta 
-                ? 'bg-rose-500/20 border-rose-500 text-rose-400' 
+                ? 'bg-car-item border-car-border text-car-text' 
                 : 'bg-car-card border-2 border-car-accent text-car-text font-black'
             ]"
+            :style="updateInfo.is_beta ? { color: 'var(--status-err)', borderColor: 'var(--status-err)' } : null"
           >
             v{{ updateInfo.version }}
           </span>
@@ -123,7 +124,7 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import ModalWrapper from './ModalWrapper.vue';
-import { store, bridge, showToast } from '../../store';
+import { bridge, showToast } from '../../store';
 
 const showModal = ref(false);
 const updateInfo = ref(null);
@@ -150,12 +151,10 @@ onMounted(() => {
     
     // 如果显式关闭了自动检测更新，且本次是前台静默探针触发，则不弹窗
     if (autoCheck === 'false' && !isManual) {
-      console.log('用户已在设置中关闭自动检测更新，静默跳过弹窗');
       return;
     }
     // 如果当前版本被用户标记为“不再提醒”，且非手动点击检查更新，跳过弹窗
     if (ignoredVer === String(info.version) && !isManual) {
-      console.log(`版本 v${info.version} 已被用户设置为不再提醒，跳过弹窗`);
       return;
     }
 

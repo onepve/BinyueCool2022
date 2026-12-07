@@ -163,7 +163,7 @@ public class AutoPilotManager {
                                         if (ok) {
                                             Toast.makeText(context, "【注入就绪】请点击【应用】使兔子时钟主题生效！", Toast.LENGTH_LONG).show();
                                         } else {
-                                            Toast.makeText(context, "主题替换失败，请重试！", Toast.LENGTH_LONG).show();
+                                            Toast.makeText(context, "主题替换失败，请重新打开一次车机主题界面即可恢复原厂时钟", Toast.LENGTH_LONG).show();
                                         }
                                     }
                                 });
@@ -190,7 +190,9 @@ public class AutoPilotManager {
             mainHandler.removeCallbacks(countdownRunnable);
             countdownRunnable = null;
         }
-        hideHudOverlay();
+        // 【2026-12-07】原 hideHudOverlay() 调用已移除：
+        //   该方法连同其重启按钮界面（showHudOverlay）在上一轮已整体删除，
+        //   车主确认车机长按音量键可硬重启，助手不再提供重启相关操作。
         if (context != null) {
             try {
                 android.content.SharedPreferences prefs = context.getSharedPreferences("rabbit_theme_prefs", Context.MODE_PRIVATE);
@@ -269,7 +271,7 @@ public class AutoPilotManager {
                                                     callback.onSuccess(targetApk.getName());
                                                 }
                                             } else {
-                                                Toast.makeText(context, "兔子主题覆盖写入失败，请检查机身存储权限！", Toast.LENGTH_LONG).show();
+                                                Toast.makeText(context, "兔子主题覆盖写入失败，请重新打开一次车机主题界面即可恢复原厂时钟", Toast.LENGTH_LONG).show();
                                                 if (callback != null) {
                                                     callback.onError("覆盖失败");
                                                 }
@@ -298,224 +300,6 @@ public class AutoPilotManager {
         }
     }
 
-    /**
-     * 展现座舱超大号全景 HUD 悬浮提示横条
-     * 100% 纯文字与 0 Emoji，右侧常驻大号实体重启按键
-     */
-    @SuppressLint("RtlHardcoded")
-    private void showHudOverlay(final Context context, final String apkName) {
-        mainHandler.post(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
-                    if (windowManager == null) return;
-
-                    if (hudOverlayView != null) {
-                        try {
-                            windowManager.removeView(hudOverlayView);
-                        } catch (Exception ignored) {}
-                    }
-
-                    int layoutType = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                            ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                            : WindowManager.LayoutParams.TYPE_PHONE;
-
-                    WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                            WindowManager.LayoutParams.MATCH_PARENT,
-                            WindowManager.LayoutParams.WRAP_CONTENT,
-                            layoutType,
-                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                            PixelFormat.TRANSLUCENT
-                    );
-                    params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-                    params.y = dp2px(context, 12);
-
-                    // Build HUGE HUD Root Layout
-                    LinearLayout root = new LinearLayout(context);
-                    root.setOrientation(LinearLayout.HORIZONTAL);
-                    root.setGravity(Gravity.CENTER_VERTICAL);
-                    root.setPadding(dp2px(context, 24), dp2px(context, 14), dp2px(context, 24), dp2px(context, 14));
-
-                    // Background: Dark Slate with Teal/Cyan Border
-                    GradientDrawable bg = new GradientDrawable();
-                    bg.setColor(Color.parseColor("#F50B1120"));
-                    bg.setCornerRadius(dp2px(context, 16));
-                    bg.setStroke(dp2px(context, 3), Color.parseColor("#00AEB9"));
-                    root.setBackground(bg);
-
-                    // Left Tag: 純文字 [向导] 胶囊
-                    TextView tvBadge = new TextView(context);
-                    tvBadge.setText("向导");
-                    tvBadge.setTextSize(16);
-                    tvBadge.setTextColor(Color.parseColor("#00AEB9"));
-                    tvBadge.setTypeface(Typeface.DEFAULT_BOLD);
-                    tvBadge.setPadding(dp2px(context, 12), dp2px(context, 6), dp2px(context, 12), dp2px(context, 6));
-                    GradientDrawable badgeBg = new GradientDrawable();
-                    badgeBg.setColor(Color.parseColor("#1A00AEB9"));
-                    badgeBg.setCornerRadius(dp2px(context, 8));
-                    badgeBg.setStroke(dp2px(context, 1.5f), Color.parseColor("#00AEB9"));
-                    tvBadge.setBackground(badgeBg);
-                    root.addView(tvBadge);
-
-                    // Middle Text Column (Huge, Bold, High Contrast)
-                    LinearLayout textBox = new LinearLayout(context);
-                    textBox.setOrientation(LinearLayout.VERTICAL);
-                    LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
-                    textLp.setMargins(dp2px(context, 18), 0, dp2px(context, 16), 0);
-                    textBox.setLayoutParams(textLp);
-
-                    TextView tvTitle = new TextView(context);
-                    tvTitle.setText("步骤 1/2: 请在下方点击【屏保时钟】-> 选【兔子时钟】并点击【应用】");
-                    tvTitle.setTextSize(22);
-                    tvTitle.setTextColor(Color.WHITE);
-                    tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
-                    textBox.addView(tvTitle);
-
-                    TextView tvDesc = new TextView(context);
-                    tvDesc.setText("说明：车机提示“应用成功”或“应用失败”均已生效！应用后请点击右侧【立即重启】");
-                    tvDesc.setTextSize(15);
-                    tvDesc.setTextColor(Color.parseColor("#38BDF8"));
-                    tvDesc.setTypeface(Typeface.DEFAULT_BOLD);
-                    tvDesc.setPadding(0, dp2px(context, 4), 0, 0);
-                    textBox.addView(tvDesc);
-
-                    root.addView(textBox);
-
-                    // Right Action Buttons Box
-                    LinearLayout btnBox = new LinearLayout(context);
-                    btnBox.setOrientation(LinearLayout.HORIZONTAL);
-                    btnBox.setGravity(Gravity.CENTER_VERTICAL);
-
-                    // 1. Soft Reboot (Primary Action Button)
-                    Button btnSoft = new Button(context);
-                    btnSoft.setText("我已应用，立即重启车机");
-                    btnSoft.setTextSize(17);
-                    btnSoft.setTextColor(Color.WHITE);
-                    btnSoft.setTypeface(Typeface.DEFAULT_BOLD);
-                    btnSoft.setPadding(dp2px(context, 20), dp2px(context, 6), dp2px(context, 20), dp2px(context, 6));
-                    GradientDrawable softBg = new GradientDrawable();
-                    softBg.setColor(Color.parseColor("#0284C7"));
-                    softBg.setCornerRadius(dp2px(context, 10));
-                    softBg.setStroke(dp2px(context, 2), Color.parseColor("#38BDF8"));
-                    btnSoft.setBackground(softBg);
-                    btnSoft.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            hideHudOverlay();
-                            isRunning = false;
-                            Toast.makeText(context, "正在执行一键重启车机...", Toast.LENGTH_SHORT).show();
-                            SystemUtils.executePrivileged(context, "reboot || svc power reboot");
-                        }
-                    });
-                    LinearLayout.LayoutParams softLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp2px(context, 56));
-                    softLp.setMargins(0, 0, dp2px(context, 10), 0);
-                    btnSoft.setLayoutParams(softLp);
-                    btnBox.addView(btnSoft);
-
-                    // 2. Hard Reboot (Cold Restart Button)
-                    Button btnHard = new Button(context);
-                    btnHard.setText("完整硬重启");
-                    btnHard.setTextSize(15);
-                    btnHard.setTextColor(Color.parseColor("#CBD5E1"));
-                    btnHard.setTypeface(Typeface.DEFAULT_BOLD);
-                    btnHard.setPadding(dp2px(context, 14), dp2px(context, 6), dp2px(context, 14), dp2px(context, 6));
-                    GradientDrawable hardBg = new GradientDrawable();
-                    hardBg.setColor(Color.parseColor("#1E293B"));
-                    hardBg.setCornerRadius(dp2px(context, 10));
-                    hardBg.setStroke(dp2px(context, 1.5f), Color.parseColor("#475569"));
-                    btnHard.setBackground(hardBg);
-                    btnHard.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            hideHudOverlay();
-                            isRunning = false;
-                            Toast.makeText(context, "正在执行车机硬件冷重启...", Toast.LENGTH_SHORT).show();
-                            SystemUtils.executePrivileged(context, "reboot || svc power reboot");
-                        }
-                    });
-                    LinearLayout.LayoutParams hardLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp2px(context, 56));
-                    hardLp.setMargins(0, 0, dp2px(context, 10), 0);
-                    btnHard.setLayoutParams(hardLp);
-                    btnBox.addView(btnHard);
-
-                    // 3. Cancel Button
-                    Button btnCancel = new Button(context);
-                    btnCancel.setText("退出向导");
-                    btnCancel.setTextSize(15);
-                    btnCancel.setTextColor(Color.WHITE);
-                    btnCancel.setTypeface(Typeface.DEFAULT_BOLD);
-                    btnCancel.setPadding(dp2px(context, 14), dp2px(context, 6), dp2px(context, 14), dp2px(context, 6));
-                    GradientDrawable cancelBg = new GradientDrawable();
-                    cancelBg.setColor(Color.parseColor("#DC2626"));
-                    cancelBg.setCornerRadius(dp2px(context, 10));
-                    cancelBg.setStroke(dp2px(context, 1.5f), Color.parseColor("#EF4444"));
-                    btnCancel.setBackground(cancelBg);
-                    btnCancel.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            cancel(context);
-                        }
-                    });
-                    LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp2px(context, 56));
-                    btnCancel.setLayoutParams(cancelLp);
-                    btnBox.addView(btnCancel);
-
-                    root.addView(btnBox);
-                    hudOverlayView = root;
-
-                    // Fallback for Window Types
-                    int[] types;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        types = new int[]{
-                                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                                WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
-                                WindowManager.LayoutParams.TYPE_PHONE
-                        };
-                    } else {
-                        types = new int[]{
-                                WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
-                                WindowManager.LayoutParams.TYPE_PHONE
-                        };
-                    }
-
-                    boolean added = false;
-                    for (int type : types) {
-                        params.type = type;
-                        try {
-                            windowManager.addView(hudOverlayView, params);
-                            added = true;
-                            break;
-                        } catch (Exception e) {
-                            Log.w(TAG, "HUD addView failed with type " + type + ": " + e.getMessage());
-                        }
-                    }
-
-                    if (!added) {
-                        Log.e(TAG, "All window types failed to add HUD!");
-                    }
-
-                } catch (Exception e) {
-                    Log.e(TAG, "showHudOverlay error: " + e.getMessage());
-                }
-            }
-        });
-    }
-
-    public void hideHudOverlay() {
-        mainHandler.post(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    if (windowManager != null && hudOverlayView != null) {
-                        windowManager.removeView(hudOverlayView);
-                        hudOverlayView = null;
-                    }
-                } catch (Exception ignored) {}
-            }
-        });
-    }
 
     /**
      * 全盘广度扫描车机 APK 安装包：涵盖 Download 目录、子目录、机身根目录及外接 U 盘，不做应用类型过滤

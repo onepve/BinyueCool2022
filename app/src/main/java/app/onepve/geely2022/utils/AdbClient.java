@@ -53,6 +53,20 @@ public class AdbClient {
     private static final int A_VERSION = 0x01000000;
     private static final int MAX_PAYLOAD = 4096;
 
+    // 【2026-12-07 M6/M7】协议与输出硬上限
+    /** 单个 ADB 数据包允许解析的上限；超过即「读完并丢弃」，绝不把未消费的字节留在流里 */
+    private static final int MAX_MESSAGE_PAYLOAD = 64 * 1024;
+    /** 声明长度超过此值视为协议头损坏，直接断开重连（避免被假长度拖进无底洞） */
+    private static final int MAX_DRAIN_PAYLOAD = 8 * 1024 * 1024;
+    /** 单条命令输出累计上限，防止 logcat -d / dumpsys 之类大输出把进程撑到 OOM */
+    private static final int MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+    /** 流式监听单行上限：无换行的超长行必须强制切分，否则行缓冲无限增长 */
+    private static final int MAX_LINE_BYTES = 64 * 1024;
+    /** 命令尾部追加的退出码标记：ADB shell 协议在 CLSE 时不给退出码，只能自己回显 */
+    private static final String EXIT_MARKER = "__GP_ADB_EXIT__";
+    /** 流式会话等待「握手 + 鉴权 + OPEN」完成的硬超时 */
+    private static final long STREAM_READY_TIMEOUT_MS = 5000L;
+
     // ASN.1 SHA-1 DigestInfo header (15 bytes)
     private static final byte[] SHA1_DIGEST_INFO = {
             0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14
@@ -62,11 +76,18 @@ public class AdbClient {
         public final boolean success;
         public final String output;
         public final String error;
+        /** 【2026-12-07 S3】命令真实退出码；-1 表示未取到（传输层失败 / 开关拦截等） */
+        public final int exitCode;
 
         public AdbResult(boolean success, String output, String error) {
+            this(success, output, error, -1);
+        }
+
+        public AdbResult(boolean success, String output, String error, int exitCode) {
             this.success = success;
             this.output = output != null ? output : "";
             this.error = error != null ? error : "";
+            this.exitCode = exitCode;
         }
     }
 
@@ -78,6 +99,8 @@ public class AdbClient {
         public int dataCheck;
         public int magic;
         public byte[] data;
+        /** 【2026-12-07 M6】payload 超过单包上限、已读完并丢弃（流保持同步，但内容丢失） */
+        public boolean oversize = false;
     }
 
     public static boolean isAdbPortOpen() {
@@ -108,6 +131,20 @@ public class AdbClient {
     }
 
     public static void closeAllConnections() {
+        // 【2026-12-07 M15 修复】原实现只关普通命令通道（sConnectionHolder），
+        //   完全不管 executeStream 建出来的独立 socket —— 车主关掉 ADB 总开关后，
+        //   正在跑的 `getevent -l` 按键监听仍然活着，继续往 WebView 推事件，总开关形同虚设。
+        AdbStreamSession[] streams;
+        synchronized (sStreamSessions) {
+            streams = sStreamSessions.toArray(new AdbStreamSession[0]);
+            sStreamSessions.clear();
+        }
+        for (AdbStreamSession session : streams) {
+            try {
+                session.stop();
+            } catch (Exception ignored) {
+            }
+        }
         synchronized (sConnLock) {
             if (sConnectionHolder != null) {
                 sConnectionHolder.close();
@@ -326,24 +363,38 @@ public class AdbClient {
                 return new AdbResult(false, "", "ADB 端口未开放 (5555)");
             }
         }
+        // 【2026-12-07 M8 部分修复】原实现把「整条命令 + 100ms 退避 + 重试」全部锁在 sConnLock 内，
+        //   前台应用探测（1500ms）、屏保（3000ms）、网络策略（600ms）等高频轮询方全部排在这一把锁上，
+        //   任一命令卡到 TIMEOUT_MS=5000 就把其他调用方一起拖死。
+        //   现在把重试前的退避 sleep 移出锁：锁只包住「建立/切换连接 + 单次命令收发」。
+        //   ⚠️ 仍未做完全并发：单条 TCP 连接上多路 stream 需要按 localId 分流调度，
+        //      属于协议层改造，本次不动，避免引入主链路不可用的风险。
+        Exception firstError;
         synchronized (sConnLock) {
             try {
                 return executeInternal(context, command);
             } catch (Exception e) {
-                // 如果当前复用通道因超时或休眠断开，立即做一次透明重连重试
+                firstError = e;
+                // 如果当前复用通道因超时或休眠断开，标记作废，等下重连
                 if (sConnectionHolder != null) {
                     sConnectionHolder.close();
                     sConnectionHolder = null;
                 }
-                try {
-                    Thread.sleep(100);
-                } catch (InterruptedException ignored) {}
-                try {
-                    return executeInternal(context, command);
-                } catch (Exception retryEx) {
-                    Log.e(TAG, "ADB execution error after retry: " + retryEx.getMessage(), retryEx);
-                    return new AdbResult(false, "", retryEx.getMessage());
-                }
+            }
+        }
+        // 退避必须在锁外：否则睡 100ms 期间所有其他调用方都排着队白等
+        try {
+            Thread.sleep(100);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new AdbResult(false, "", "ADB 执行被中断: " + firstError.getMessage());
+        }
+        synchronized (sConnLock) {
+            try {
+                return executeInternal(context, command);
+            } catch (Exception retryEx) {
+                Log.e(TAG, "ADB execution error after retry: " + retryEx.getMessage(), retryEx);
+                return new AdbResult(false, "", retryEx.getMessage());
             }
         }
     }
@@ -358,12 +409,20 @@ public class AdbClient {
         } else if (cleanCmd.startsWith("adb ")) {
             cleanCmd = cleanCmd.substring("adb ".length()).trim();
         }
-        String shellCmd = "shell:" + cleanCmd + "\0";
+        // 【2026-12-07 S3 修复】ADB 的 `shell:` 协议在 CLSE 时不给退出码，原实现因此
+        //   无条件 return success=true ——「命令不存在 / 权限拒绝 / 参数错误」全都报成功，
+        //   错误文本只是混在 output 里，上层（Wi-Fi/蓝牙/热点切换、桌面卡片编辑）据此
+        //   提示「已执行」但状态根本没变。
+        //   现在在命令尾部追加一行回显真实退出码，收到 CLSE 后解析出来，
+        //   success 只在 exitCode == 0 时为 true；标记行本身从 output 里剔除，
+        //   因此 probeAdbStatus 靠 output.contains("uid=") 的判定不受影响。
+        String shellCmd = "shell:" + cleanCmd + "\n" + "echo \"" + EXIT_MARKER + "$?\"\0";
         byte[] openPayload = shellCmd.getBytes(StandardCharsets.UTF_8);
         sendPacket(holder.out, A_OPEN, localId, 0, openPayload);
 
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         int remoteId = 0;
+        boolean truncated = false;
 
         while (true) {
             AdbMessage msg = readMessage(holder.in);
@@ -375,7 +434,19 @@ public class AdbClient {
                 remoteId = msg.arg0;
             } else if (msg.command == A_WRTE) {
                 if (msg.data != null && msg.data.length > 0) {
-                    outputStream.write(msg.data);
+                    // 【2026-12-07 M7 修复】输出累计硬上限，防止 logcat -d / dumpsys
+                    //   这类大输出把 ByteArrayOutputStream 撑到 OOM。超限后停止累积，
+                    //   但仍继续把后续包 ACK 掉，保证协议流不失步。
+                    if (outputStream.size() < MAX_OUTPUT_BYTES) {
+                        int room = MAX_OUTPUT_BYTES - outputStream.size();
+                        int n = Math.min(room, msg.data.length);
+                        outputStream.write(msg.data, 0, n);
+                        if (n < msg.data.length) {
+                            truncated = true;
+                        }
+                    } else {
+                        truncated = true;
+                    }
                 }
                 sendPacket(holder.out, A_OKAY, localId, remoteId, new byte[0]);
             } else if (msg.command == A_CLSE) {
@@ -384,8 +455,31 @@ public class AdbClient {
             }
         }
 
-        String output = outputStream.toString("UTF-8").trim();
-        return new AdbResult(true, output, "");
+        String raw = outputStream.toString("UTF-8").trim();
+        int exitCode = -1;
+        String output = raw;
+        int markerAt = raw.lastIndexOf(EXIT_MARKER);
+        if (markerAt >= 0) {
+            output = raw.substring(0, markerAt).trim();
+            String tail = raw.substring(markerAt + EXIT_MARKER.length()).trim();
+            try {
+                exitCode = Integer.parseInt(tail);
+            } catch (NumberFormatException e) {
+                // 回显被截断或混入杂字符：拿不到退出码就不能报成功。
+                exitCode = -1;
+            }
+        }
+
+        boolean success = exitCode == 0;
+        String error = "";
+        if (!success) {
+            error = exitCode < 0 ? "未取得命令退出码 (输出被截断或回显异常)" : "命令退出码 " + exitCode;
+        }
+        if (truncated) {
+            error = error.isEmpty() ? "输出超过 " + (MAX_OUTPUT_BYTES / (1024 * 1024)) + " MB 上限，已截断"
+                    : error + "；输出超过上限，已截断";
+        }
+        return new AdbResult(success, output, error, exitCode);
     }
 
     public interface AdbStreamCallback {
@@ -396,6 +490,11 @@ public class AdbClient {
     public static class AdbStreamSession {
         private final Socket socket;
         private volatile boolean stopped = false;
+        /** 【2026-12-07 S4】握手 + 鉴权 + shell 通道建立完成信号 */
+        private final java.util.concurrent.CountDownLatch readyLatch = new java.util.concurrent.CountDownLatch(1);
+        /** 【2026-12-07 S4】onComplete 只允许触发一次，避免「超时分支」与「后台线程」重复通知前端 */
+        private final java.util.concurrent.atomic.AtomicBoolean completed =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
 
         public AdbStreamSession(Socket socket) {
             this.socket = socket;
@@ -408,12 +507,40 @@ public class AdbClient {
                     socket.close();
                 } catch (Exception ignored) {}
             }
+            // 唤醒仍在等待握手结果的 executeStream，避免它白等到超时
+            readyLatch.countDown();
         }
 
         public boolean isStopped() {
             return stopped;
         }
+
+        /** 后台线程在 shell 通道真正建立（收到首个 OKAY）时调用 */
+        void markReady() {
+            readyLatch.countDown();
+        }
+
+        /** 等待握手 + 鉴权完成；返回 true 表示通道已建立，可以放心告诉调用方「监听已开启」 */
+        boolean awaitReady(long timeoutMs) {
+            try {
+                return readyLatch.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+
+        /** 统一收口 onComplete：主动 stop 的会话不再回调，且保证只回调一次 */
+        void finish(AdbStreamCallback callback, boolean success, String error) {
+            if (callback == null || stopped) return;
+            if (!completed.compareAndSet(false, true)) return;
+            callback.onComplete(success, error != null ? error : "");
+        }
     }
+
+    /** 【2026-12-07 M15】所有存活的流式会话登记簿：closeAllConnections 必须把它们一并关掉 */
+    private static final java.util.Set<AdbStreamSession> sStreamSessions =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<AdbStreamSession>());
 
     public static AdbStreamSession executeStream(Context context, String command, AdbStreamCallback callback) {
         if (context != null && !SystemUtils.isAdbMasterSwitchEnabled(context)) {
@@ -454,8 +581,9 @@ public class AdbClient {
 
             final Socket finalSocket = socket;
             final AdbStreamSession session = new AdbStreamSession(finalSocket);
+            sStreamSessions.add(session);
 
-            new Thread(new Runnable() {
+            Thread streamThread = new Thread(new Runnable() {
                 @Override
                 public void run() {
                     try {
@@ -469,18 +597,14 @@ public class AdbClient {
                         // 2. Read Response (CNXN or AUTH)
                         AdbMessage resp = readMessage(in);
                         if (resp == null) {
-                            if (callback != null && !session.isStopped()) {
-                                callback.onComplete(false, "车机 ADB 守护进程无响应");
-                            }
+                            session.finish(callback, false, "车机 ADB 守护进程无响应");
                             return;
                         }
 
                         if (resp.command == A_AUTH && resp.arg0 == ADB_AUTH_TOKEN) {
                             KeyPair keyPair = getOrCreateAdbKeyPair(context);
                             if (keyPair == null) {
-                                if (callback != null && !session.isStopped()) {
-                                    callback.onComplete(false, "无法生成 ADB RSA 密钥对");
-                                }
+                                session.finish(callback, false, "无法生成 ADB RSA 密钥对");
                                 return;
                             }
                             byte[] token = resp.data;
@@ -498,9 +622,7 @@ public class AdbClient {
 
                         if (resp == null || resp.command != A_CNXN) {
                             String cmdHex = (resp != null) ? "0x" + Integer.toHexString(resp.command) : "NULL";
-                            if (callback != null && !session.isStopped()) {
-                                callback.onComplete(false, "ADB 鉴权未通过 (" + cmdHex + ")");
-                            }
+                            session.finish(callback, false, "ADB 鉴权未通过 (" + cmdHex + ")");
                             return;
                         }
 
@@ -512,6 +634,7 @@ public class AdbClient {
 
                         // 4. Read Response Loop
                         int remoteId = 0;
+                        boolean channelOpened = false;
                         ByteArrayOutputStream lineBuf = new ByteArrayOutputStream();
 
                         while (!session.isStopped()) {
@@ -520,6 +643,11 @@ public class AdbClient {
 
                             if (msg.command == A_OKAY) {
                                 remoteId = msg.arg0;
+                                if (!channelOpened) {
+                                    // 【2026-12-07 S4】adbd 已接受 shell 服务，通道真正建立
+                                    channelOpened = true;
+                                    session.markReady();
+                                }
                             } else if (msg.command == A_WRTE) {
                                 if (msg.data != null && msg.data.length > 0) {
                                     for (byte b : msg.data) {
@@ -531,12 +659,25 @@ public class AdbClient {
                                             }
                                         } else if (b != '\r') {
                                             lineBuf.write(b);
+                                            // 【2026-12-07 M7 修复】无换行的超长行必须强制切分，
+                                            //   否则 lineBuf 无限增长直到 OOM（dumpsys 二进制段、getevent 长行）。
+                                            if (lineBuf.size() >= MAX_LINE_BYTES) {
+                                                String chunk = lineBuf.toString("UTF-8").trim();
+                                                lineBuf.reset();
+                                                if (!chunk.isEmpty() && callback != null && !session.isStopped()) {
+                                                    callback.onLine(chunk);
+                                                }
+                                            }
                                         }
                                     }
                                 }
                                 sendPacket(out, A_OKAY, localId, remoteId, new byte[0]);
                             } else if (msg.command == A_CLSE) {
                                 sendPacket(out, A_CLSE, localId, remoteId, new byte[0]);
+                                if (!channelOpened) {
+                                    // shell 服务被 adbd 直接拒绝（命令不存在 / 权限不足），从未建立过通道
+                                    session.finish(callback, false, "ADB 已拒绝执行该监听命令");
+                                }
                                 break;
                             }
                         }
@@ -548,21 +689,37 @@ public class AdbClient {
                             }
                         }
 
-                        if (callback != null && !session.isStopped()) {
-                            callback.onComplete(true, "");
-                        }
+                        session.finish(callback, true, "");
                     } catch (Exception e) {
                         if (!session.isStopped()) {
                             Log.e(TAG, "ADB stream error: " + e.getMessage(), e);
-                            if (callback != null) {
-                                callback.onComplete(false, e.getMessage());
-                            }
+                            session.finish(callback, false, e.getMessage());
                         }
                     } finally {
                         session.stop();
+                        sStreamSessions.remove(session);
                     }
                 }
-            }, "AdbStreamThread").start();
+            }, "AdbStreamThread");
+            // 【2026-12-07 S4 修复】原实现未设 daemon：进程退出时该线程会挂住 JVM，
+            //   与本文件其他后台线程（SystemUtils 各处）统一设 daemon 的做法不一致。
+            streamThread.setDaemon(true);
+            streamThread.start();
+
+            // 【2026-12-07 S4 修复】原实现在握手/鉴权完成前就 return session，
+            //   调用方（MainActivity.startKeyEventCapture）用 session != null 判成功 →
+            //   UI 立刻显示「监听中」，但鉴权失败要等后台线程才通知，按键事件一条都不会来。
+            //   现在等通道真正建立后再返回，失败一律返回 null。
+            if (!session.awaitReady(STREAM_READY_TIMEOUT_MS)) {
+                session.finish(callback, false, "ADB 握手或鉴权超时，监听未启动");
+                session.stop();
+                sStreamSessions.remove(session);
+                return null;
+            }
+            if (session.isStopped()) {
+                sStreamSessions.remove(session);
+                return null;
+            }
 
             return session;
         } catch (Exception e) {
@@ -620,15 +777,69 @@ public class AdbClient {
         msg.dataCheck = header.getInt();
         msg.magic = header.getInt();
 
-        if (msg.dataLength > 0 && msg.dataLength <= (64 * 1024)) {
-            msg.data = readExact(in, msg.dataLength);
-        } else {
-            msg.data = new byte[0];
+        // 【2026-12-07 M6 修复】协议头必须校验。原实现把 dataCheck / magic 读出来就丢，
+        //   且 dataLength 超过 64KB 时直接返回空 data —— 声明的 payload 字节全部留在
+        //   socket 缓冲区里，下一次 readMessage 会把这堆数据当 24 字节头解析，整个协议流错位、
+        //   后续所有命令返回垃圾直到重连。
+        if (msg.magic != (msg.command ^ 0xFFFFFFFF)) {
+            throw new Exception("ADB 协议头校验失败 (magic 与 command 不匹配: 0x"
+                    + Integer.toHexString(msg.command) + ")");
         }
+        if (msg.dataLength < 0 || msg.dataLength > MAX_DRAIN_PAYLOAD) {
+            // 长度离谱（负数或天量）说明流已经错乱，无法安全跳过，直接断开让上层重连。
+            throw new Exception("ADB 协议头长度异常 (" + msg.dataLength + " 字节)");
+        }
+
+        if (msg.dataLength == 0) {
+            msg.data = new byte[0];
+            return msg;
+        }
+
+        if (msg.dataLength <= MAX_MESSAGE_PAYLOAD) {
+            byte[] data = readExact(in, msg.dataLength);
+            if (data == null) {
+                throw new Exception("ADB 数据包读取中断 (EOF)");
+            }
+            // dataCheck 只对 payload 求和；不一致说明包已损坏。
+            // 【2026-12-07 决策】这里只记警告不抛异常：magic 校验已经能可靠抓住「流错位」，
+            //   而校验和各家 adbd 实现口径不一（部分固件恒发 0），一旦误判会让整条 ADB
+            //   通道在车机上彻底不可用。宁可记日志也不牺牲可用性。
+            int check = 0;
+            for (byte b : data) {
+                check += (b & 0xFF);
+            }
+            if (check != msg.dataCheck) {
+                Log.w(TAG, "ADB 数据包校验和不匹配 (声明 " + msg.dataCheck + " / 实际 " + check + ")，已按现状接收");
+            }
+            msg.data = data;
+            return msg;
+        }
+
+        // 超长 payload：必须把声明的字节数全部读走并丢弃，保持流同步，否则后续全部错位。
+        discardExactly(in, msg.dataLength);
+        msg.data = new byte[0];
+        msg.oversize = true;
         return msg;
     }
 
+    /** 读满并丢弃 length 字节（保持协议流同步，防止超长 payload 让后续解析错位） */
+    private static void discardExactly(InputStream in, int length) throws Exception {
+        byte[] sink = new byte[8192];
+        int remaining = length;
+        while (remaining > 0) {
+            int want = Math.min(sink.length, remaining);
+            int read = in.read(sink, 0, want);
+            if (read == -1) {
+                throw new Exception("ADB 超长数据包丢弃中途断开 (剩余 " + remaining + " 字节)");
+            }
+            remaining -= read;
+        }
+    }
+
     private static byte[] readExact(InputStream in, int length) throws Exception {
+        if (length < 0) {
+            throw new Exception("读取长度非法: " + length);
+        }
         byte[] buffer = new byte[length];
         int totalRead = 0;
         while (totalRead < length) {
@@ -671,6 +882,15 @@ public class AdbClient {
             try (FileOutputStream fos = new FileOutputStream(keyFile)) {
                 fos.write(kp.getPrivate().getEncoded());
             }
+            // 【2026-12-07 加固】ADB 私钥明文落盘后必须收窄权限：仅本应用属主可读写。
+            //   原实现用默认权限创建文件，同机其他应用若能读到 filesDir 派生路径，
+            //   就等于拿到「以本应用身份连车机 ADB」的凭据。失败不影响主流程。
+            try {
+                keyFile.setReadable(false, false); // 先清掉所有其他人的读权限
+                keyFile.setReadable(true, true);   // 仅属主可读
+                keyFile.setWritable(false, false);
+                keyFile.setWritable(true, true);   // 仅属主可写
+            } catch (Throwable ignored) {}
             return kp;
         } catch (Exception e) {
             Log.e(TAG, "Failed to load/generate ADB key: " + e.getMessage(), e);

@@ -47,8 +47,11 @@ public class SystemUtils {
         public long usedBytes;
         public long freeBytes;
         public int percentUsed;
+        /** 【2026-12-07 M12】false 表示采集失败，下面的数字无意义，界面必须显示「未知」 */
+        public boolean valid = false;
 
         public String getSummary() {
+            if (!valid) return "未知";
             double usedGb = usedBytes / (1024.0 * 1024.0 * 1024.0);
             double totalGb = totalBytes / (1024.0 * 1024.0 * 1024.0);
             return String.format(Locale.CHINA, "已用 %.1f GB / %.1f GB (%d%%)", usedGb, totalGb, percentUsed);
@@ -60,8 +63,11 @@ public class SystemUtils {
         public long usedBytes;
         public long freeBytes;
         public int percentUsed;
+        /** 【2026-12-07 M12】false 表示采集失败，下面的数字无意义，界面必须显示「未知」 */
+        public boolean valid = false;
 
         public String getSummary() {
+            if (!valid) return "未知";
             double usedGb = usedBytes / (1024.0 * 1024.0 * 1024.0);
             double totalGb = totalBytes / (1024.0 * 1024.0 * 1024.0);
             double freeGb = freeBytes / (1024.0 * 1024.0 * 1024.0);
@@ -95,15 +101,36 @@ public class SystemUtils {
         }
     }
 
-    public static void setAdbMasterSwitchEnabled(Context ctx, boolean enabled) {
-        if (ctx == null) return;
+    /**
+     * 写入 ADB 总开关。
+     *
+     * 【2026-12-07 M14 修复】
+     *  - 原实现用 apply() 异步落盘且 catch 全吞：磁盘满 / SP 损坏时内存里开关变了，
+     *    重启后却回退到旧值 —— 车主以为关掉了 ADB 通道，重启后它又是开的。
+     *  - 现在改用 commit() 同步落盘并按返回值判定：没写成功就不关连接、不改状态，返回 false。
+     *
+     * @return true 表示已成功落盘并生效
+     */
+    public static boolean setAdbMasterSwitchEnabled(Context ctx, boolean enabled) {
+        if (ctx == null) return false;
+        boolean committed;
         try {
             android.content.SharedPreferences sp = ctx.getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
-            sp.edit().putBoolean(KEY_ADB_MASTER_SWITCH, enabled).apply();
-            if (!enabled) {
-                AdbClient.closeAllConnections();
-            }
-        } catch (Throwable ignored) {}
+            committed = sp.edit().putBoolean(KEY_ADB_MASTER_SWITCH, enabled).commit();
+        } catch (Throwable t) {
+            AppLogger.w("特权执行", "ADB 总开关写入失败，保持原状态: " + t.getMessage());
+            return false;
+        }
+        if (!committed) {
+            AppLogger.w("特权执行", "ADB 总开关未能落盘（存储已满或配置损坏），保持原状态");
+            return false;
+        }
+        if (!enabled) {
+            // 只有真的写成功才断连接：否则内存/连接状态与磁盘不一致，重启后开关会「复活」
+            AdbClient.closeAllConnections();
+        }
+        AppLogger.i("特权执行", "ADB 总开关已" + (enabled ? "打开" : "关闭"));
+        return true;
     }
 
     public static MemInfo getMemInfo() {
@@ -137,11 +164,17 @@ public class SystemUtils {
             if (info.totalBytes > 0) {
                 info.percentUsed = (int) Math.round((info.usedBytes * 100.0) / info.totalBytes);
             }
+            // 【2026-12-07 M12 修复】只有真的读到 MemTotal 才算有效。
+            //   原实现在异常时编造 6GB/2GB/33% 假数据，车主据此判断「内存还够」或
+            //   「该清理了」全是错的。现在失败一律 valid=false，界面显示「未知」。
+            info.valid = info.totalBytes > 0;
         } catch (Exception e) {
-            info.totalBytes = 6L * 1024 * 1024 * 1024;
-            info.usedBytes = 2L * 1024 * 1024 * 1024;
-            info.freeBytes = 4L * 1024 * 1024 * 1024;
-            info.percentUsed = 33;
+            info.valid = false;
+            info.totalBytes = 0;
+            info.usedBytes = 0;
+            info.freeBytes = 0;
+            info.percentUsed = 0;
+            AppLogger.w("系统状态", "内存占用读取失败，界面将显示「未知」: " + e.getMessage());
         }
         return info;
     }
@@ -161,11 +194,15 @@ public class SystemUtils {
             if (info.totalBytes > 0) {
                 info.percentUsed = (int) Math.round((info.usedBytes * 100.0) / info.totalBytes);
             }
+            // 【2026-12-07 M12 修复】只有真的读到容量才算有效。
+            info.valid = info.totalBytes > 0;
         } catch (Exception e) {
-            info.totalBytes = 64L * 1024 * 1024 * 1024;
-            info.usedBytes = 18L * 1024 * 1024 * 1024;
-            info.freeBytes = 46L * 1024 * 1024 * 1024;
-            info.percentUsed = 28;
+            info.valid = false;
+            info.totalBytes = 0;
+            info.usedBytes = 0;
+            info.freeBytes = 0;
+            info.percentUsed = 0;
+            AppLogger.w("系统状态", "存储占用读取失败，界面将显示「未知」: " + e.getMessage());
         }
         return info;
     }
@@ -191,7 +228,11 @@ public class SystemUtils {
      * Prevents false 99% readings caused by kernel drivers in D-state.
      */
     public static class NetStatus {
-        public String ip = "127.0.0.1";
+        // 【2026-12-07】初值原为 "127.0.0.1"，导致 getNetworkStatus() 里
+        //   「status.ip == null」（263 行）与「status.ip != null」（284 行）两处判断恒假，
+        //   车机热点分支与蜂窝分支实际不可达，且「无 Wi-Fi」时永远返回 127.0.0.1 误导车主。
+        //   改为 null 表示「尚未检测到任何可用 IP」。
+        public String ip = null;
         public String ifaceName = "";
         public boolean isWifiOrLan = false;
         public boolean isCellular = false;
@@ -201,7 +242,7 @@ public class SystemUtils {
         public JSONObject toJson() {
             JSONObject obj = new JSONObject();
             try {
-                obj.put("ip", ip);
+                obj.put("ip", ip == null ? "" : ip);
                 obj.put("ifaceName", ifaceName);
                 obj.put("isWifiOrLan", isWifiOrLan);
                 obj.put("isCellular", isCellular);
@@ -312,6 +353,66 @@ public class SystemUtils {
 
     public static String getCarIpAddress() {
         return getNetworkStatus().ip;
+    }
+
+    /**
+     * 【2026-12-07 新增】为 WebServer 挑选「允许绑定」的局域网 IP。
+     *
+     * 背景：WebServer 原用 new ServerSocket(PORT) 绑定 0.0.0.0（全部网卡），
+     * 会把端口同时暴露在车联网 TBox 内部网卡与蜂窝网络上，违反「严禁外网暴露端口」。
+     * 现改为只绑定到本方法返回的局域网 IP。
+     *
+     * 车主确认的两种合法使用场景：
+     *   ① 手机开热点，车机连上去 → 走 wlan0
+     *   ② 车机开热点，手机连车机 → 走 ap0/softap
+     *
+     * 优先级：wlan0 > ap0/softap > eth0/rndis。
+     * 绝不返回：回环、tbox*（车联网内部）、dummy/sit/p2p（虚拟网卡）、192.168.225.x（TBox 私有网段）。
+     *
+     * @return 可绑定的局域网 IP；一个都没有时返回 null（调用方必须拒绝绑定，不得降级绑全网卡）
+     */
+    public static String pickBindableLanIp() {
+        String hotspotIp = null;   // ap0/softap：车机自身热点
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            if (interfaces == null) return null;
+            while (interfaces.hasMoreElements()) {
+                NetworkInterface iface = interfaces.nextElement();
+                try {
+                    if (iface.isLoopback() || !iface.isUp()) continue;
+                } catch (Exception ignored) {}
+
+                String name = iface.getName().toLowerCase(Locale.ROOT);
+                // 车联网 TBox 内部网卡与虚拟网卡：一律不绑
+                if (name.contains("tbox") || name.startsWith("dummy")
+                        || name.contains("sit") || name.contains("p2p")) continue;
+                // 【2026-12-07】车主明确：只有两种热点拓扑成立才允许绑定。
+                //   有线 eth0 / USB rndis 不是热点场景，绑定它等于在车主不知情时
+                //   把 8888 端口挂到整个有线局域网，一律排除。
+                boolean isWlanClient = name.contains("wlan");
+                // 车机热点接口名精确匹配：ap0 / ap1 / softap0
+                // 不能用 contains("ap")——apt、nap、wap 等都会误命中。
+                boolean isCarHotspot = name.matches("ap\\d+") || name.startsWith("softap");
+                if (!isWlanClient && !isCarHotspot) continue;
+
+                Enumeration<InetAddress> addresses = iface.getInetAddresses();
+                while (addresses.hasMoreElements()) {
+                    InetAddress addr = addresses.nextElement();
+                    if (addr.isLoopbackAddress() || !(addr instanceof Inet4Address)) continue;
+                    String host = addr.getHostAddress();
+                    if (host == null || host.startsWith("127.")) continue;
+                    // TBox 内部私有网段：一律不绑
+                    if (host.startsWith("192.168.225.")) continue;
+
+                    if (isWlanClient) {
+                        return host;                       // 场景①：手机开热点，车机连上去
+                    }
+                    if (hotspotIp == null) hotspotIp = host;   // 场景②：车机开热点，手机连车机
+                }
+            }
+        } catch (Exception ignored) {}
+        // 【2026-12-07】两种热点都不成立时返回 null，WebServer 绝不降级绑 0.0.0.0
+        return hotspotIp;
     }
 
     public static String calculateDynamicCode(int offset) {
@@ -523,8 +624,43 @@ public class SystemUtils {
     }
 
     /**
-     * 带硬超时的进程执行（返回 null 表示超时 / 失败，绝不阻塞调用线程超过 timeoutMs）
+     * 【2026-12-07 新增】严格版特权执行：ADB 总开关关闭时直接拒绝，绝不回落普通 shell。
+     *
+     * 铁律：ADB 总开关控制「助手及其命令是否可通过 ADB 操作车机」。开关关闭时必须拒绝，
+     * 而不是悄悄降级成 app 权限执行（executePrivileged 的旧行为）。
+     *
+     * 仅用于必须特权的写入类操作（如 setprop 放行安装校验）。
+     * 读取类（dumpsys 探测）与车机侧本地开关仍走 executePrivileged，避免误伤既有功能。
+     *
+     * @return 命令输出；ADB 总开关关闭或执行失败时返回 null（调用方必须按失败处理）
      */
+    public static String executePrivilegedStrict(Context ctx, String cmd) {
+        // 【2026-12-07】ctx 为空时 isAdbMasterSwitchEnabled 会 fail-open 返回 true，
+        // 等于绕过总开关直接执行。严格版必须拒绝：拿不到上下文就无法确认开关状态。
+        if (ctx == null) {
+            AppLogger.w("特权执行", "缺少上下文，无法确认 ADB 授权通道状态，已拒绝执行");
+            return null;
+        }
+        if (!isAdbMasterSwitchEnabled(ctx)) {
+            AppLogger.w("特权执行", "ADB 授权通道已关闭，已拒绝执行（不回落普通 shell）");
+            return null;
+        }
+        try {
+            if (!AdbClient.isAdbPortOpenCached()) {
+                AppLogger.w("特权执行", "ADB 端口未开放，已拒绝执行");
+                return null;
+            }
+            AdbClient.AdbResult adbRes = AdbClient.execute(ctx, cmd);
+            if (adbRes != null && adbRes.success && adbRes.output != null) {
+                return adbRes.output;
+            }
+        } catch (Exception e) {
+            AppLogger.w("特权执行", "ADB 执行异常: " + e.getMessage());
+        }
+        return null;
+    }
+
+
     /**
      * 带硬超时的进程执行（返回 null 表示超时 / 失败，绝不阻塞调用线程超过 timeoutMs）
      */
@@ -533,27 +669,61 @@ public class SystemUtils {
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
+                Process p = null;
                 try {
                     java.util.List<String> cmdList = new java.util.ArrayList<>();
                     if (arg0 != null) cmdList.add(arg0);
                     if (arg1 != null) cmdList.add(arg1);
                     if (arg2 != null) cmdList.add(arg2);
-                    Process p = Runtime.getRuntime().exec(cmdList.toArray(new String[0]));
-                    BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()), 1024);
+                    p = Runtime.getRuntime().exec(cmdList.toArray(new String[0]));
+                    final Process proc = p;
+
+                    // 【2026-12-07 M4 修复】原实现完全不读 stderr：子进程把 64KB 管道缓冲写满后
+                    //   就会阻塞，而主线程正卡在 stdout 的 readLine() 上，于是永久死锁。
+                    //   现在另开一个守护线程把 stderr 抽干。
+                    Thread drain = new Thread(new Runnable() {
+                        @Override
+                        public void run() {
+                            try (BufferedReader err = new BufferedReader(new InputStreamReader(proc.getErrorStream()), 1024)) {
+                                while (err.readLine() != null) {
+                                    // 只消费不保存，避免内存增长
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                    }, "SysExecStderrDrain");
+                    drain.setDaemon(true);
+                    drain.start();
+
                     StringBuilder sb = new StringBuilder();
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        sb.append(line).append("\n");
-                        if (sb.length() > 65536) break;
+                    // 【2026-12-07 M4 修复】原实现 reader 从不 close，只能等线程结束被 GC 回收。
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()), 1024)) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            sb.append(line).append("\n");
+                            if (sb.length() > 65536) break;
+                        }
                     }
                     if (!p.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-                        p.destroy();
+                        // 【2026-12-07 M4 修复】原实现只 destroy()，进程可能不响应；
+                        //   且不 waitFor 会留下僵尸进程。
+                        p.destroyForcibly();
+                        p.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS);
                         return;
                     }
-                    if (p.exitValue() == 0 || sb.length() > 0) {
+                    // 【2026-12-07 M4 修复】原判定是 exitValue()==0 || sb.length()>0，
+                    //   退出码非 0 只要有任意 stdout 就当成功，调用方无法区分失败。
+                    if (p.exitValue() == 0) {
                         out.set(sb.toString());
                     }
                 } catch (Throwable ignored) {
+                } finally {
+                    if (p != null) {
+                        try {
+                            p.destroyForcibly();
+                        } catch (Throwable ignored) {
+                        }
+                    }
                 }
             }
         }, "SysExecTimeout");
@@ -567,11 +737,16 @@ public class SystemUtils {
     }
 
     /**
-     * 带硬超时的特权命令执行（专供常驻轮询线程使用，超时返回 ""）
+     * 带硬超时的特权命令执行（专供常驻轮询线程使用，超时 / 执行失败返回 null）
      * 用于 dumpsys 等可能因权限/ADB 未开启而长时间无响应的读取，确保轮询 tick 永不卡死。
+     *
+     * 【2026-12-07 M5 配套】原实现初值为 ""，失败时调用方拿到的是空串而不是「失败」信号。
+     *   executeShell 修复后失败返回 null，这里必须如实透传 null，
+     *   否则 NetworkPolicyManager 里 `res == null || res.contains("Error")` 的热点兜底
+     *   （原依赖 executeShell 拼出的 "Error: xxx" 文本）就再也触发不了。
      */
     public static String executeWithTimeout(Context ctx, String cmd, long timeoutMs) {
-        final java.util.concurrent.atomic.AtomicReference<String> out = new java.util.concurrent.atomic.AtomicReference<>("");
+        final java.util.concurrent.atomic.AtomicReference<String> out = new java.util.concurrent.atomic.AtomicReference<>(null);
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
@@ -591,21 +766,68 @@ public class SystemUtils {
         return out.get();
     }
 
+    /**
+     * 普通 shell 执行（本应用沙盒权限，无特权）。
+     *
+     * 【2026-12-07 M5 修复】
+     *  - 原实现不消费 stderr：子进程把 64KB 管道缓冲写满后阻塞，主线程卡在 readLine() 上永久死锁；
+     *  - reader 从不 close，只能等 GC 回收；
+     *  - waitFor() 无超时，进程挂住就永久卡死调用线程；
+     *  - 异常时把 "Error: xxx" 拼进返回值，上层 getSystemProp 会把它当成属性值返回。
+     *
+     * 现在：stderr 由守护线程抽干、reader 用 try-with-resources 关闭、waitFor 带硬超时，
+     * 启动失败返回 null（调用方的非空判断即可挡住），不再把错误文本混进返回值。
+     */
     public static String executeShell(String cmd) {
-        StringBuilder sb = new StringBuilder();
+        Process process = null;
         try {
-            Process process = Runtime.getRuntime().exec(new String[]{"sh", "-c", cmd});
-            BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-            String line;
-            while ((line = reader.readLine()) != null) {
-                sb.append(line).append("\n");
+            process = Runtime.getRuntime().exec(new String[]{"sh", "-c", cmd});
+            final Process proc = process;
+
+            Thread drain = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try (BufferedReader err = new BufferedReader(new InputStreamReader(proc.getErrorStream()), 1024)) {
+                        while (err.readLine() != null) {
+                            // 只消费不保存，避免内存增长
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }, "SysShellStderrDrain");
+            drain.setDaemon(true);
+            drain.start();
+
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()), 1024)) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    sb.append(line).append("\n");
+                }
             }
-            process.waitFor();
+            // 硬超时：shell 命令挂死时绝不能把调用线程（可能是 UI / 轮询线程）一起拖死
+            if (!process.waitFor(SHELL_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                process.destroyForcibly();
+                process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+                AppLogger.w("命令执行", "普通命令执行超时，已强制结束");
+                return null;
+            }
+            return sb.toString().trim();
         } catch (Exception e) {
-            sb.append("Error: ").append(e.getMessage());
+            AppLogger.w("命令执行", "普通命令执行失败: " + e.getMessage());
+            return null;
+        } finally {
+            if (process != null) {
+                try {
+                    process.destroyForcibly();
+                } catch (Throwable ignored) {
+                }
+            }
         }
-        return sb.toString().trim();
     }
+
+    /** 普通 shell 命令硬超时：车机上挂死的命令必须能被强制回收，不能拖死调用线程 */
+    private static final long SHELL_TIMEOUT_MS = 15_000L;
 
     /**
      * 强特权执行通道：必须且只能走 uid 2000 本地 ADB 特权管道！
@@ -630,11 +852,6 @@ public class SystemUtils {
             }
         }
         return null;
-    }
-
-    public static void executeReboot(Context ctx) {
-        AppLogger.action("系统电源", "触发一键重启车机 (reboot)", true, "整车完整冷启动");
-        executePrivileged(ctx, "reboot || svc power reboot");
     }
 
 
@@ -745,9 +962,16 @@ public class SystemUtils {
             if (!customPoolDir.exists()) customPoolDir.mkdirs();
 
             // 自动平滑迁移历史旧目录 00_车机应用/ 下的文件到 Download/，老版本无缝过渡（纯 Java 极速迁移，不触碰 ADB）
+            //
+            // 【2026-12-07 修复】原实现完全不检查 renameTo 返回值，迁移循环结束后
+            // 直接 deleteRecursive(oldDedicatedDir)。renameTo 失败（跨分区、目标重名、
+            // 权限不足）时源文件仍在旧目录，随即被递归删除——一次迁移失败即永久丢失
+            // 车主 Download/00_车机应用/ 下的全量历史文件。
+            // 现改为：逐项校验返回值，任何一项失败即保留旧目录，绝不删除。
             try {
                 File oldDedicatedDir = new File(Environment.getExternalStorageDirectory(), "Download/00_车机应用");
                 if (oldDedicatedDir.exists() && oldDedicatedDir.isDirectory()) {
+                    boolean allMoved = true;
                     File[] oldFiles = oldDedicatedDir.listFiles();
                     if (oldFiles != null) {
                         for (File of : oldFiles) {
@@ -756,20 +980,45 @@ public class SystemUtils {
                                 File targetVoiceRoot = new File(Environment.getExternalStorageDirectory(), "GeelyPilot/voices");
                                 if (!targetVoiceRoot.exists()) targetVoiceRoot.mkdirs();
                                 File[] vfs = of.listFiles();
+                                boolean voiceAllMoved = true;
                                 if (vfs != null) {
                                     for (File vf : vfs) {
-                                        vf.renameTo(new File(targetVoiceRoot, vf.getName()));
+                                        File voiceTarget = new File(targetVoiceRoot, vf.getName());
+                                        if (!voiceTarget.exists() && !vf.renameTo(voiceTarget)) {
+                                            voiceAllMoved = false;
+                                        }
                                     }
                                 }
-                                of.delete();
+                                // 只有语音包整体搬空才删源目录
+                                if (voiceAllMoved) {
+                                    of.delete();
+                                } else {
+                                    allMoved = false;
+                                    AppLogger.w("语音主题包迁移", "部分文件未能迁移，已保留旧目录：" + of.getAbsolutePath());
+                                }
                             } else {
-                                of.renameTo(new File(dir, of.getName()));
+                                File target = new File(dir, of.getName());
+                                if (target.exists()) {
+                                    // 目标已存在：视为已迁移过，源文件不再重复搬运
+                                    continue;
+                                }
+                                if (!of.renameTo(target)) {
+                                    allMoved = false;
+                                    AppLogger.w("下载目录迁移", "迁移失败已保留源文件：" + of.getAbsolutePath());
+                                }
                             }
                         }
                     }
-                    deleteRecursive(oldDedicatedDir);
+                    // 全部搬空才允许删除旧目录
+                    if (allMoved) {
+                        deleteRecursive(oldDedicatedDir);
+                    } else {
+                        AppLogger.w("下载目录迁移", "存在未迁移文件，已保留旧目录，不执行删除");
+                    }
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception e) {
+                AppLogger.w("下载目录迁移", "迁移过程异常，已保留旧目录：" + e.getMessage());
+            }
 
             if (context != null) {
                 android.media.MediaScannerConnection.scanFile(context, new String[]{
@@ -855,9 +1104,19 @@ public class SystemUtils {
         }
 
         // Strategy 6: Shell am start fallback
+        // 【2026-12-07 修复假成功】原来无条件 return true 且吞掉异常：
+        //   executeShell 走的是普通 shell（非 shell uid），am start 拉不起 DocumentsUI，
+        //   失败也报成功 —— 调用方据此弹「已打开」，实际什么都没发生。
+        // 现在：只有在确认真能起界面时才算成功。
         try {
-            executeShell("am start -a android.intent.action.VIEW_DOWNLOADS || am start -n com.android.documentsui/.files.FilesActivity");
-            return true;
+            String r = executeShell("am start -a android.intent.action.VIEW_DOWNLOADS");
+            if (r != null && r.toLowerCase().contains("starting")) {
+                return true;
+            }
+            r = executeShell("am start -n com.android.documentsui/.files.FilesActivity");
+            if (r != null && r.toLowerCase().contains("starting")) {
+                return true;
+            }
         } catch (Exception ignored) {
         }
 
@@ -904,29 +1163,11 @@ public class SystemUtils {
         }
     }
 
-    public static int cleanBackgroundProcesses(Context context) {
-        int count = 0;
-        try {
-            android.app.ActivityManager am = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-            if (am != null) {
-                List<android.app.ActivityManager.RunningAppProcessInfo> list = am.getRunningAppProcesses();
-                if (list != null) {
-                    String myPkg = context.getPackageName();
-                    for (android.app.ActivityManager.RunningAppProcessInfo info : list) {
-                        if (info.pkgList != null) {
-                            for (String pkg : info.pkgList) {
-                                if (!pkg.equals(myPkg) && !pkg.contains("geely") && !pkg.contains("android") && !pkg.contains("system") && !pkg.contains("ecarx")) {
-                                    am.killBackgroundProcesses(pkg);
-                                    count++;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (Exception ignored) {}
-        return count;
-    }
+    // 【2026-12-07 已删除】cleanBackgroundProcesses
+    //   该方法遍历运行进程并对第三方包调 killBackgroundProcesses，但 AndroidManifest
+    //   从未声明 KILL_BACKGROUND_PROCESSES 权限，调用全部静默无效；界面却照报
+    //   「已清理 N 个」，属于纯假功能。车主确认用不上，整条链路（手机端按钮 +
+    //   /api/action 分支 + 本方法）一并移除。
 
     /** 依次尝试 candidates 里的 pkg/activity，首个启动成功即返回 true（供原厂入口探测共用） */
     private static boolean startFirstAvailable(Context context, String[][] candidates) {
@@ -976,8 +1217,14 @@ public class SystemUtils {
             return true;
         } catch (Exception ignored) {}
         try {
-            executeShell("am start -a android.settings.SYSTEM_UPDATE_SETTINGS || am start -n com.android.car.systemupdater/.SystemUpdaterActivity || am start -n ecarx.upgrade/.MainActivity");
-            return true;
+            // 【2026-12-07 修复假成功】原代码 executeShell 后无条件 return true：
+            //   executeShell 内部吞异常、从不抛出，所以这里永远返回 true，
+            //   上层就会提示「已打开系统更新」，实际什么都没起来。
+            //   现在按真实输出判定：am start 成功会回显 "Starting:"，否则算失败。
+            String out = executeShell("am start -a android.settings.SYSTEM_UPDATE_SETTINGS || am start -n com.android.car.systemupdater/.SystemUpdaterActivity || am start -n ecarx.upgrade/.MainActivity");
+            if (out != null && out.contains("Starting")) {
+                return true;
+            }
         } catch (Exception ignored) {}
         return false;
     }
@@ -2334,9 +2581,41 @@ public class SystemUtils {
     public static boolean enableApkVerifyWhitelist(Context ctx) {
         boolean ok = false;
         try {
-            executePrivileged(ctx, "setprop sys.jsbd.apk_verify 1 && setprop persist.sys.jsbd.apk_verify 1 && setprop sys.geely.apk_verify 1 && setprop persist.sys.geely.apk_verify 1");
+            // 【2026-12-07 M13 修复】补上总开关前置检查。
+            //   开机预热（MainActivity:385）、开机广播（BootReceiver:228）、主题安装
+            //   （ThemePatcher:439）这三条自动路径都没有查总开关，会在车主已关闭 ADB 时
+            //   仍然尝试写系统属性。此处与调用方的检查形成双保险。
+            if (ctx == null || !isAdbMasterSwitchEnabled(ctx)) {
+                AppLogger.action("白名单", "放行系统安装校验", false,
+                        "ADB 授权通道未开启，已拒绝执行（请到车机：应用生态 → 特权安装通道 → ADB 授权通道）");
+                return false;
+            }
+            // 【2026-12-07】改用严格版：ADB 总开关关闭时直接拒绝，不回落普通 shell。
+            // 原实现 executePrivileged 在开关关闭时仍会以 app 权限跑 setprop，
+            // 违反「关开关即拒绝」铁律。
+            String r = executePrivilegedStrict(ctx,
+                    "setprop sys.jsbd.apk_verify 1 && setprop persist.sys.jsbd.apk_verify 1 && setprop sys.geely.apk_verify 1 && setprop persist.sys.geely.apk_verify 1");
+            if (r == null) {
+                AppLogger.action("白名单", "放行系统安装校验", false,
+                        "ADB 通道未连通或执行失败，已拒绝执行（请到车机：应用生态 → 特权安装通道 → ADB 授权通道）");
+                return false;
+            }
+            // 【2026-12-07 M13 修复】原实现 clearWhitelistCache() 后立刻读回属性验证，
+            //   但写属性的是 ADB shell 里的独立进程，setprop 返回只代表命令已执行，
+            //   属性在车机侧可能还没落地 —— 读回旧值就会误报「写入受限」。
+            //   现在先重试读取（最多 3 次、间隔 120ms），全部失败才判失败。
             clearWhitelistCache();
-            ok = isApkVerifyWhitelistEnabled();
+            for (int attempt = 0; attempt < 3; attempt++) {
+                ok = isApkVerifyWhitelistEnabled();
+                if (ok) break;
+                try {
+                    Thread.sleep(120L);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+                clearWhitelistCache();
+            }
         } catch (Exception e) {
             ok = false;
         }
@@ -2344,9 +2623,9 @@ public class SystemUtils {
         return ok;
     }
 
-    public static boolean enableApkVerifyWhitelist() {
-        return enableApkVerifyWhitelist(null);
-    }
+    // 【2026-12-07 删除】原无参重载 enableApkVerifyWhitelist() 内部传 null，
+    // 在严格版下必然被拒绝（全仓无调用方）。保留只会造成「有接口但永远失败」的假象，
+    // 故删除；需要调用请用带 Context 的重载。
 
     /**
      * 车型档位特征探测（专为缤越 COOL 2022 及亿咖通方案）：

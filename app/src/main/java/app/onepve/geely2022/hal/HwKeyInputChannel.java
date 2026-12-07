@@ -165,12 +165,17 @@ public class HwKeyInputChannel {
             // sig2: registerCallback(callback, propertyId)
             boolean ok = false;
             Method sig1 = null, sig2 = null;
+            // 两种签名都要试：只试一种会误判成「本车没这个属性」，实际只是 ROM 的 Car API 版本不同
             try {
                 sig1 = mgrClass.getMethod("registerCallback", callbackClass, Integer.TYPE, Float.TYPE);
-            } catch (NoSuchMethodException ignored) {}
+            } catch (NoSuchMethodException e) {
+                Log.d(TAG, "无三参 registerCallback 签名，改试两参");
+            }
             try {
                 sig2 = mgrClass.getMethod("registerCallback", callbackClass, Integer.TYPE);
-            } catch (NoSuchMethodException ignored) {}
+            } catch (NoSuchMethodException e) {
+                Log.d(TAG, "无两参 registerCallback 签名");
+            }
             if (sig1 == null && sig2 == null) {
                 markFailure(ERR_NO_SUCH_METHOD,
                         "CarPropertyManager 两种 registerCallback 签名都不存在（ROM 的 Car API 版本与本机不符）", null);
@@ -203,7 +208,10 @@ public class HwKeyInputChannel {
                 try {
                     mUnregisterMethod = mgrClass.getMethod("unregisterCallback", callbackClass);
                     mRegisteredManager = carPropertyManager;
-                } catch (NoSuchMethodException ignored) {}
+                } catch (NoSuchMethodException e) {
+                    // 拿不到注销方法 = 之后只能靠进程退出回收回调，必须留痕
+                    Log.w(TAG, "CarPropertyManager 无 unregisterCallback 方法，HW_KEY_INPUT 回调将无法主动注销");
+                }
                 mRegistered.set(true);
                 mLastErrorCode = ERR_NONE;
                 mLastErrorDetail = "";

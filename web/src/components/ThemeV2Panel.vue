@@ -59,8 +59,10 @@
                   ></div>
                 </div>
                 <!-- 拖动圆钮 (车规大触控 Thumb，带边框与阴影，支持平滑抓取) -->
+                <!-- 【2026-12-07 改走主题变量】原 bg-[#f8fafc] 写死颜色，换主题时不跟随。
+                     滑块圆点本质是「控件指示」，用 car-text 取主题前景色，昼夜两套主题自动适配。 -->
                 <div
-                  class="absolute top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[#f8fafc] border-2 border-car-accent shadow-md pointer-events-none transition-none"
+                  class="absolute top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-car-text border-2 border-car-accent shadow-md pointer-events-none transition-none"
                   :style="{ left: `calc(${brightnessPercent}% - 10px)` }"
                 ></div>
               </div>

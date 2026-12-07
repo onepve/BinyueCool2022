@@ -49,7 +49,7 @@
 
 <script setup>
 import ModalWrapper from './ModalWrapper.vue';
-import { store, bridge, closeModal, showToast } from '../../store';
+import { store, bridge, closeModal } from '../../store';
 
 function handleClose() {
   closeModal('rabbitInstall');
