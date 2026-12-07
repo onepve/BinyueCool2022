@@ -1033,20 +1033,6 @@ public class VehicleVoicePlayer {
             public void run() {
                 if (playSessionId.get() != sessionId) return;
 
-                // 硬件平台解耦契约：若当前平台声明 DIRECT_SOFT_ONLY（系统软解组件被裁），直接走 JLayer 纯软解
-                boolean directSoft = false;
-                try {
-                    app.onepve.geely2022.hal.IVehiclePlatform platform =
-                            app.onepve.geely2022.hal.VehiclePlatformFactory.getPlatform(context);
-                    directSoft = platform != null && platform.getAudioDecodeStrategy() ==
-                            app.onepve.geely2022.hal.IVehiclePlatform.AudioDecodeStrategy.DIRECT_SOFT_ONLY;
-                } catch (Throwable ignored) {}
-
-                if (directSoft && file != null && file.getName().toLowerCase().endsWith(".mp3")) {
-                    playViaSoftDecode(file, voiceType, sessionId, arbiterGen);
-                    return;
-                }
-
                 MediaPlayer mp = null;
                 try {
                     requestAudioFocus(voiceType);

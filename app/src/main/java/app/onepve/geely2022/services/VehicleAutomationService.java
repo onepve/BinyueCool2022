@@ -128,7 +128,6 @@ public class VehicleAutomationService extends Service {
     /** 电源聚合状态字符串（仅变化时才写日志，杜绝心跳刷屏） */
     private String lastPowerStateAggregate = "";
 
-    private String cachedPlatformCode = "";
     private app.onepve.geely2022.hal.IVehiclePlatform cachedPlatform;
     private Thread logcatThread;
     private Process logcatProcess;
@@ -832,18 +831,9 @@ public class VehicleAutomationService extends Service {
 
 
         registerPowerStateReceiver();
-        IVehiclePlatform currentPlatform = VehiclePlatformFactory.getPlatform(this);
-        cachedPlatform = currentPlatform;
-        cachedPlatformCode = currentPlatform != null ? currentPlatform.getPlatformCode() : "";
-        boolean useVhal = cachedPlatform != null && cachedPlatform.usesVhalSensorDriver();
-        // 【保留】有诊断价值：换车型/信号通道异常时一眼看出走的是 VHAL 还是 logcat
-        AppLogger.summary("电源与系统", "信号通道选型 | 平台=" + cachedPlatformCode + " | 用VHAL驱动=" + useVhal);
-        if (useVhal) {
-            AppLogger.i("车身联动", "检测到 " + cachedPlatform.getPlatformName() + "，通过 HAL 启动 VHAL 感知驱动 (免 logcat)");
-            cachedPlatform.getSensorAdapter(this).startListening(this, null);
-        } else {
-            startLogcatReader();
-        }
+        cachedPlatform = VehiclePlatformFactory.getPlatform(this);
+        // 本车唯一信号通道：logcat 实时流监听。
+        startLogcatReader();
 
         registerEcarxKeyReceiver();
 
@@ -897,13 +887,13 @@ public class VehicleAutomationService extends Service {
         AppLogger.i("电源与系统", "钥匙开门/靠近唤醒生效，物理基准已建立 (登车态)");
 
         AppLogger.i("电源与系统", "软件启动时间: " + startupTimeStr);
-        AppLogger.i("电源与系统", "缤越COOL守护就绪 (PID: " + android.os.Process.myPid() + " | VHAL/Logcat双通道)");
+        AppLogger.i("电源与系统", "缤越COOL守护就绪 (PID: " + android.os.Process.myPid() + " | Logcat实时流)");
         String verName = app.onepve.geely2022.BuildConfig.VERSION_NAME;
         try {
             verName = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception ignored) {}
         AppLogger.i("电源与系统", "软件版本: " + verName);
-        AppLogger.i("电源与系统", "车型平台: " + currentPlatform.getPlatformName() + " (" + currentPlatform.getPlatformCode() + ")");
+        AppLogger.i("电源与系统", "车型平台: " + cachedPlatform.getPlatformName() + " (" + cachedPlatform.getPlatformCode() + ")");
 
         // ── 语音资产空闲检测（不再开机第一刻就抢资源）──────────────────────────
         // 用户定的规矩：升级检测不是急事。刚开始上车那几十秒是要秒出声的时候，
@@ -1224,23 +1214,10 @@ public class VehicleAutomationService extends Service {
         "ipkinfo_total_odo", "total_odo", "totalodo", "remaining_oil", "ipkinfo", "mmodeltotalodo", "0x002011"
     };
 
-    // 运行时根据当前车型胶囊动态构建的白名单过滤数组（彻底物理隔离车型专属关键字，防互相串台与垃圾轮询）
-    private String[] activeFeatureWhitelist = BASE_FEATURE_WHITELIST;
-
-    private void initActiveFeatureWhitelist() {
-        java.util.List<String> list = new java.util.ArrayList<>(java.util.Arrays.asList(BASE_FEATURE_WHITELIST));
-        // 报文白名单：专属关键字由平台实现类声明（getExclusiveLogcatKeywords），
-        // 主服务只挂载缤越 COOL 2022 基准关键字，绝不加载无关报文。
-        if (cachedPlatform != null) {
-            for (String keyword : cachedPlatform.getExclusiveLogcatKeywords()) {
-                list.add(keyword);
-            }
-        }
-        activeFeatureWhitelist = list.toArray(new String[0]);
-    }
+    // 报文白名单：只挂载缤越 COOL 2022 基准关键字，不加载无关报文。
+    private final String[] activeFeatureWhitelist = BASE_FEATURE_WHITELIST;
 
     private void startLogcatReader() {
-        initActiveFeatureWhitelist();
         if (logcatThread != null && logcatThread.isAlive()) return;
 
         logcatThread = new Thread(new Runnable() {
@@ -1930,9 +1907,7 @@ public class VehicleAutomationService extends Service {
             return;
         }
 
-        // 3. 解析车辆挡位报文（基准真源: CAN VehId=Vehicle_Gear；各车型差异由专属 Java 文件 resolveGear 委派接管）
-        // 核心铁律：主服务只保留缤越 COOL 2022 纯净基准（CAN 0x02=D 0x03=N 0x04=R 0x05=P），
-        // 严禁在主文件内联特定车型的 if 补丁！车型专属挡位解析物理下沉到各自独立 Java 文件，此处只识别+委派。
+        // 3. 解析车辆挡位报文（唯一真源: CAN VehId=Vehicle_Gear；0x02=D 0x03=N 0x04=R 0x05=P）
         int gearVal = -1;
 
         if (line.contains("VehId=Vehicle_Gear")) {
@@ -1969,15 +1944,6 @@ public class VehicleAutomationService extends Service {
                 // 【M12 修正】原来空 catch 静默吞异常，挡位报文解析失败时无迹可循。
                 // 换挡是车身联动与 360 的触发源，解析失败必须留痕才能定位。
                 AppLogger.w("挡位与模式", "换挡报文解析异常，本行已弃用: " + e.getMessage());
-            }
-        }
-
-        // 车型专属挡位解析委派：当前车型声明了修补逻辑则由专属 Java 文件完全接管；
-        // 未声明（返回 -1）则沿用主服务基准结果。基准车型（缤越 COOL 2022）resolveGear 默认不接管，零污染。
-        if (cachedPlatform != null) {
-            int platformGear = cachedPlatform.resolveGear(line, gearVal, isEngineRunning());
-            if (platformGear >= 0) {
-                gearVal = platformGear;
             }
         }
 
@@ -2767,9 +2733,6 @@ public class VehicleAutomationService extends Service {
         }
         // RAII 闭环：方控兜底通道随服务一起注销，绝不把 CarService 回调漏在系统里
         deactivateWheelHalFallback();
-        try {
-            VehiclePlatformFactory.getPlatform(this).getSensorAdapter(this).stopListening();
-        } catch (Throwable ignored) {}
         try {
             IdleScreensaverManager.stop();
         } catch (Throwable ignored) {}

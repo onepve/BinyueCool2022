@@ -22,11 +22,4 @@ public class VehiclePlatformFactory {
         Log.i(TAG, "Dedicated edition: using built-in Binyue COOL platform");
         return PLATFORM;
     }
-
-    /**
-     * 车型显示名：专用版恒定，不解析车机自报代号
-     */
-    public static String resolveModelDisplayName(String modelCode) {
-        return "缤越COOL";
-    }
 }
