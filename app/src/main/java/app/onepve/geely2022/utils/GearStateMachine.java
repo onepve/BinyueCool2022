@@ -116,6 +116,22 @@ public class GearStateMachine {
         return lastGearPos;
     }
 
+    /**
+     * 静默同步挡位缓存（专供熄火/下电期间的周期性挡位心跳使用）。
+     * 【2026-12-07 实车日志 377465 修正】熄火后底盘仍会以 500ms 轮询上报 P 挡，
+     * 此时状态机已被 resetState() 归零（lastGearPos=-1）；若走 updateGear() 会重新触发
+     * 「开机基准初始化」——熄火不是开机，基准不该重建，实测熄火后 20ms 出现幽灵基准日志。
+     * 本方法只同步缓存值，绝不写日志、绝不触发 listener、绝不动武装位。
+     */
+    public synchronized void syncBaselineSilently(int rawGear) {
+        if (rawGear <= 0) return;
+        int gear = normalizeGear(rawGear);
+        if (gear < 2 || gear > 7) return;
+        // 熄火期间保持静默：武装位恒为 0，挡位缓存只作记录，不参与任何播报判定
+        lastGearPos = gear;
+        isGearVoiceArmed = 0;
+    }
+
     public synchronized void updateGear(int rawGear, final boolean voiceMasterSwitch, final SharedPreferences prefs) {
         if (rawGear <= 0) return;
         final int gear = normalizeGear(rawGear);

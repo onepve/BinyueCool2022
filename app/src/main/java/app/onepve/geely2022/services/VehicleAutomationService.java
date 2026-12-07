@@ -348,6 +348,9 @@ public class VehicleAutomationService extends Service {
 
     // 服务启动时间戳（用于时间戳软栅栏，毫秒级丢弃开机前的陈旧日志）
     private long serviceBootTimestampMs = 0;
+    // 【2026-12-07 实车日志 377465】驻车一次性锁：挡位心跳周期性重入 P 挡分支，
+    // 用它保证快照与行程重置只在「刚挂入 P 挡」那一帧执行一次。
+    private volatile boolean isParkedResetDone = false;
     // 服务启动时刻（SystemClock.elapsedRealtime 基准，用于车门帧静默判定不被系统改时间干扰）
     private long serviceStartElapsedMs = 0L;
 
@@ -2016,8 +2019,12 @@ public class VehicleAutomationService extends Service {
         boolean isReallyShutDown = (lastPowerMode == 0 || (!isEngineRunning() && currentSpeedKmH == 0));
         if (isReallyShutDown) {
             // 熄火停在 P 挡时，仅静默维持 P 挡基准，拦截所有非 P 挡误报与轮询心跳，彻底根除死循环！
+            // 【2026-12-07 实车日志 377465 修正】原实现在这里调 updateGear(5)：熄火时
+            // resetAllStateMachines() 已把 lastGearPos 归 -1，于是熄火后第一帧心跳就重新
+            // 触发「开机基准初始化」——熄火不是开机，基准不该重建，实测熄火后 20ms 出现
+            // 幽灵基准日志。改为静默同步挡位缓存，绝不重建基准。
             if (gear == 5) {
-                gearStateMachine.updateGear(5, false, getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE));
+                gearStateMachine.syncBaselineSilently(5);
             }
             return;
         }
@@ -2032,14 +2039,23 @@ public class VehicleAutomationService extends Service {
 
         if (gear == 5) {
             currentSpeedKmH = 0; // 挂入 P 挡驻车时车速立即强制归零，防止残留蠕行车速外溢
-            snapshotFuelStateOnStop("挂入P挡驻车");
-            // 挂入 P 挡驻车：若主驾车门当前已处于开启状态，协同重置行程
-            if (currentDoorFL == 1) {
-                resetTripSpeedAutoplay("挂入P挡且主驾门已开启");
-            } else {
-                // 停车挂入 P 挡停稳，重置单次行程自启锁，方便下次起步重新自启
-                resetTripSpeedAutoplay("挂入P挡驻车停稳");
+            // 【2026-12-07 实车日志 377465 修正】挡位心跳会周期性重入本分支，
+            // 原实现每帧都跑快照与行程重置，实测驻车期间每 3 秒刷一条「单次行程重置」，
+            // 守护日志被单条消息刷屏。改为只在「刚挂入 P 挡」那一帧执行一次。
+            if (!isParkedResetDone) {
+                isParkedResetDone = true;
+                snapshotFuelStateOnStop("挂入P挡驻车");
+                // 挂入 P 挡驻车：若主驾车门当前已处于开启状态，协同重置行程
+                if (currentDoorFL == 1) {
+                    resetTripSpeedAutoplay("挂入P挡且主驾门已开启");
+                } else {
+                    // 停车挂入 P 挡停稳，重置单次行程自启锁，方便下次起步重新自启
+                    resetTripSpeedAutoplay("挂入P挡驻车停稳");
+                }
             }
+        } else {
+            // 离开 P 挡：解除一次性锁，下次再挂 P 挡时才重新执行
+            isParkedResetDone = false;
         }
 
         // D挡起步联动 360 严格单次跃变状态机：切入D挡仅触发1次，锁死不循环调起；切出D挡重新武装

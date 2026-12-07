@@ -85,13 +85,15 @@ public class DoorStateManager {
      * 幂等静默：仅在状态真正发生变化时才写日志，严禁被 MCU 心跳无限刷屏。
      */
     public synchronized void resetState() {
-        boolean changed = (isDriverInside || isFRInside || isRLInside || isRRInside || !doorActionIntent.isEmpty() || isBaselineEstablished);
+        boolean changed = (isDriverInside || isFRInside || isRLInside || isRRInside || !doorActionIntent.isEmpty());
         isDriverInside = false;
         isFRInside = false;
         isRLInside = false;
         isRRInside = false;
         doorActionIntent.clear();
-        isBaselineEstablished = false;
+        // 【2026-12-07 实车日志 377465 修正】原实现连 isBaselineEstablished 一起清成 false，
+        // 导致熄火后第一帧车门报文又走「四门物理基准静默建立」——熄火不是开机，基准不该重建，
+        // 实测熄火后 1 秒出现幽灵基准日志。基准一旦建立即常驻，只有真正的冷启动才重新建立。
         // 铁律：绝对不清除 lastVoiceTime 和 lastTimeFL/FR/RL/RR 硬件物理防抖！
         // 彻底杜绝点火熄火电源模式跳变时防抖被清空导致连续连报！
         if (changed) {

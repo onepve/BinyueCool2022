@@ -149,6 +149,15 @@ public class PrivilegedExec {
             if (adbRes != null && adbRes.success && adbRes.output != null) {
                 return adbRes.output;
             }
+            // 【2026-12-07 实车日志 791364 修正】原实现在这里直接 return null，调用方只能打一句
+            // 「ADB 通道未连通或执行失败」，排查时完全看不出是端口不通、连接超时还是命令被拒。
+            // 实测 19:19:13 成功、19:19:18 失败（间隔 5 秒、端口探测通过），失败发生在命令收发层，
+            // 最可能是单条 TCP 连接被界面启动与 EAS 桥接同步等调用方串行争用。
+            // 现把 AdbResult 里的真实错误原因一并记录，下次抓包可直接定位。
+            String why = (adbRes == null) ? "结果为空"
+                    : (adbRes.error != null && !adbRes.error.isEmpty() ? adbRes.error : "success=false");
+            int code = (adbRes == null) ? -1 : adbRes.exitCode;
+            AppLogger.w("电源与系统", "ADB 命令未成功执行: " + why + " | 退出码=" + code);
         } catch (Exception e) {
             AppLogger.w("电源与系统", "ADB 执行异常: " + e.getMessage());
         }
