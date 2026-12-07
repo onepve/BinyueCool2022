@@ -43,15 +43,16 @@ CONTRACTS = [
  ('screen-not-poweroff', JAVA+'services/VehicleAutomationService.java', 'private void registerPowerStateReceiver()',
   [r'boolean realPowerOff\s*=[^;]+;', r'else if\s*\(screenOff\)'], [r'boolean realPowerOff\s*=[^;]*ACTION_SCREEN_OFF']),
  ('screen-no-reset', JAVA+'services/VehicleAutomationService.java', 'else if (screenOff)', [], [r'lastPowerMode\s*=',r'resetState\(',r'voicePlayer.play\(']),
- # 【2026-12-07 实车日志 791364/377465 修正】原契约要求保留电压判据
- # （latestBatteryVoltage >= 13.2f / currentSpeedKmH == 0），现已按实测结论移除：
- #   · 冷启动瞬间起动机大电流把电压拉到 9V 以下 → 误判熄火；
- #   · 熄火后发电机浮充可保持 13V 以上 → 误判点火；方向恰好与判断相反。
- #   · 两份日志中 engine_state 报文出现 0 次，lastEngineState 恒为 -1，属死判据。
- # 新契约：点火/熄火只认钥匙位与车速，且禁止再引入电压判据。
+ # 【2026-12-07 实车日志 624206/298033/114812/114268 修正】
+ # 电压判据已移除（方向与判断相反）；SensorModule KEY_STATE 本轮废弃：
+ # 该信号与 FaceIdService 裸值是两套编码，混用产生 key=14/10/15 这类不存在的档位。
+ # 真源改为 ECarXPowerManagerService 的 MSG_EVENT_ENGINE（engineState）与
+ # MSG_EVENT_CARKEY（iNewCanKey），四份实车日志全部命中。
+ # 新契约：发动机真源优先，其次钥匙档位与车速；严禁再引入电压判据或旧 KEY_STATE。
  ('engine-state', JAVA+'services/VehicleAutomationService.java', 'public boolean isEngineRunning()',
-  [r'if\s*\(lastPowerMode == 0\) return false',r'currentSpeedKmH > 5',r'lastKeyState == 2'],
-  [r'latestBatteryVoltage',r'lastEngineState']),
+  [r'if\s*\(lastPowerMode == 0\) return false',r'currentSpeedKmH > 5',r'lastKeyState == 2',
+   r'lastEngineState == 3',r'lastEngineState == 0'],
+  [r'latestBatteryVoltage',r'P_KEY_STATE',r'peps_powermode']),
  ('media-playing-no-audio-fallback', JAVA+'services/VehicleAutomationService.java', 'public boolean isAnyMediaPlaying()',
   [r'MEDIA_SESSION_SERVICE',r'STATE_PLAYING'], [r'isMusicActive']),
  ('idle-clamp', JAVA+'utils/IdleScreensaverManager.java', 'public static int clampSeconds(int v)',
@@ -115,8 +116,12 @@ CONTRACTS = [
   [r'ECARX_WIDGET_BLUETOOTH_PLAY', r'com\.ecarx\.multimedia'], []),
  ('cool-drive-mode-smart-lock', JAVA+'utils/VehicleVoicePlayer.java', 'private static String[] getChineseAliases(String baseName)',
   [r'drive_mode_smart', r'智能模式'], [r'雪地模式']),
+ # 【2026-12-07】原契约锁定 SensorModule KEY_STATE 低字节 0x03=OFF。该信号已整体废弃，
+ # 改为 ECarXPowerManagerService 的 iNewCanKey：0=OFF 1=ACC 2=ON 4=点火过渡。
+ # 必须保证：档位解析逐字锚定字段名；未知档位明确不认；绝不把英文字母当十六进制数字。
  ('cool-power-off-0x03-lock', JAVA+'services/VehicleAutomationService.java', 'private int parsePowerStateLine(String line)',
-  [r'low == 0x03', r'return 0'], []),
+  [r'P_CAN_KEY', r'P_ENGINE_STATE', r'key == 0', r'key == 2 \|\| key == 4'],
+  [r'P_KEY_STATE', r'peps_powermode', r'funvalue', r'funcvalue']),
  ('eas-a2dp-stream-resume', JAVA+'utils/EasMediaBridge.java', 'private void registerA2dpReceiver',
   [r'a2dpStreaming', r'activateBluetoothChannel', r'connectBtMediaBrowser'], [r'pauseBluetoothSinkWhenFrozen']),
  ('eas-bluetooth-streaming-guard', JAVA+'utils/EasMediaBridge.java', 'public synchronized void activateBluetoothChannel',

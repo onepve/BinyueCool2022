@@ -289,18 +289,25 @@ CARD_BUTTON_CONTRACTS = [
     # ==========================================
     # 6. 【电源管理卡片】(点火与下电熄火)
     # ==========================================
+    # 【2026-12-07 车主明确授权改动】原契约锁定 SensorModule KEY_STATE 低字节 0x03=OFF。
+    #   实车日志 624206/298033/114812/114268 证实：该信号与 FaceIdService 裸值是两套编码，
+    #   混用后日志出现 key=14/10/15 这类不存在的档位；真源是 ECarXPowerManagerService 的
+    #   MSG_EVENT_CARKEY（iNewCanKey：0=OFF 1=ACC 2=ON 4=点火过渡）与
+    #   MSG_EVENT_ENGINE（engineState：0=停转 1=启动中 3=运转 255=熄火瞬间）。
+    #   改动影响：熄火/点火判定改由 iNewCanKey + engineState 完成，语义不变、精度更高，
+    #   且彻底消除脏档位；未知档位明确不认（fail-closed）。
     (
-        "电源管理卡片", "吉利缤越COOL钥匙OFF熄火断电判定 (0x00200103)",
+        "电源管理卡片", "吉利缤越COOL钥匙OFF熄火断电判定 (iNewCanKey=0)",
         os.path.join(JAVA_BASE, "services/VehicleAutomationService.java"),
         "private int parsePowerStateLine",
-        [r"low == 0x03", r"return 0"],
-        []
+        [r"P_CAN_KEY", r"key == 0", r"return 0"],
+        [r"P_KEY_STATE", r"peps_powermode", r"funvalue", r"funcvalue"]
     ),
     (
         "电源管理卡片", "熄火重置状态机 (换挡与模式归零休眠)",
         os.path.join(JAVA_BASE, "services/VehicleAutomationService.java"),
-        "private void handleCanSignal",
-        [r"PEPS_PowerMode", r"gearStateMachine\.resetState", r"driveModeManager\.resetState"],
+        "private void resetAllStateMachines",
+        [r"gearStateMachine\.resetState", r"driveModeManager\.resetState"],
         []
     ),
 
