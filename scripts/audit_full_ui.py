@@ -265,12 +265,11 @@ async def run_audit():
                 print(f"  [PASS] {nav_name} ({nav_key}) 100% 几何对齐与舒展间距验证通过！")
 
         # -------------------------------------------------------------
-        # 2. 巡检全部 17 大二级与三级弹窗向导
+        # 2. 巡检全部二级与三级弹窗向导（电瓶弹窗已随功能删除，巡检清单同步移除）
         # -------------------------------------------------------------
         print("\n>>> [Phase 2] 巡检全部二级/三级弹窗向导...")
         modals_to_test = [
             ("about", "吉利智驾·关于"),
-            ("battery", "电瓶电压与发电机"),
             ("reward", "赞赏支持"),
             ("deepTools", "深度控制台"),
             ("qrCode", "扫码快传"),
@@ -302,7 +301,6 @@ async def run_audit():
                 }}
 
                 if ('{m_key}' === 'about') store.modals.about = true;
-                else if ('{m_key}' === 'battery') store.modals.battery = true;
                 else if ('{m_key}' === 'reward') store.modals.reward = true;
                 else if ('{m_key}' === 'deepTools') store.modals.deepTools = true;
                 else if ('{m_key}' === 'qrCode') store.modals.qrCode = true;

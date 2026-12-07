@@ -118,7 +118,7 @@ INJECT_MOCK_DATA_JS = r"""(() => {
     Object.assign(store.theme, { palette: 'sky_ocean', mode: 'day' });
     Object.assign(store.deviceInfo, {
         version: '1.0.0', whitelist: true, multimedia_frozen: true, appstore_frozen: true,
-        battery_volt: 126, real_battery_volt: 12.6, car_ip: '192.168.43.100', adb_master_switch: true,
+        car_ip: '192.168.43.100', adb_master_switch: true,
         platform_code: 'IHU516G', platform_name: '吉利缤越 COOL', trim_name: '',
         custom_vehicle_trim: '', is_car_device: true, fuel_percent: 76, fuel_liters: 34.2,
         screen_size: '1920x720', screen_real_size: '1920x720', screen_density: '160 dpi',
@@ -333,7 +333,6 @@ async def capture_toolbox(apps_json):
             await cdp.capture_rect(rect, filename, expected_text, max_width=max_width)
 
         await capture_modal('about', 'preview_about.webp', '缤越')
-        await capture_modal('battery', 'preview_vehicle_health.webp', '12.6')
         await capture_modal('oilPrice', 'preview_oil_price.webp', '92#')
         await capture_modal('wheelKeyLearning', 'preview_wheel_learning.webp', '按键',
                             before="window.ToolboxBridge=window.ToolboxBridge||{};window.ToolboxBridge.startWheelKeyLearning=()=>true;window.onWheelKeyLearned({keyCode:349});")

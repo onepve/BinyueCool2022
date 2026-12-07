@@ -69,7 +69,6 @@ async def capture_toolbox():
                 store.deviceInfo.version = '1.0.0';
                 store.deviceInfo.appstore_frozen = true;
                 store.deviceInfo.wifi_ap = true;
-                store.batteryVoltage = '12.6V';
                 store.oilPrice = '92# 7.85';
                 if (store.modals) {
                     store.modals.welcomeDonate = false;
