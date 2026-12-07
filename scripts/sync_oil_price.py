@@ -11,6 +11,7 @@ import os
 import sys
 import json
 import re
+import time
 import urllib.request
 import urllib.parse
 from datetime import datetime, date
@@ -50,6 +51,35 @@ def get_clean_opener():
     # 强制直连境内数据中心，防止走海外代理被挂起
     return urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
+# 网络重试策略：GitHub 海外 runner 直连境内数据中心偶发读超时，
+# 单次失败即整轮任务报红会让车机油价停更，故统一重试 3 次（共 4 次尝试）。
+RETRY_MAX = 3            # 额外重试次数
+RETRY_BACKOFF = 2.0      # 每次重试前等待秒数（逐次翻倍）
+RETRY_TIMEOUT = 20       # 单次请求超时秒数（由原 8 秒放宽）
+
+
+def fetch_with_retry(opener, req, timeout=RETRY_TIMEOUT, what="请求", encoding="utf-8"):
+    """带重试的 HTTP GET：连接与读取完整响应体整体纳入重试，全部失败才抛出。
+
+    注意：超时既可能发生在 open()（连接/读响应头），也可能发生在 read()（读响应体），
+    故必须把两者放在同一个重试循环里，否则「读响应体超时」仍会整轮任务报红。
+    返回已解码的响应文本，调用方不要再自行 read()。
+    """
+    last_err = None
+    for attempt in range(RETRY_MAX + 1):
+        try:
+            with opener.open(req, timeout=timeout) as resp:
+                return resp.read().decode(encoding, errors="ignore")
+        except Exception as e:
+            last_err = e
+            if attempt < RETRY_MAX:
+                wait = RETRY_BACKOFF * (2 ** attempt)
+                print(f">> [Retry] {what} 第 {attempt + 1} 次失败（{type(e).__name__}: {e}），{wait:.0f} 秒后重试")
+                time.sleep(wait)
+            else:
+                print(f">> [Retry] {what} 连续 {RETRY_MAX + 1} 次失败，放弃")
+    raise last_err
+
 def fetch_oil_forecast(current_year=2026):
     """
     抓取全国成品油下轮调价权威预测 (免鉴权动态源: 汽油价格网 / 油价网)
@@ -67,55 +97,54 @@ def fetch_oil_forecast(current_year=2026):
     for u in urls:
         try:
             req = urllib.request.Request(u, headers=headers)
-            with opener.open(req, timeout=5) as resp:
-                html = resp.read().decode("utf-8", errors="ignore")
-                tc_match = re.search(r"var\s+tishiContent\s*=\s*[\"'](.*?)[\"'];", html)
-                raw_text = tc_match.group(1) if tc_match else html
-                clean_text = re.sub(r"<[^>]+>", " ", raw_text)
-                clean_text = " ".join(clean_text.split())
+            html = fetch_with_retry(opener, req, timeout=10, what=f"调价预测 {u}")
+            tc_match = re.search(r"var\s+tishiContent\s*=\s*[\"'](.*?)[\"'];", html)
+            raw_text = tc_match.group(1) if tc_match else html
+            clean_text = re.sub(r"<[^>]+>", " ", raw_text)
+            clean_text = " ".join(clean_text.split())
 
-                # 匹配下次油价日期: 如 "10月15日24时" 或 "10月29日24时"
-                date_m = re.search(r"下次油价(?:将在)?(\d{1,2}月\d{1,2}日24时)调整", clean_text)
-                # 匹配预测方向与幅度: 如 "预计下调油价150元/吨(0.11元/升-0.14元/升)" 或 "预计上调油价270元/吨" 或 "预计上调...310元/吨"
-                fc_m = re.search(r"预计(下调|上调|搁浅)[^\d]*(\d+)?元/吨(?:.*?(\d+\.?\d*元/升[^\)]*))?", clean_text)
+            # 匹配下次油价日期: 如 "10月15日24时" 或 "10月29日24时"
+            date_m = re.search(r"下次油价(?:将在)?(\d{1,2}月\d{1,2}日24时)调整", clean_text)
+            # 匹配预测方向与幅度: 如 "预计下调油价150元/吨(0.11元/升-0.14元/升)" 或 "预计上调油价270元/吨" 或 "预计上调...310元/吨"
+            fc_m = re.search(r"预计(下调|上调|搁浅)[^\d]*(\d+)?元/吨(?:.*?(\d+\.?\d*元/升[^\)]*))?", clean_text)
 
-                if date_m and fc_m:
-                    date_raw = date_m.group(1)
-                    direction = fc_m.group(1)   # "下调" / "上调" / "搁浅"
-                    tonne_val = fc_m.group(2)   # "150"
-                    liter_raw = fc_m.group(3)   # 可选详细升价
+            if date_m and fc_m:
+                date_raw = date_m.group(1)
+                direction = fc_m.group(1)   # "下调" / "上调" / "搁浅"
+                tonne_val = fc_m.group(2)   # "150"
+                liter_raw = fc_m.group(3)   # 可选详细升价
 
-                    month_day = re.match(r"(\d+)月(\d+)日", date_raw)
-                    if month_day:
-                        m_int = int(month_day.group(1))
-                        d_int = int(month_day.group(2))
-                        date_iso = f"{current_year}-{m_int:02d}-{d_int:02d} 24:00"
-                        date_label = f"{current_year}年{m_int}月{d_int}日 24:00"
-                    else:
-                        date_iso = None
-                        date_label = date_raw
+                month_day = re.match(r"(\d+)月(\d+)日", date_raw)
+                if month_day:
+                    m_int = int(month_day.group(1))
+                    d_int = int(month_day.group(2))
+                    date_iso = f"{current_year}-{m_int:02d}-{d_int:02d} 24:00"
+                    date_label = f"{current_year}年{m_int}月{d_int}日 24:00"
+                else:
+                    date_iso = None
+                    date_label = date_raw
 
-                    liter_nums = [float(x) for x in re.findall(r"\d+\.?\d*", liter_raw)] if liter_raw else []
-                    if len(liter_nums) >= 2:
-                        min_l, max_l = liter_nums[0], liter_nums[1]
-                    elif len(liter_nums) == 1:
-                        min_l, max_l = liter_nums[0], liter_nums[0]
-                    else:
-                        t_float = float(tonne_val) if tonne_val else 270.0
-                        min_l = round(t_float / 1380.0, 2)
-                        max_l = round(t_float / 1320.0, 2)
+                liter_nums = [float(x) for x in re.findall(r"\d+\.?\d*", liter_raw)] if liter_raw else []
+                if len(liter_nums) >= 2:
+                    min_l, max_l = liter_nums[0], liter_nums[1]
+                elif len(liter_nums) == 1:
+                    min_l, max_l = liter_nums[0], liter_nums[0]
+                else:
+                    t_float = float(tonne_val) if tonne_val else 270.0
+                    min_l = round(t_float / 1380.0, 2)
+                    max_l = round(t_float / 1320.0, 2)
 
-                    print(f">> [Forecast] 成功从 {u} 抓取动态调价预测: {date_label} {direction} {tonne_val}元/吨 ({min_l}~{max_l}元/升)")
-                    return {
-                        "success": True,
-                        "date_iso": date_iso,
-                        "date_label": date_label,
-                        "direction": direction,
-                        "tonne": int(tonne_val) if tonne_val else None,
-                        "min_liter": min_l,
-                        "max_liter": max_l,
-                        "source": u
-                    }
+                print(f">> [Forecast] 成功从 {u} 抓取动态调价预测: {date_label} {direction} {tonne_val}元/吨 ({min_l}~{max_l}元/升)")
+                return {
+                    "success": True,
+                    "date_iso": date_iso,
+                    "date_label": date_label,
+                    "direction": direction,
+                    "tonne": int(tonne_val) if tonne_val else None,
+                    "min_liter": min_l,
+                    "max_liter": max_l,
+                    "source": u
+                }
         except Exception as e:
             print(f">> [Forecast] 警告: 尝试连接 {u} 失败: {e}")
 
@@ -142,29 +171,26 @@ def fetch_eastmoney_data():
     # 1. 获取最新调价生效日期
     rq_url = "https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_WEB_YJ_RQ&columns=ALL&sortTypes=-1&sortColumns=DIM_DATE&pageNumber=1&pageSize=5"
     req_rq = urllib.request.Request(rq_url, headers=headers)
-    with opener.open(req_rq, timeout=8) as resp:
-        rq_res = json.loads(resp.read().decode('utf-8'))
-        latest_date_raw = rq_res['result']['data'][0]['DIM_DATE']
-        print(f">> [Eastmoney] 官方最新调价生效日: {latest_date_raw}")
+    rq_res = json.loads(fetch_with_retry(opener, req_rq, what="调价生效日"))
+    latest_date_raw = rq_res['result']['data'][0]['DIM_DATE']
+    print(f">> [Eastmoney] 官方最新调价生效日: {latest_date_raw}")
 
     # 2. 获取该日期的 31 省市最高零售限价
     filter_val = urllib.parse.quote(f"(DIM_DATE='{latest_date_raw}')")
     jh_url = f"https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_WEB_YJ_JH&columns=ALL&filter={filter_val}&sortColumns=FIRST_LETTER&sortTypes=1&pageNumber=1&pageSize=50"
     req_jh = urllib.request.Request(jh_url, headers=headers)
-    with opener.open(req_jh, timeout=8) as resp:
-        jh_res = json.loads(resp.read().decode('utf-8'))
-        items = jh_res['result']['data']
-        print(f">> [Eastmoney] 成功拉取全国 {len(items)} 个省市最高零售限价")
+    jh_res = json.loads(fetch_with_retry(opener, req_jh, what="31省限价"))
+    items = jh_res['result']['data']
+    print(f">> [Eastmoney] 成功拉取全国 {len(items)} 个省市最高零售限价")
 
     # 3. 获取全国汽柴油最新一轮调价幅度 (元/吨)
     bd_url = "https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_WEB_YJ_BD&columns=ALL&sortTypes=-1&sortColumns=DIM_DATE&pageNumber=1&pageSize=5"
     req_bd = urllib.request.Request(bd_url, headers=headers)
     latest_adjustment_meta = {}
     try:
-        with opener.open(req_bd, timeout=8) as resp:
-            bd_res = json.loads(resp.read().decode('utf-8'))
-            if bd_res.get('result') and bd_res['result'].get('data'):
-                latest_adjustment_meta = bd_res['result']['data'][0]
+        bd_res = json.loads(fetch_with_retry(opener, req_bd, what="调价幅度"))
+        if bd_res.get('result') and bd_res['result'].get('data'):
+            latest_adjustment_meta = bd_res['result']['data'][0]
     except Exception as e:
         print(f"Warning: fetch bd failed: {e}")
 
