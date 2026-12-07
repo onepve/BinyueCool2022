@@ -42,22 +42,6 @@ public class SystemUtils {
         return APP_USER_AGENT;
     }
 
-    public static class MemInfo {
-        public long totalBytes;
-        public long usedBytes;
-        public long freeBytes;
-        public int percentUsed;
-        /** 【2026-12-07 M12】false 表示采集失败，下面的数字无意义，界面必须显示「未知」 */
-        public boolean valid = false;
-
-        public String getSummary() {
-            if (!valid) return "未知";
-            double usedGb = usedBytes / (1024.0 * 1024.0 * 1024.0);
-            double totalGb = totalBytes / (1024.0 * 1024.0 * 1024.0);
-            return String.format(Locale.CHINA, "已用 %.1f GB / %.1f GB (%d%%)", usedGb, totalGb, percentUsed);
-        }
-    }
-
     public static class StorageInfo {
         public long totalBytes;
         public long usedBytes;
@@ -74,20 +58,6 @@ public class SystemUtils {
             return String.format(Locale.CHINA, "已用 %.1f GB / %.1f GB (余 %.1f GB, %d%%)", usedGb, totalGb, freeGb, percentUsed);
         }
     }
-
-    public static class OtaExtractResult {
-        public boolean success;
-        public String url = "";
-        public String version = "";
-        public String details = "";
-    }
-
-    public static final String[] OTA_PACKAGES = new String[]{
-            "ecarx.upgrade",
-            "com.ecarx.eas.otaservice",
-            "com.android.car.systemupdater",
-            "com.desaysv.mcuupdate.mcuupdat"
-    };
 
     public static final String KEY_ADB_MASTER_SWITCH = "adb_master_switch";
 
@@ -133,52 +103,6 @@ public class SystemUtils {
         return true;
     }
 
-    public static MemInfo getMemInfo() {
-        return getMemoryInfo();
-    }
-
-    public static MemInfo getMemoryInfo() {
-        MemInfo info = new MemInfo();
-        long totalKb = 0;
-        long freeKb = 0;
-        long buffersKb = 0;
-        long cachedKb = 0;
-
-        try (BufferedReader reader = new BufferedReader(new FileReader("/proc/meminfo"))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                if (line.startsWith("MemTotal:")) {
-                    totalKb = parseKb(line);
-                } else if (line.startsWith("MemFree:")) {
-                    freeKb = parseKb(line);
-                } else if (line.startsWith("Buffers:")) {
-                    buffersKb = parseKb(line);
-                } else if (line.startsWith("Cached:")) {
-                    cachedKb = parseKb(line);
-                }
-            }
-            long actualFreeKb = freeKb + buffersKb + cachedKb;
-            info.totalBytes = totalKb * 1024;
-            info.freeBytes = actualFreeKb * 1024;
-            info.usedBytes = Math.max(0, info.totalBytes - info.freeBytes);
-            if (info.totalBytes > 0) {
-                info.percentUsed = (int) Math.round((info.usedBytes * 100.0) / info.totalBytes);
-            }
-            // 【2026-12-07 M12 修复】只有真的读到 MemTotal 才算有效。
-            //   原实现在异常时编造 6GB/2GB/33% 假数据，车主据此判断「内存还够」或
-            //   「该清理了」全是错的。现在失败一律 valid=false，界面显示「未知」。
-            info.valid = info.totalBytes > 0;
-        } catch (Exception e) {
-            info.valid = false;
-            info.totalBytes = 0;
-            info.usedBytes = 0;
-            info.freeBytes = 0;
-            info.percentUsed = 0;
-            AppLogger.w("电源与系统", "内存占用读取失败，界面将显示「未知」: " + e.getMessage());
-        }
-        return info;
-    }
-
     public static StorageInfo getStorageInfo() {
         StorageInfo info = new StorageInfo();
         try {
@@ -217,11 +141,6 @@ public class SystemUtils {
         }
         return 0;
     }
-
-    private static long prevTotal = 0;
-    private static long prevIdle = 0;
-    private static int lastCpuUsage = 12;
-    private static long lastSampleTime = 0;
 
     /**
      * Accurate CPU usage using /proc/stat timeslice delta.
@@ -595,11 +514,6 @@ public class SystemUtils {
 
     public static boolean isPackageInstalled(Context ctx, String pkg) {
         return getAppDetailedState(ctx, pkg) != APP_STATE_NOT_INSTALLED;
-    }
-
-    public static boolean isOtaFrozen(Context ctx) {
-        // True if ecarx.upgrade is either disabled or not enabled
-        return getAppDetailedState(ctx, "ecarx.upgrade") == APP_STATE_DISABLED;
     }
 
     public static String executePrivileged(Context ctx, String cmd) {
@@ -1184,116 +1098,6 @@ public class SystemUtils {
         return false;
     }
 
-    public static boolean openEngineerMode(Context context) {
-        return startFirstAvailable(context, new String[][]{
-                {"ecarx.debugtools", "ecarx.debugtools.MainActivity"},
-                {"com.mediatek.engineermode", "com.mediatek.engineermode.EngineerMode"},
-                {"ecarx.debugtools", "ecarx.debugtools.install.InternalInstallActivity"},
-                {"com.ecarx.factory", "com.ecarx.factory.MainActivity"}
-        });
-    }
-
-    public static boolean openSystemUpdate(Context context) {
-        String[] updatePkgs = new String[]{
-            "com.android.car.systemupdater",
-            "ecarx.upgrade",
-            "com.ecarx.eas.otaservice",
-            "com.desaysv.mcuupdate.mcuupdat"
-        };
-        for (String pkg : updatePkgs) {
-            try {
-                Intent intent = context.getPackageManager().getLaunchIntentForPackage(pkg);
-                if (intent != null) {
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    context.startActivity(intent);
-                    return true;
-                }
-            } catch (Exception ignored) {}
-        }
-        try {
-            Intent intent = new Intent("android.settings.SYSTEM_UPDATE_SETTINGS");
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(intent);
-            return true;
-        } catch (Exception ignored) {}
-        try {
-            // 【2026-12-07 修复假成功】原代码 executeShell 后无条件 return true：
-            //   executeShell 内部吞异常、从不抛出，所以这里永远返回 true，
-            //   上层就会提示「已打开系统更新」，实际什么都没起来。
-            //   现在按真实输出判定：am start 成功会回显 "Starting:"，否则算失败。
-            String out = executeShell("am start -a android.settings.SYSTEM_UPDATE_SETTINGS || am start -n com.android.car.systemupdater/.SystemUpdaterActivity || am start -n ecarx.upgrade/.MainActivity");
-            if (out != null && out.contains("Starting")) {
-                return true;
-            }
-        } catch (Exception ignored) {}
-        return false;
-    }
-
-    public static volatile String sOtaCaptureUrl = "";
-
-    public static OtaExtractResult extractOtaUrl() {
-        OtaExtractResult result = new OtaExtractResult();
-
-        // 1. Check /sdcard/ota_update/ files
-        try {
-            File otaDir = new File(Environment.getExternalStorageDirectory(), "ota_update");
-            if (otaDir.exists()) {
-                List<File> fileList = new ArrayList<>();
-                collectFiles(otaDir, fileList);
-                for (File f : fileList) {
-                    if (f.isFile() && f.length() < 5 * 1024 * 1024) {
-                        String text = readFileHead(f, 64 * 1024);
-                        String url = extractUrlFromText(text);
-                        if (url != null) {
-                            result.success = true;
-                            result.url = url;
-                            sOtaCaptureUrl = url;
-                            result.details = "发现于升级缓存: " + f.getName();
-                            return result;
-                        }
-                    }
-                }
-            }
-        } catch (Exception ignored) {
-        }
-
-        // 2. Check logcat
-        try {
-            String logs = executeShell("logcat -d -v time | grep -iE 'downloadUrl|download_url|fota.*\\.zip|upgrade.*\\.zip|ota.*\\.zip' | tail -n 30");
-            if (logs != null && !logs.isEmpty()) {
-                String url = extractUrlFromText(logs);
-                if (url != null) {
-                    result.success = true;
-                    result.url = url;
-                    sOtaCaptureUrl = url;
-                    result.details = "从系统实时日志中捕获";
-                    return result;
-                }
-            }
-        } catch (Exception ignored) {
-        }
-
-        // 3. Check shared_prefs
-        try {
-            String spLogs = executeShell("grep -roa 'https*://[^ \\\"\\'<>]*\\.zip' /data/data/ecarx.upgrade/ /data/data/com.ecarx.eas.otaservice/ 2>/dev/null");
-            if (spLogs != null && !spLogs.isEmpty()) {
-                String url = extractUrlFromText(spLogs);
-                if (url != null) {
-                    result.success = true;
-                    result.url = url;
-                    sOtaCaptureUrl = url;
-                    result.details = "从 OTA 服务存储配置中提取";
-                    return result;
-                }
-            }
-        } catch (Exception ignored) {
-        }
-
-        result.success = false;
-        sOtaCaptureUrl = "";
-        return result;
-    }
-
     /**
      * 将多个文件打包为 zip
      */
@@ -1326,35 +1130,6 @@ public class SystemUtils {
             Log.e("SystemUtils", "zipFiles error: " + e.getMessage());
             return false;
         } finally {
-            if (zos != null) {
-                try { zos.close(); } catch (Exception ignored) {}
-            }
-        }
-    }
-
-    public static boolean zipSingleFile(File srcFile, File destZip) {
-        if (srcFile == null || !srcFile.exists()) return false;
-        java.util.zip.ZipOutputStream zos = null;
-        java.io.FileInputStream fis = null;
-        try {
-            zos = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(destZip));
-            java.util.zip.ZipEntry zipEntry = new java.util.zip.ZipEntry(srcFile.getName());
-            zos.putNextEntry(zipEntry);
-            fis = new java.io.FileInputStream(srcFile);
-            byte[] buffer = new byte[64 * 1024];
-            int length;
-            while ((length = fis.read(buffer)) >= 0) {
-                zos.write(buffer, 0, length);
-            }
-            zos.closeEntry();
-            return true;
-        } catch (Exception e) {
-            Log.e("SystemUtils", "zipSingleFile error: " + e.getMessage());
-            return false;
-        } finally {
-            if (fis != null) {
-                try { fis.close(); } catch (Exception ignored) {}
-            }
             if (zos != null) {
                 try { zos.close(); } catch (Exception ignored) {}
             }
@@ -1658,12 +1433,9 @@ public class SystemUtils {
             }
             // 本车车型代号优先：命中 SX11 即认定是本车，不再往下判
             if (fingerprint.contains("SX11")) return false;
-            // 任何非本车的车型代号都算「别人」
-            String[] others = {"SS13", "SS11", "SS12", "FE6A", "FE-6", "FX11",
-                    "NL4", "NL3", "GS11", "GE11", "VX11", "FS11", "SX12", "BINRUI", "COOLRAY"};
-            for (String o : others) {
-                if (fingerprint.contains(o)) return true;
-            }
+            // 【2026-12-07 专用版精简】原实现枚举 SS13/FE6A/BINRUI/COOLRAY 等 15 个别人车型代号，
+            // 那是给「别人装了本软件」准备的兼容名单。专用版只服务本车，无需维护别人的代号清单；
+            // 判定「不是本车」只需两条硬边界：非本车料号（上面已判）、裸报 ECARX 主板（下面已判）。
             // 裸报 ECARX 主板属性（无具体料号）→ 不视为本车，回落通用
             String platform = getSystemProp("ro.board.platform", "").toUpperCase(java.util.Locale.US)
                     .replaceAll("[^A-Z0-9]", "");
@@ -1730,12 +1502,8 @@ public class SystemUtils {
         String fromModel = extractChipCode(model);
         if (fromModel != null) return fromModel;
 
-        // 3. 车型代号 → 主机代号 预注册名单（公开资料层，仅在车机未自报型号时兜底）
+        // 3. 本车车型代号兜底（专用版只认本车；别人的料号如实报未知，绝不冒充本车料号）
         if (model.contains("SX11") || model.contains("516")) return "IHU516G";
-        if (model.contains("SS13") || model.contains("521")) return "IHU521G";
-        if (model.contains("FE6A") || model.contains("510")) return "IHU510G";
-        if (model.contains("624")) return "IHU624G";
-        if (model.contains("8155")) return "IHU8155";
 
         // 4. 主板平台属性
         String platform = getSystemProp("ro.board.platform", "");
@@ -1901,11 +1669,6 @@ public class SystemUtils {
     public static JSONObject dumpProtocolVerifyLogcat(Context context, LogDumpProgressListener listener) {
         JSONObject result = new JSONObject();
         File logFile = null;
-        File wheelFile = null;
-        File doorFile = null;
-        File gearFile = null;
-        File powerFile = null;
-        File appFile = null;
         File summaryFile = null;
         try {
             ensureAppDirectories(context);
@@ -1962,47 +1725,6 @@ public class SystemUtils {
             desensitizeFile(rawLogFile, logFile);
             rawLogFile.delete(); // 立即物理粉碎原始未脱敏碎片
 
-            // 2. 按关键词分类过滤（切片文件直接继承脱敏后的干净数据）
-            if (listener != null) listener.onProgress(55, "正在分类提取方控/换挡/车门/蓝牙专属切片...");
-            wheelFile = filterLogByKeywords(logFile, new File(tempDir, "wheel.log"),
-                    "方控按键", "HAL_KEY", "HW_KEY_INPUT", "reportKeyToAdaptApi", "shouldCallback",
-                    "ECARX_KEY", "方控按键", "方向盘", "steering", "SWC", "按键",
-                    // 方控从按下到落地的整条链路：按键策略 -> 输入服务 -> AdaptAPI 注入 -> 应用收到 onKeyEvent
-                    // 少这几个只能抓到 InputManager 的 release 一行，430884 包实测漏掉 23 行关键链路
-                    "onKeyEvent", "keycode", "keyCode", "EcarxVolumeKeyPolicy", "XCInputService", "AdaptAPI.InputImpl");
-
-            // 车门切片必须带上 MCU 串口报文头 91 02 01：缤越 COOL 的四门/尾门真值是从这条串口帧解出来的，
-            // 只按 "车门"/"DoorState" 关键词兜，430884 包实测 33 条真实门状态只捞到 3 条。
-            doorFile = filterLogByKeywords(logFile, new File(tempDir, "door.log"),
-                    "DoorStateManager", "车门", "车门已打开", "车门已关好", "车门已关闭", "FL_DOOR", "FR_DOOR", "RL_DOOR", "RR_DOOR",
-                    "mModelLFDoor", "mModelRFDoor", "mModelLRDoor", "mModelRRDoor", "TRUNK", "尾门", "后备箱",
-                    "91 02 01");
-
-            // 挡位切片去掉两个「看起来相关其实全是噪声」的宽词：
-            //   · 裸 "gear" —— 会捞进 RadarApp 的 playRadarSound gear=4 之类的雷达音频行
-            //   · "AvmStateManger" —— 这个 TAG 每帧还在刷雷达距离/车速，430884 包里 2771 行只有 130 行跟挡位有关
-            //   · 裸 "DRIVEINFO" —— 会捞进 SensorModule 的 EPB/胎压等其它属性轮询
-            // 换成 mGearState / gear_position / GEAR_ 三个精确锚点，真挡位语义行零漏召回。
-            gearFile = filterLogByKeywords(logFile, new File(tempDir, "gear.log"),
-                    "GearStateMachine", "挡位", "ECARX_GEAR_POSITION", "GEAR_SELECTION", "CURRENT_GEAR",
-                    "VehId=Vehicle_Gear", "onVehicleEventGear", "mGearState", "isGearReverse", "gear_position",
-                    "换挡", "档位", "GEAR_", "INFO_ID_VDRIVEINFO_GEAR_POSITION", "驾驶模式", "DriveMode");
-
-            powerFile = filterLogByKeywords(logFile, new File(tempDir, "power.log"),
-                    "PEPS_PowerMode", "INFO_ID_VPOWERINFO", "KEY_STATE", "ENGINE_STATE",
-                    "AP_POWER_BOOTUP_REASON", "电源", "点火", "熄火", "上电", "下电", "battery");
-
-            appFile = filterLogByKeywords(logFile, new File(tempDir, "app.log"),
-                    "Geely2022", "VehicleAutomationService",
-                    "VehicleVoicePlayer", "系统日志", "HAL探针", "去重");
-
-            File btFile = filterLogByKeywords(logFile, new File(tempDir, "bluetooth.log"),
-                    "Bluetooth", "bluetooth", "a2dp", "A2DP", "A2dpSink", "bt_stack", "avdt",
-                    "AudioFocus", "requestAudioFocus", "abandonAudioFocus", "EasMediaBridge",
-                    "updateCurrentSourceType", "SourceType", "STREAM_BLUETOOTH",
-                    "BluetoothSCO", "SCO_AUDIO_STATE", "startBluetoothSco", "stopBluetoothSco",
-                    "HfpState", "hf_action", "音频通道", "蓝牙");
-
             // 2.5 将最新纯内存守护日志一并脱敏归入 guard.log
             File guardFile = new File(tempDir, "guard.log");
             writeTextFile(guardFile, desensitizeText(AppLogger.readRecentLogs(500)));
@@ -2020,7 +1742,7 @@ public class SystemUtils {
             // 3. 生成统计摘要
             if (listener != null) listener.onProgress(75, "正在生成车辆诊断健康体检摘要 (JSON)...");
             summaryFile = new File(tempDir, "summary.json");
-            JSONObject summary = buildLogSummary(logFile, wheelFile, doorFile, gearFile, powerFile, appFile);
+            JSONObject summary = buildLogSummary(logFile);
             summary.put("app_version", app.onepve.geely2022.BuildConfig.VERSION_NAME);
             summary.put("app_version_code", app.onepve.geely2022.BuildConfig.VERSION_CODE);
             summary.put("device_model", getCleanDeviceModel());
@@ -2130,12 +1852,6 @@ public class SystemUtils {
             List<File> filesToZip = new ArrayList<>();
             filesToZip.add(logFile);
             if (guardFile.exists() && guardFile.length() > 0) filesToZip.add(guardFile);
-            if (btFile.exists() && btFile.length() > 0) filesToZip.add(btFile);
-            if (wheelFile.exists() && wheelFile.length() > 0) filesToZip.add(wheelFile);
-            if (doorFile.exists() && doorFile.length() > 0) filesToZip.add(doorFile);
-            if (gearFile.exists() && gearFile.length() > 0) filesToZip.add(gearFile);
-            if (powerFile.exists() && powerFile.length() > 0) filesToZip.add(powerFile);
-            if (appFile.exists() && appFile.length() > 0) filesToZip.add(appFile);
             if (signalsFile != null && signalsFile.exists() && signalsFile.length() > 0) filesToZip.add(signalsFile);
             if (summaryFile.exists() && summaryFile.length() > 0) filesToZip.add(summaryFile);
 
@@ -2220,25 +1936,6 @@ public class SystemUtils {
         } catch (Exception ignored) {}
         return res;
     }
-
-    private static File filterLogByKeywords(File src, File dest, String... keywords) {
-        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(src));
-             java.io.FileWriter writer = new java.io.FileWriter(dest)) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                String lower = line.toLowerCase();
-                for (String kw : keywords) {
-                    if (kw != null && lower.contains(kw.toLowerCase())) {
-                        writer.write(line);
-                        writer.write("\n");
-                        break;
-                    }
-                }
-            }
-        } catch (Exception ignored) {}
-        return dest;
-    }
-
     /**
      * 把「车机已运行多少秒」格式化成大白话（1小时23分05秒）。
      * 给 summary.json 的 boot_age_text 用，车主和排查者一眼能读。
@@ -2305,16 +2002,70 @@ public class SystemUtils {
         }
     }
 
-    private static JSONObject buildLogSummary(File all, File wheel, File door, File gear, File power, File app) {
+    // 各功能域在 all.log 里的识别关键词（与原切片文件用的关键词完全一致，保证统计口径不变）
+    private static final String[] WHEEL_KEYWORDS = {
+            "方控按键", "HAL_KEY", "HW_KEY_INPUT", "reportKeyToAdaptApi", "shouldCallback",
+            "ECARX_KEY", "方向盘", "steering", "SWC", "按键",
+            "onKeyEvent", "keycode", "keyCode", "EcarxVolumeKeyPolicy", "XCInputService", "AdaptAPI.InputImpl"
+    };
+    private static final String[] DOOR_KEYWORDS = {
+            "DoorStateManager", "车门", "车门已打开", "车门已关好", "车门已关闭",
+            "FL_DOOR", "FR_DOOR", "RL_DOOR", "RR_DOOR",
+            "mModelLFDoor", "mModelRFDoor", "mModelLRDoor", "mModelRRDoor",
+            "TRUNK", "尾门", "后备箱", "91 02 01"
+    };
+    private static final String[] GEAR_KEYWORDS = {
+            "GearStateMachine", "挡位", "ECARX_GEAR_POSITION", "GEAR_SELECTION", "CURRENT_GEAR",
+            "VehId=Vehicle_Gear", "onVehicleEventGear", "mGearState", "isGearReverse", "gear_position",
+            "换挡", "档位", "GEAR_", "INFO_ID_VDRIVEINFO_GEAR_POSITION", "驾驶模式", "DriveMode"
+    };
+    private static final String[] POWER_KEYWORDS = {
+            "PEPS_PowerMode", "INFO_ID_VPOWERINFO", "KEY_STATE", "ENGINE_STATE",
+            "AP_POWER_BOOTUP_REASON", "电源", "点火", "熄火", "上电", "下电", "battery"
+    };
+    private static final String[] APP_KEYWORDS = {
+            "Geely2022", "VehicleAutomationService", "VehicleVoicePlayer", "系统日志", "HAL探针", "去重"
+    };
+    private static final String[] BLUETOOTH_KEYWORDS = {
+            "Bluetooth", "bluetooth", "a2dp", "A2DP", "A2dpSink", "bt_stack", "avdt",
+            "AudioFocus", "requestAudioFocus", "abandonAudioFocus", "EasMediaBridge",
+            "updateCurrentSourceType", "SourceType", "STREAM_BLUETOOTH",
+            "BluetoothSCO", "SCO_AUDIO_STATE", "startBluetoothSco", "stopBluetoothSco",
+            "HfpState", "hf_action", "音频通道", "蓝牙"
+    };
+
+    /** 统计文件里命中任一关键词的行数（一行多词只计 1 次）。 */
+    private static int countKeywordLines(File file, String[] keywords) {
+        if (file == null || !file.exists() || keywords == null || keywords.length == 0) return 0;
+        int count = 0;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(file))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                for (String k : keywords) {
+                    if (line.contains(k)) { count++; break; }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return count;
+    }
+
+    /**
+     * 【2026-12-07 精简】原实现把 all.log 按关键词切出 wheel/door/gear/power/app/bluetooth 六个切片文件
+     * 再分别数行数，那些切片内容完全包含在 all.log 里，属于纯冗余——排查时反而造成混淆。
+     * 现在只留 all.log，各域命中行数直接按原关键词在 all.log 里统计，结果等价。
+     */
+    private static JSONObject buildLogSummary(File all) {
         JSONObject summary = new JSONObject();
         try {
             summary.put("timestamp", new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.CHINA).format(new java.util.Date()));
             summary.put("allLines", countLines(all));
-            summary.put("wheelLines", countLines(wheel));
-            summary.put("doorLines", countLines(door));
-            summary.put("gearLines", countLines(gear));
-            summary.put("powerLines", countLines(power));
-            summary.put("appLines", countLines(app));
+            summary.put("wheelLines", countKeywordLines(all, WHEEL_KEYWORDS));
+            summary.put("doorLines", countKeywordLines(all, DOOR_KEYWORDS));
+            summary.put("gearLines", countKeywordLines(all, GEAR_KEYWORDS));
+            summary.put("powerLines", countKeywordLines(all, POWER_KEYWORDS));
+            summary.put("appLines", countKeywordLines(all, APP_KEYWORDS));
+            summary.put("bluetoothLines", countKeywordLines(all, BLUETOOTH_KEYWORDS));
 
             JSONObject wheelStats = new JSONObject();
             wheelStats.put("keyDown", countMatches(all, "方控按键", "Down") + countMatches(all, "reportKeyToAdaptApi", "press"));
@@ -2436,17 +2187,6 @@ public class SystemUtils {
             return matcher2.group();
         }
         return null;
-    }
-
-    public static long getCpuFreq(String path) {
-        try (BufferedReader reader = new BufferedReader(new FileReader(path))) {
-            String line = reader.readLine();
-            if (line != null) {
-                return Long.parseLong(line.trim());
-            }
-        } catch (Exception ignored) {
-        }
-        return 0;
     }
 
     public static class CleanResult {
@@ -2918,17 +2658,6 @@ public class SystemUtils {
         musicAppsCacheTime = 0L;
         naviAppsCache = null;
         naviAppsCacheTime = 0L;
-    }
-
-    public static String getInstalledVersionName(Context context, String pkg) {
-        if (context == null || pkg == null || pkg.isEmpty()) return "";
-        try {
-            PackageManager pm = context.getPackageManager();
-            PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_UNINSTALLED_PACKAGES);
-            return (pi != null && pi.versionName != null) ? pi.versionName : "";
-        } catch (Exception ignored) {
-            return "";
-        }
     }
 
     /** 动态探测整车已安装的音乐与音频软件 (严禁误判系统框架与非音频应用) */

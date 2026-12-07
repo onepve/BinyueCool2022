@@ -4,5 +4,5 @@
 
 <script setup>
 // AppSpinner — 全站唯一加载指示器（车规主题金环）。
-// 历史问题：OtaCaptureModal 曾用突兀的 amber-400 异色环，全站统一为本组件。
+// 全站统一使用本加载环。
 </script>

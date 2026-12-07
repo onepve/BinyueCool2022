@@ -245,7 +245,6 @@ export const store = reactive({
     welcomeDonate: false,
     log: false,
     voiceItemSettings: null,
-    otaCapture: false,
     appSelect: null,
     wheelKeyLearning: null,
     // 报文学习观察（v1.8.32.13）：实时看车身报文数值

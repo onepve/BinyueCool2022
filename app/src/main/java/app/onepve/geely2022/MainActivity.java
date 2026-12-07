@@ -2007,24 +2007,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         }
 
         @JavascriptInterface
-        public String extractOta() {
-            return safeCall("{\"success\":false,\"url\":\"\"}", () -> {
-                SystemUtils.OtaExtractResult res = SystemUtils.extractOtaUrl();
-                JSONObject obj = new JSONObject();
-                obj.put("success", res != null && res.success);
-                obj.put("url", res != null ? res.url : "");
-                obj.put("version", res != null ? res.version : "");
-                obj.put("details", res != null ? res.details : "");
-                return obj.toString();
-            });
-        }
-
-        @JavascriptInterface
-        public boolean openSystemUpgrade() {
-            return SystemUtils.openSystemUpdate(context);
-        }
-
-        @JavascriptInterface
         public boolean copyToClipboard(final String text) {
             if (text == null) return false;
             mainHandler.post(new Runnable() {

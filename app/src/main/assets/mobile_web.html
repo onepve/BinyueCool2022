@@ -351,17 +351,6 @@
                     <!-- 由 JavaScript 按本车平台渲染 -->
                 </div>
             </div>
-
-            <!-- 卡片 2.2: OTA 官方升级直链（车机捕获到时展示） -->
-            <div class="card" id="ota-card" style="display:none;">
-                <div class="card-title"><span>📡 OTA 官方升级直链（已捕获）</span></div>
-                <div class="input-group">
-                    <label class="input-label">系统升级抓包直链地址：</label>
-                    <input type="text" id="ota-url" class="input-box" style="font-size:12.5px; color:#059669; font-weight:600;" readonly onclick="this.select();">
-                </div>
-                <button class="btn btn-success" onclick="copyOtaUrl()">📋 复制 OTA 直链</button>
-            </div>
-
             <!-- 卡片 2.3: 远程 Shell 调试指令 -->
             <div class="card">
                 <div class="card-title">
@@ -589,26 +578,6 @@
                 loadCarFiles();
             }
         }
-
-        // ---- OTA 直链卡片注入与复制 ----
-        const OTA_HAS_URL = "__OTA_HAS_URL__" === "1";
-        const OTA_URL = "__OTA_CAPTURE_URL__";
-        if (OTA_HAS_URL && OTA_URL) {
-            const otaCard = document.getElementById('ota-card');
-            const otaUrlEl = document.getElementById('ota-url');
-            if (otaCard) otaCard.style.display = '';
-            if (otaUrlEl) otaUrlEl.value = OTA_URL;
-        }
-        function copyOtaUrl() {
-            const el = document.getElementById('ota-url');
-            if (!el || !el.value) return;
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(el.value).then(() => showMobileToast('📋 OTA 直链已复制到剪贴板')).catch(() => { el.select(); document.execCommand('copy'); });
-            } else {
-                el.select(); document.execCommand('copy'); showMobileToast('📋 OTA 直链已复制到剪贴板');
-            }
-        }
-
         // ---- 顶部浮动文字提示 (Toast) ----
         function showMobileToast(msg, isSuccess = true) {
             var existing = document.getElementById('mobile-toast');

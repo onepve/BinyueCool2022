@@ -455,10 +455,6 @@ public class WebServer {
     }
 
     private void handleApiStatus(OutputStream out) throws IOException {
-        SystemUtils.MemInfo mem = SystemUtils.getMemInfo();
-        SystemUtils.StorageInfo storage = SystemUtils.getStorageInfo();
-        boolean lockActive = SystemUtils.isPlaceholderLockActive();
-
         app.onepve.geely2022.hal.IVehiclePlatform platform = app.onepve.geely2022.hal.VehiclePlatformFactory.getPlatform(context);
         String pCode = platform != null ? platform.getPlatformCode() : "COOL";
         String pName = platform != null ? platform.getPlatformName() : "吉利缤越 COOL";
@@ -466,8 +462,10 @@ public class WebServer {
         // 【2026-12-07 S2】原实现把 SystemUtils.calculateDynamicCode()（车机工程模式动态暗码，
         // 形如 #*XXXXXX）明文放进对外 JSON。任何能访问 8888 的人都能读到，拿去进工程模式
         // 开无线 ADB。暗码只保留在车机本地界面（悬浮窗/主界面）展示，对外接口一律不再吐出。
-        String json = String.format("{\"mem\":\"%s\",\"storage\":\"%s\",\"lock\":%b,\"platform_code\":\"%s\",\"platform_name\":\"%s\",\"status\":\"ok\"}",
-                mem.getSummary(), storage.getSummary(), lockActive, pCode, pName);
+        // 【2026-12-07 精简】mem / storage / lock 三个字段经核实手机页零消费（只读 platform_code），
+        // 全部移除：少暴露一份车机运行状态，也少读一次 /proc/meminfo。
+        String json = String.format("{\"platform_code\":\"%s\",\"platform_name\":\"%s\",\"status\":\"ok\"}",
+                pCode, pName);
 
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
         String header = "HTTP/1.1 200 OK\r\n" +
@@ -1269,21 +1267,16 @@ public class WebServer {
                 out.write(buf, 0, len);
             }
             String html = out.toString(StandardCharsets.UTF_8.name());
-            // 注入车型平台元数据与 OTA 捕获直链
+            // 注入车型平台元数据
             app.onepve.geely2022.hal.IVehiclePlatform platform = app.onepve.geely2022.hal.VehiclePlatformFactory.getPlatform(context);
             String pCode = platform != null ? platform.getPlatformCode() : "COOL";
             String pName = platform != null ? platform.getPlatformName() : "吉利缤越 COOL";
 
-            String otaUrl = SystemUtils.sOtaCaptureUrl != null ? SystemUtils.sOtaCaptureUrl : "";
-            boolean hasOta = !otaUrl.isEmpty();
-            // 【2026-12-07 M10】原实现直接把抓包拿到的 OTA 直链 / 平台名 replace 进
-            // mobile_web.html 的 JS 字符串字面量（const OTA_URL = "__OTA_CAPTURE_URL__";）。
-            // URL 里只要含 " 或 \ 或 </script>，就能跳出字符串字面量，形成车机端页面 XSS，
-            // 或者把整段脚本语法搞坏导致页面白屏。注入前一律按 JS 字符串字面量转义。
+            // 【2026-12-07 M10】平台名 replace 进 mobile_web.html 的 JS 字符串字面量。
+            // 只要含 " 或 \ 或 </script>，就能跳出字符串字面量形成 XSS，或把脚本语法搞坏导致白屏。
+            // 注入前一律按 JS 字符串字面量转义。
             html = html.replace("__PLATFORM_CODE__", escapeJsStringLiteral(pCode))
-                       .replace("__PLATFORM_NAME__", escapeJsStringLiteral(pName))
-                       .replace("__OTA_CAPTURE_URL__", escapeJsStringLiteral(otaUrl))
-                       .replace("__OTA_HAS_URL__", hasOta ? "1" : "0");
+                       .replace("__PLATFORM_NAME__", escapeJsStringLiteral(pName));
             return html;
         } catch (Exception e) {
             Log.w(TAG, "Failed to load mobile_web.html from assets: " + e.getMessage());

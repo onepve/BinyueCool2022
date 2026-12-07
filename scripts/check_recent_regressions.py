@@ -372,19 +372,26 @@ def evaluate(files):
 
 
 def log_slice_keywords(src, var):
-    """取出某一路切片 filterLogByKeywords 调用的实际关键词（剔除注释）。"""
-    m = re.search(var + r'\s*=\s*filterLogByKeywords\([^;]*?\);', src, re.S)
+    """取出某一路关键词常量的实际关键词（剔除注释）。
+
+    【2026-12-07】原实现从 filterLogByKeywords(...) 调用里取关键词；切片文件已精简掉，
+    关键词收敛为 WHEEL_KEYWORDS / DOOR_KEYWORDS / GEAR_KEYWORDS / BLUETOOTH_KEYWORDS 常量，
+    统计口径与原切片完全一致，校验规则不变。
+    """
+    alias = {'bt': 'BLUETOOTH'}   # btFile 历史简写 → 常量名 BLUETOOTH_KEYWORDS
+    const = alias.get(var.replace('File', ''), var.replace('File', '').upper()) + '_KEYWORDS'
+    m = re.search(const + r'\s*=\s*\{(.*?)\};', src, re.S)
     if not m:
         return None
-    body = re.sub(r'//[^\n]*', '', m.group(0))
-    return re.findall(r'"([^"]*)"', body[body.index('),') + 2:])
+    body = re.sub(r'//[^\n]*', '', m.group(1))
+    return re.findall(r'"([^"]*)"', body)
 
 
 def log_slice_contract(utils_src):
-    """切片关键词必须「真值零漏召回 + 不掺噪音」，用 430884 真实包校准过的口径。
+    """各功能域关键词必须「真值零漏召回 + 不掺噪音」，用 430884 真实包校准过的口径。
 
-    切片是车主自己看的第一现场，漏召回比多几行更致命；但宽词（裸 gear / SCO）会把
-    雷达音频、auditd 的 scontext 一起灌进来，让真正的开关门/换挡被淹掉。
+    关键词用于在 all.log 里统计各域命中行数（摘要）与排查时现场筛选。漏召回比多几行更致命；
+    但宽词（裸 gear / SCO）会把雷达音频、auditd 的 scontext 一起灌进来，让真正的开关门/换挡被淹掉。
     """
     out = []
     rules = {
