@@ -22,34 +22,10 @@ from datetime import datetime, date
 
 REPO_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-# 2026 年国家发改委成品油调价日历 (每 10 个工作日，官方法定窗口，遇国庆长假等法定休市顺延)
-SCHEDULE_2026 = [
-    {"round": 1, "date": "2026-01-06 24:00", "label": "2026年1月6日 24:00"},
-    {"round": 2, "date": "2026-01-20 24:00", "label": "2026年1月20日 24:00"},
-    {"round": 3, "date": "2026-02-03 24:00", "label": "2026年2月3日 24:00"},
-    {"round": 4, "date": "2026-02-24 24:00", "label": "2026年2月24日 24:00"},
-    {"round": 5, "date": "2026-03-10 24:00", "label": "2026年3月10日 24:00"},
-    {"round": 6, "date": "2026-03-24 24:00", "label": "2026年3月24日 24:00"},
-    {"round": 7, "date": "2026-04-08 24:00", "label": "2026年4月8日 24:00"},
-    {"round": 8, "date": "2026-04-22 24:00", "label": "2026年4月22日 24:00"},
-    {"round": 9, "date": "2026-05-11 24:00", "label": "2026年5月11日 24:00"},
-    {"round": 10, "date": "2026-05-25 24:00", "label": "2026年5月25日 24:00"},
-    {"round": 11, "date": "2026-06-08 24:00", "label": "2026年6月8日 24:00"},
-    {"round": 12, "date": "2026-06-22 24:00", "label": "2026年6月22日 24:00"},
-    {"round": 13, "date": "2026-07-06 24:00", "label": "2026年7月6日 24:00"},
-    {"round": 14, "date": "2026-07-20 24:00", "label": "2026年7月20日 24:00"},
-    {"round": 15, "date": "2026-08-03 24:00", "label": "2026年8月3日 24:00"},
-    {"round": 16, "date": "2026-08-17 24:00", "label": "2026年8月17日 24:00"},
-    {"round": 17, "date": "2026-08-31 24:00", "label": "2026年8月31日 24:00"},
-    {"round": 18, "date": "2026-09-11 24:00", "label": "2026年9月11日 24:00"},
-    {"round": 19, "date": "2026-09-24 24:00", "label": "2026年9月24日 24:00"},
-    {"round": 20, "date": "2026-10-15 24:00", "label": "2026年10月15日 24:00"},
-    {"round": 21, "date": "2026-10-29 24:00", "label": "2026年10月29日 24:00"},
-    {"round": 22, "date": "2026-11-12 24:00", "label": "2026年11月12日 24:00"},
-    {"round": 23, "date": "2026-11-26 24:00", "label": "2026年11月26日 24:00"},
-    {"round": 24, "date": "2026-12-10 24:00", "label": "2026年12月10日 24:00"},
-    {"round": 25, "date": "2026-12-24 24:00", "label": "2026年12月24日 24:00"},
-]
+# 下轮调价窗口不再写死日历：按东方财富返回的真实调价生效日实时推算。
+# 发改委调价日每年不固定（遇长假顺延、偶尔跳空），写死日历必然与实际对不上。
+# 这里只用源站真实数据：下轮窗口 = 第三方预测站给的日子；轮次 = 本年已生效次数 + 1。
+
 
 def get_clean_opener():
     # 强制直连境内数据中心，防止走海外代理被挂起
@@ -199,12 +175,15 @@ def fetch_eastmoney_data():
         'Referer': 'https://data.eastmoney.com/'
     }
 
-    # 1. 获取最新调价生效日期
-    rq_url = "https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_WEB_YJ_RQ&columns=ALL&sortTypes=-1&sortColumns=DIM_DATE&pageNumber=1&pageSize=5"
+    # 1. 获取调价生效日期（取近 60 条：既要最新一条，也要用本年全部已生效日推算轮次）
+    rq_url = "https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_WEB_YJ_RQ&columns=ALL&sortTypes=-1&sortColumns=DIM_DATE&pageNumber=1&pageSize=60"
     req_rq = urllib.request.Request(rq_url, headers=headers)
     rq_res = json.loads(fetch_with_retry(opener, req_rq, what="调价生效日"))
-    latest_date_raw = rq_res['result']['data'][0]['DIM_DATE']
-    print(f">> [Eastmoney] 官方最新调价生效日: {latest_date_raw}")
+    rq_rows = rq_res['result']['data']
+    latest_date_raw = rq_rows[0]['DIM_DATE']
+    # 本年已生效的全部调价日（降序），用于推算「下轮是本年第几次调价」
+    history_dates = [str(r.get('DIM_DATE', ''))[:10] for r in rq_rows]
+    print(f">> [Eastmoney] 官方最新调价生效日: {latest_date_raw}（共取 {len(history_dates)} 条历史）")
 
     # 2. 获取该日期的 31 省市最高零售限价
     filter_val = urllib.parse.quote(f"(DIM_DATE='{latest_date_raw}')")
@@ -240,19 +219,12 @@ def fetch_eastmoney_data():
             "diff0": float(it.get('ZDE0') or 0)
         }
 
-    # 推导下轮调价日历与轮次
+    # 推导下轮调价窗口与轮次（不再依赖写死日历，全部按源站真实数据推算）
     now = datetime.now()
-    next_round = None
     last_round_label = latest_date_raw.split(" ")[0]
-    for s in SCHEDULE_2026:
-        parse_str = s['date'].replace("24:00", "23:59")
-        dt = datetime.strptime(parse_str, "%Y-%m-%d %H:%M")
-        if dt > now:
-            next_round = dict(s)
-            break
 
-    if not next_round:
-        next_round = dict(SCHEDULE_2026[-1])
+    # 下轮窗口日期先留空，等第三方预测站给真实日子；拿不到就如实留空，不编造
+    next_round = {"round": None, "date": "", "label": ""}
 
     # 动态抓取第三方权威公开数据中心的调价预期
     forecast = fetch_oil_forecast(now.year)
@@ -267,6 +239,13 @@ def fetch_eastmoney_data():
                 next_round['label'] = date_label_val
         except Exception:
             pass
+
+    # 轮次 = 本年已生效调价次数 + 1（按东方财富真实生效日计，不按固定周期推）
+    if next_round['date']:
+        window_year = next_round['date'][:4]
+        window_day = next_round['date'][:10]
+        in_year = [d for d in history_dates if d[:4] == window_year and d < window_day]
+        next_round['round'] = len(in_year) + 1
 
     # 上轮调价日期格式化
     try:
@@ -316,12 +295,18 @@ def fetch_eastmoney_data():
         pred_tonne = "--"
         pred_liter = "--"
         saving_str = "--"
-        tip = f"第 {next_round['round']} 轮调价窗口将在 {next_round['label']} 开启，正在统计原油变化率。"
+        tip = f"下轮调价窗口将在 {next_round['label'] or '近期'} 开启，正在统计原油变化率。"
+
+    # 轮次文案：拿不到轮次就只写年份，不编造数字。
+    # 用「次」不用「轮」：调价日每年不固定、偶尔跳空，按固定周期编的「轮」会与实际对不上。
+    round_year = (next_round['date'][:4] if next_round['date'] else str(now.year))
+    round_name = (f"{round_year}年第{next_round['round']}次调价"
+                  if next_round['round'] else f"{round_year}年调价")
 
     next_adjustment = {
         "date": next_round['date'],
         "dateLabel": next_round['label'],
-        "roundName": f"2026年第{next_round['round']}轮调价",
+        "roundName": round_name,
         "lastAdjustmentDate": last_date_str,
         "trend": trend,
         "trendLabel": trend_label,
