@@ -138,6 +138,11 @@ public class VehicleAutomationService extends Service {
     // 锁存等级：2=硬证据（车速>0 或 engineState=3），1=仅挡位旁证。
     // 保险：只有等级 2 才放行驾驶模式语音；等级 1 只放行挡位语音，防止挡位信号误判时满车乱播。
     private volatile int ignitionLatchLevel = 0;
+
+    // 【2026-12-09 降噪】纯日志去重游标：内容与上一条完全相同时不再重复打日志。
+    // 只影响「打不打日志」，不影响任何业务逻辑 —— 存盘、基准同步照旧每次执行。
+    private String lastFuelSnapshotLogLine = null;
+    private String lastGearSilentSyncLogLine = null;
     // 【2026-12-07 新增】点火四态上一次的值，用于只在状态真正跃迁时写一条留证日志。
     // 初值 -1 表示尚未观测到任何电源报文，首次收到报文时必写一条初始状态。
     private int lastIgnitionState = -1;
@@ -2108,9 +2113,16 @@ public class VehicleAutomationService extends Service {
             // 下次实车日志可直接读出答案：到底是熄火、通电，还是车速/发动机旁证未到。
             if (gear == 5 || gear == 21) {
                 gearStateMachine.syncBaselineSilently(5);
-                AppLogger.diag("挡位与模式", "【挡位静默同步】非点火态收到 P 挡，基准已同步"
+                // 【2026-12-09 降噪 · 398233/849288 实测】熄火/通电时底盘约每 3 秒轮询一次 P 挡，
+                // 398233 里刷了 30 条内容完全相同的行（占助手日志 15%），四个判据字段全没变。
+                // 只降噪：基准同步（上一行）一字未改，仅让内容完全相同的日志不再重复打。
+                String syncLine = "【挡位静默同步】非点火态收到 P 挡，基准已同步"
                         + " | 点火态=" + ignitionStateName(ign) + " | 车速=" + currentSpeedKmH
-                        + " | 发动机报文=" + lastEngineState + " | 钥匙=" + lastKeyRawByte);
+                        + " | 发动机报文=" + lastEngineState + " | 钥匙=" + lastKeyRawByte;
+                if (!syncLine.equals(lastGearSilentSyncLogLine)) {
+                    lastGearSilentSyncLogLine = syncLine;
+                    AppLogger.diag("挡位与模式", syncLine);
+                }
             } else {
                 AppLogger.diag("挡位与模式", "【挡位被点火关丢弃】非点火态收到挡位=" + gearName(gear) + "(raw=" + gear + ")"
                         + " | 点火态=" + ignitionStateName(ign) + " | 车速=" + currentSpeedKmH
@@ -2727,7 +2739,15 @@ public class VehicleAutomationService extends Service {
             } catch (Throwable ignored) {}
 
             FuelManager.saveLastFuelState(this, currentRemainingOilLiters, currentTotalOdoKm);
-            AppLogger.i("行程油耗", "【双保险第1重】" + triggerReason + "，预热保存当前油位快照: " + currentRemainingOilLiters + "L, 里程=" + currentTotalOdoKm + "km");
+            // 【2026-12-09 降噪 · 398233/849288 实测】车速报文持续推送，停车时每 1~2 秒就会
+            // 走到这里一次，两份日志各刷了 9 条与 12 条内容完全相同的快照行。
+            // 只降噪：存盘逻辑（上一行）一字未改，照旧每次落盘，仅让内容完全相同的日志不再重复打。
+            String fuelLine = "【双保险第1重】" + triggerReason + "，预热保存当前油位快照: "
+                    + currentRemainingOilLiters + "L, 里程=" + currentTotalOdoKm + "km";
+            if (!fuelLine.equals(lastFuelSnapshotLogLine)) {
+                lastFuelSnapshotLogLine = fuelLine;
+                AppLogger.i("行程油耗", fuelLine);
+            }
         }
     }
 
