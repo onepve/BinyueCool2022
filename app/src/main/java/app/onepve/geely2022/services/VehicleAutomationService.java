@@ -133,11 +133,6 @@ public class VehicleAutomationService extends Service {
     private int lastIgnitionState = -1;
     private int lastHeadlightSts = -1;
     public static volatile int currentSpeedKmH = 0;
-    // 【2026-12-09 实车日志 392721/779428 新增】本行程是否确认过车辆在移动。
-    // 只在车速真正超过 5km/h 时置 true，挂入 P 挡驻车时复位 false。
-    // 用途：isEngineRunning() 的挡位旁证只在已确认行车后才采信，
-    // 防止通电未点火时底盘轮询上报的 D/N/R 占位值把「通电」误判成「行驶」。
-    public static volatile boolean everSeenMoving = false;
     public static volatile int currentFuelPercent = -1; // 实时油箱剩余百分比 (-1 表示等待总线信号读取中)
     public static volatile float currentFuelLiters = -1f; // 实时剩余升数 (-1 表示等待总线信号)
 
@@ -1943,27 +1938,20 @@ public class VehicleAutomationService extends Service {
         // 钥匙档位彻底退出「发动机是否运转」判定，它只用于区分熄火/通电/点火就绪。
         if (lastEngineState == 3) return true;  // 发动机运转或启动中（engineState=3/1）
         if (lastEngineState == 0) return false; // 发动机明确停转或熄火瞬间（engineState=0/255）
-        // 【2026-12-09 实车日志 392721/779428 重大修正】发动机信号未到达时只能靠行驶旁证，
-        // 但本车 msg_event_engine 报文实测从不发送（1.0.7 与 1.0.8 共三份日志命中数均为 0），
-        // 于是旧判据在这里形成互为前提的死锁：
-        //   换挡处理前要过 getIgnitionState() 这一关 → 它靠 isEngineRunning() → 它又要看 lastGearPos；
-        //   而 lastGearPos 只由 GearStateMachine 确认跃变后的 listener 回写，
-        //   换挡被拦住 → listener 不触发 → lastGearPos 永远停在 -1 → 永远判「不在转」。
-        // 实测后果两条：① 模式语音被 isDrivingModeAllowed() 全程静音（392721 六次确认零播报）；
-        //   ② 覆盖安装后车已在行驶时重启，基准迟迟建不起来，等旁证迟到才把早已挂着的 D 挡
-        //   当成「P→D 跃变」突然播报一次（779428 车主听到的那声前进档）。
-        // 现改为：车速是独立硬证据，不再依赖 lastGearPos；挡位旁证改读状态机实时值，
-        // 彻底打破互为前提。熄火/通电场景车速恒为 0，不会误放行。
-        if (currentSpeedKmH > 5) return true;   // 车速大于5km/h是行驶的绝对证据，与挡位缓存无关
-        // 挡位旁证只在「本行程已确认过发动机在转」时才采信：
-        // 通电未点火时底盘会轮询上报 D/N/R 占位值（1.0.7 日志实测熄火期间仍有 52~57 条挡位报文），
-        // 若无条件采信实时挡位，就会把通电状态误判成行驶、误播挡位语音。
-        // 只有 lastEngineState 已收到过报文（本车实测不发）或本行程车速曾超过 5km/h，才认挡位旁证。
-        if (everSeenMoving) {
-            int liveGear = (gearStateMachine != null) ? gearStateMachine.getCurrentGear() : lastGearPos;
-            if (liveGear == 2 || liveGear == 3 || liveGear == 4) return true; // 已行车且挂在 D/N/R，必然在转
-        }
-        return false; // 其余情况（含通电未点火、怠速但发动机报文未到）一律不认发动机在转
+        // 【2026-12-09 实车日志 779428 更正】上一版注释称「本车 msg_event_engine 报文从不发送」，
+        // 该结论错误 —— 那是因为 392721/779428 的抓包时段内车辆一直在行驶、没有熄火/点火动作，
+        // 自然没有新的状态跳变。12-07 日志 114268/114812 的完整点火流程里 engineState 报文 4 条齐全：
+        //   engineState=1 启动中 → =3 运转 → =255 熄火瞬间 → =0 停转。
+        // 所以本车发动机报文是发的，只是「覆盖安装/服务重启」场景抓不到（车已在转，无新跳变）。
+        //
+        // 【2026-12-09 实车日志 722815 更正】挡位不能当「在动」的证据：
+        // 该日志实测车速全程为 0 时，挡位仍有 N×13、D×12、R×9 —— 那是原地踩刹车拨挡把。
+        // 因此判定只看两个真源：发动机报文 + 车速。
+        //
+        // 车速换算已核实正确（实测 20km/h 正常触发车速自启多媒体，见 779428 11:30:50），
+        // 不存在「除数错 10 倍」问题。
+        if (currentSpeedKmH > 5) return true;   // 车速大于 5km/h 是行驶的绝对证据，与挡位/发动机报文无关
+        return false; // 其余情况（含通电未点火、无发动机报文且车速为 0 的原地怠速）一律不认发动机在转
     }
 
     /**
@@ -2013,7 +2001,6 @@ public class VehicleAutomationService extends Service {
      */
     public void handleSpeedSignal(final int speed) {
         currentSpeedKmH = speed;
-        if (speed > 5) everSeenMoving = true;
         onSpeedUpdated(speed);
         // 关键信号取证：车速按"整 5km/h 档位 + 0/非0 翻转"记录（车主决策 1 选 A）。
         // 不原样记整数车速：跟车时 0→1→0 反复跳会把 260 条通道刷满，翻日志时反而找不到车门。
@@ -2057,8 +2044,21 @@ public class VehicleAutomationService extends Service {
         if (ign == IGN_OFF || ign == IGN_ACC) {
             // 熄火或仅通电：底盘挡位报文全部是轮询心跳或占位值，严禁触发任何换挡动作与语音。
             // 熄火停在 P 挡时仅静默维持 P 挡基准，绝不重建基准、绝不对轮询心跳发声。
+            //
+            // 【2026-12-09 诊断补全】本分支原先是静默 return，导致 779428 里 11:29:57.184、
+            // 11:30:04.823 两条 D 挡报文解析成功却被丢弃时，日志里查不到任何拒绝原因，
+            // 整轮排查只能靠时间线推断。现在把每次拒绝的完整判据写进 diag（不受模块开关过滤），
+            // 下次实车日志可直接读出答案：到底是熄火、通电，还是车速/发动机旁证未到。
             if (gear == 5) {
                 gearStateMachine.syncBaselineSilently(5);
+                AppLogger.diag("挡位与模式", "【挡位静默同步】非点火态收到 P 挡，基准已同步"
+                        + " | 点火态=" + ignitionStateName(ign) + " | 车速=" + currentSpeedKmH
+                        + " | 发动机报文=" + lastEngineState + " | 钥匙=" + lastKeyRawByte);
+            } else {
+                AppLogger.diag("挡位与模式", "【挡位被点火关丢弃】非点火态收到挡位=" + gearName(gear) + "(raw=" + gear + ")"
+                        + " | 点火态=" + ignitionStateName(ign) + " | 车速=" + currentSpeedKmH
+                        + " | 发动机报文=" + lastEngineState + " | 钥匙=" + lastKeyRawByte
+                        + " | 基准挡位=" + lastGearPos);
             }
             return;
         }
@@ -2135,6 +2135,14 @@ public class VehicleAutomationService extends Service {
     private void handleDriveModeSignal(int mode) {
         if (!isDrivingModeAllowed()) {
             // 明确熄火/未启动/ACC状态：仅静默确立/跟踪当前模式基准，绝对静音，严禁清除基准导致误播
+            //
+            // 【2026-12-09 诊断补全】392721 实测 11:29:02~11:29:05 连续 6 次模式确认却 0 次播报，
+            // 日志里同样查不到拒绝原因。现在把拒绝时的完整判据写进 diag，下次可直接定位
+            // 是熄火、通电，还是发动机/车速旁证未到导致的静默。
+            AppLogger.diag("挡位与模式", "【模式被点火关静默】收到模式=" + mode
+                    + " | 点火态=" + ignitionStateName(getIgnitionState())
+                    + " | 车速=" + currentSpeedKmH + " | 发动机报文=" + lastEngineState
+                    + " | 钥匙=" + lastKeyRawByte);
             if (driveModeManager != null) {
                 driveModeManager.updateDriveMode(mode, false, getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE));
             }
@@ -2554,7 +2562,6 @@ public class VehicleAutomationService extends Service {
 
     private void onSpeedUpdated(int speed) {
         currentSpeedKmH = speed;
-        if (speed > 5) everSeenMoving = true;
         if (currentSpeedKmH == 0) {
             snapshotFuelStateOnStop("车速归零停稳");
         }
@@ -2893,7 +2900,6 @@ public class VehicleAutomationService extends Service {
         speedAutoplayTriggeredInTrip = false;
         speedCustomActionTriggeredInTrip = false;
         currentSpeedKmH = 0; // 驻车重置行程锁时，强制归零物理车速缓存，杜绝残留低速外溢
-        everSeenMoving = false; // 行程结束：清掉「本行程确认过在移动」标记，防止跨行程残留误放行
         getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE)
                 .edit().putBoolean("user_manually_paused_media", false).apply();
         AppLogger.i("车身联动", "【单次行程重置】" + reason + "，已重置车速自启武装与手动暂停标记，为下一次出行就绪");
