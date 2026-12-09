@@ -355,13 +355,20 @@ watch(() => store.modals.voiceItemSettings, (item) => {
     //   getVoiceThemesJson 要遍历语音主题目录，还要逐个 listFiles() 进去数音频。
     // 原来在 watch 里同步连调，车机闪存上就是几百毫秒卡顿，车主看到的是
     // 「点完换声音，顿一下界面才慢慢出来」。
-    // 改法：弹窗先出界面，两个扫描让出一帧后再做。
-    //   车主点下去立刻有画面，等他看清内容时列表正好扫完 —— 感知零延迟。
+    // 改法：弹窗先出界面，扫描延后再做。
+    //
+    // 【2026-12-09 车主实测仍卡，再调一次】
+    // 原来延 60ms，正好压在弹窗出现动画的中段，扫描一跑动画就断帧。
+    // 现在弹窗已无过渡动画，扫描改为分两拍：先扫主题，再扫下载目录文件，
+    // 两拍错开不挤在同一帧，车主点下去立刻有完整画面。
     setTimeout(() => {
       if (!store.modals.voiceItemSettings) return;   // 弹窗已关就别白扫
       loadInstalledThemes();
-      loadDownloadAudioFiles();
-    }, 60);
+      setTimeout(() => {
+        if (!store.modals.voiceItemSettings) return;
+        loadDownloadAudioFiles();
+      }, 80);
+    }, 120);
   } else {
     customFilePath.value = '';
     customFileName.value = '';

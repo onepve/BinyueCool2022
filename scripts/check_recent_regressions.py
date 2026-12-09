@@ -313,6 +313,16 @@ def evaluate(files):
     panel_vue = clean(files.get('web/src/components/ThemeV2Panel.vue', ''))
     if re.search(r'stepBrightness|currentBrightnessLabel|brightnessPercent|sliderRef', panel_vue):
         failures.append('theme-brightness-ui-banned')
+
+    # 2026-12-09 车主决定：弹窗过渡动画全部去掉。
+    # 全屏遮罩 1920×720 做 0.2s 透明度渐变，每帧整屏重新混合，车机掉帧。
+    # 视频逐帧实测开合只用 1~2 帧、中间无过渡帧，说明动画被压成硬切却仍付掉帧代价。
+    # 遮罩渐变与卡片缩放动画一律禁止回归（全部 23 个弹窗共用这一个组件）。
+    mw = clean(files.get('web/src/components/modals/ModalWrapper.vue', ''))
+    if re.search(r'modal-backdrop-fade|modalCardIn|modalCardOut|@keyframes\s+modalCard', mw):
+        failures.append('modal-transition-banned')
+    if re.search(r'<transition\b', mw):
+        failures.append('modal-transition-wrapper-banned')
     # 换肤瞬间必须闸住逐属性过渡：102 张卡片同时补间 box-shadow/border-color，
     # 中间那几帧就是车主说的「很虚的框框，然后突然又消失」。
     if not re.search(r'NO_TRANSITION_CLASS|tb-no-transition', themes_js):

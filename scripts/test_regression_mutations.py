@@ -66,6 +66,13 @@ results.append({'id':'theme-brightness-api-banned','caught':'theme-brightness-ap
 _m=dict(files); _m['web/src/components/ThemeV2Panel.vue']=files['web/src/components/ThemeV2Panel.vue'].replace(
     'function onSetMode(m)','function stepBrightness(d){return d;}\nfunction onSetMode(m)')
 results.append({'id':'theme-brightness-ui-banned','caught':'theme-brightness-ui-banned' in evaluate(_m)})
+# 弹窗动画已彻底拔除：把两种回归写法塞回去，必须都被拦下
+_m=dict(files); _m['web/src/components/modals/ModalWrapper.vue']=files['web/src/components/modals/ModalWrapper.vue'].replace(
+    '<style scoped>','<style scoped>\n@keyframes modalCardIn{from{opacity:0}}')
+results.append({'id':'modal-transition-banned','caught':'modal-transition-banned' in evaluate(_m)})
+_m=dict(files); _m['web/src/components/modals/ModalWrapper.vue']=files['web/src/components/modals/ModalWrapper.vue'].replace(
+    '<Teleport to="body">','<Teleport to="body"><transition name="x">')
+results.append({'id':'modal-transition-wrapper-banned','caught':'modal-transition-wrapper-banned' in evaluate(_m)})
 _m=dict(files)
 _src=files['web/src/theme/themes.js'].replace('NO_TRANSITION_CLASS','NOOP_CLASS').replace('tb-no-transition','tb-gone')
 _m['web/src/theme/themes.js']=_src
