@@ -312,14 +312,11 @@
       <!-- 底部操作按钮插槽 (全量继承主题样式与基线) -->
       <template #footer>
         <template v-if="uploadStatus === 'confirm'">
+          <!-- 【2026-12-09 车主实测反馈修正】两个按钮左右对调：
+               原顺序是「放弃上传」在左、「立即上传」在右，但车主开车时只有左手边够得着，
+               左手边放的是「放弃」——正在上传日志时被左手误触就白抓了。
+               现改为「立即上传」靠左（左手顺手点的主操作），「放弃上传」靠右（远离左手、防误触）。 -->
           <div class="flex items-center justify-between w-full">
-            <button 
-              @click="cancelUpload"
-              class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer transition-all shadow-sm flex items-center"
-            >
-              <span>放弃上传 {{ isPausedCountdown ? '(已暂停)' : `(${uploadCountdown}s)` }}</span>
-            </button>
-
             <button 
               @click="confirmUpload"
               class="min-h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer transition-all shadow-lg flex items-center space-x-2"
@@ -328,6 +325,13 @@
               <span v-if="!isPausedCountdown && !logMeta.isUploaded" class="px-2 py-0.5 rounded-full text-[13px] font-mono" style="background-color: rgba(255, 255, 255, 0.2);">
                 {{ uploadCountdown }}s
               </span>
+            </button>
+
+            <button 
+              @click="cancelUpload"
+              class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer transition-all shadow-sm flex items-center"
+            >
+              <span>放弃上传 {{ isPausedCountdown ? '(已暂停)' : `(${uploadCountdown}s)` }}</span>
             </button>
           </div>
         </template>

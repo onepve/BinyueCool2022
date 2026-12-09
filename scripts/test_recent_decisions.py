@@ -31,6 +31,9 @@ static class TextUtils {static boolean isEmpty(String s){return s==null||s.isEmp
 static class Log {static void i(String t,String m){}}
 static String TAG="test";
 int lastPowerMode=1; int currentSpeedKmH=0; int lastKeyState=0; int lastEngineState=-1; int lastGearPos=5;
+// 【2026-12-09 实车日志 392721/779428 新增】本行程是否确认过在移动；挡位旁证只在它为 true 时采信。
+boolean everSeenMoving=false; GearStateMachine gearStateMachine=null;
+static class GearStateMachine { int getCurrentGear(){return 5;} }
 %s
 boolean isEngineRunning(){%s}
 static void eq(Object want,Object got){if(!want.equals(got))throw new AssertionError(want+" != "+got);}
@@ -65,7 +68,11 @@ public static void main(String[] args)throws Exception{
  // 熄火瞬间车速仍可能残留非零值，若被车速推翻会把熄火判成行驶，导致换挡/模式继续乱报。
  // 只有发动机信号缺失(-1) 时才用车速作行驶旁证。
  t.lastEngineState=0;t.currentSpeedKmH=10;t.lastKeyState=0;t.lastGearPos=5;eq(false,t.isEngineRunning());// 发动机明确停转 → 以真源为准，车速不推翻
- t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=0;t.lastGearPos=2;eq(true,t.isEngineRunning()); // 挂在D挡 → 必然在转
+ t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=0;t.lastGearPos=2;t.everSeenMoving=true;eq(true,t.isEngineRunning()); // 本行程已移动过+挂在D挡 → 必然在转
+ t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=0;t.lastGearPos=2;t.everSeenMoving=false;eq(false,t.isEngineRunning()); // 【392721 修正】本行程从未移动：通电轮询D挡占位值绝不采信
+ t.lastEngineState=-1;t.currentSpeedKmH=13;t.lastKeyState=0;t.lastGearPos=-1;t.everSeenMoving=false;eq(true,t.isEngineRunning()); // 【779428 修正】车速>5 独立硬证据，不依赖 lastGearPos（破死锁）
+ t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=0;t.lastGearPos=-1;t.everSeenMoving=true;t.gearStateMachine=new GearStateMachine();eq(false,t.isEngineRunning()); // 状态机实时值=5(P挡) → 不在转
+ t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=0;t.lastGearPos=-1;t.everSeenMoving=true;t.gearStateMachine=null;t.lastGearPos=3;eq(true,t.isEngineRunning()); // 状态机为空时回落 lastGearPos=N挡 → 在转
  t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=-1;t.lastGearPos=-1;eq(false,t.isEngineRunning());// 全无信号 → fail-closed，绝不凭空判点火
  // 点火四态：必须能区分「通电」与「怠速」
  eq(0,IGN_OFF);eq(1,IGN_ACC);eq(2,IGN_IDLE);eq(3,IGN_DRIVE);

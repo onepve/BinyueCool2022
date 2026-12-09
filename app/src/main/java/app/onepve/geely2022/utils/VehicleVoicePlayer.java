@@ -249,7 +249,13 @@ public class VehicleVoicePlayer {
                     }, MONOTONIC_CLOCK, new VoiceArbiter.Listener() {
                         @Override
                         public void onEvent(String event) {
-                            AppLogger.i("语音仲裁", event);
+                            // 【2026-12-09 实车日志 392721 修正】原来用 AppLogger.i("语音仲裁", ...)，
+                            // 但「语音仲裁」不在 AppLogger 的 9 大领域白名单里，且各领域日志默认关闭，
+                            // 于是这条诊断被开关过滤掉 —— 实测 1.0.8 两份日志包里仲裁记录均为 0 条，
+                            // 排查「换挡/模式无声」只能靠播放器侧反推，等于白加。
+                            // 改用 diag()：不受领域开关管控，只进系统 logcat（all.log 天然包含），
+                            // 不占内存环形缓冲区，不会把业务日志挤出窗口。
+                            AppLogger.diag("语音仲裁", event);
                         }
                     });
                     arbiter = a;
@@ -825,15 +831,26 @@ public class VehicleVoicePlayer {
     }
 
     public void play(final String voiceFileName, final String fallbackText, final int priority) {
+        // 【2026-12-09 实车日志 392721 修正】播报入口原来零日志：模式切换明明已确认跃变，
+        // 却查不到任何「提交过播报」的痕迹，只能靠播放器侧反推。实测「换挡/模式无声」时
+        // 仲裁记录也是 0 条（诊断被领域开关过滤），两端都黑，彻底无法定位。
+        // 现在入口必留一条：用 diag() 不受领域开关过滤，只进系统 logcat（all.log 天然包含）。
+        AppLogger.diag("语音仲裁", "play-enter " + voiceFileName + " p" + priority);
+
         // 核心优先判定：座舱车身语音播报总开关 (voice_master_switch)
         try {
             SharedPreferences prefs = PrefUtils.getAppPreferences(context);
             boolean masterSwitch = prefs.getBoolean("voice_master_switch", true);
             if (!masterSwitch) {
+                AppLogger.diag("语音仲裁", "play-drop-master-off " + voiceFileName);
                 Log.i(TAG, "Voice master switch is OFF, dropping audio: " + voiceFileName);
                 return;
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            // 【修正】原来 catch (Exception ignored) 把异常整个吞掉：读偏好失败时既不播也不留痕，
+            // 表现就是「确认切换了却一声不响」。现在至少留一条。
+            AppLogger.diag("语音仲裁", "play-prefs-error " + voiceFileName + " " + e);
+        }
 
         final VoiceArbiter a = getArbiter();
         final VoiceArbiter.Request req = new VoiceArbiter.Request(voiceFileName, fallbackText, priority, MONOTONIC_CLOCK.now());

@@ -133,6 +133,11 @@ public class VehicleAutomationService extends Service {
     private int lastIgnitionState = -1;
     private int lastHeadlightSts = -1;
     public static volatile int currentSpeedKmH = 0;
+    // 【2026-12-09 实车日志 392721/779428 新增】本行程是否确认过车辆在移动。
+    // 只在车速真正超过 5km/h 时置 true，挂入 P 挡驻车时复位 false。
+    // 用途：isEngineRunning() 的挡位旁证只在已确认行车后才采信，
+    // 防止通电未点火时底盘轮询上报的 D/N/R 占位值把「通电」误判成「行驶」。
+    public static volatile boolean everSeenMoving = false;
     public static volatile int currentFuelPercent = -1; // 实时油箱剩余百分比 (-1 表示等待总线信号读取中)
     public static volatile float currentFuelLiters = -1f; // 实时剩余升数 (-1 表示等待总线信号)
 
@@ -1938,9 +1943,26 @@ public class VehicleAutomationService extends Service {
         // 钥匙档位彻底退出「发动机是否运转」判定，它只用于区分熄火/通电/点火就绪。
         if (lastEngineState == 3) return true;  // 发动机运转或启动中（engineState=3/1）
         if (lastEngineState == 0) return false; // 发动机明确停转或熄火瞬间（engineState=0/255）
-        // 发动机信号尚未到达：只能靠行驶旁证
-        if (currentSpeedKmH > 5) return true;   // 车速大于5km/h是行驶的绝对证据
-        if (lastGearPos == 2 || lastGearPos == 3 || lastGearPos == 4) return true; // 挂在 D/N/R 必然在转
+        // 【2026-12-09 实车日志 392721/779428 重大修正】发动机信号未到达时只能靠行驶旁证，
+        // 但本车 msg_event_engine 报文实测从不发送（1.0.7 与 1.0.8 共三份日志命中数均为 0），
+        // 于是旧判据在这里形成互为前提的死锁：
+        //   换挡处理前要过 getIgnitionState() 这一关 → 它靠 isEngineRunning() → 它又要看 lastGearPos；
+        //   而 lastGearPos 只由 GearStateMachine 确认跃变后的 listener 回写，
+        //   换挡被拦住 → listener 不触发 → lastGearPos 永远停在 -1 → 永远判「不在转」。
+        // 实测后果两条：① 模式语音被 isDrivingModeAllowed() 全程静音（392721 六次确认零播报）；
+        //   ② 覆盖安装后车已在行驶时重启，基准迟迟建不起来，等旁证迟到才把早已挂着的 D 挡
+        //   当成「P→D 跃变」突然播报一次（779428 车主听到的那声前进档）。
+        // 现改为：车速是独立硬证据，不再依赖 lastGearPos；挡位旁证改读状态机实时值，
+        // 彻底打破互为前提。熄火/通电场景车速恒为 0，不会误放行。
+        if (currentSpeedKmH > 5) return true;   // 车速大于5km/h是行驶的绝对证据，与挡位缓存无关
+        // 挡位旁证只在「本行程已确认过发动机在转」时才采信：
+        // 通电未点火时底盘会轮询上报 D/N/R 占位值（1.0.7 日志实测熄火期间仍有 52~57 条挡位报文），
+        // 若无条件采信实时挡位，就会把通电状态误判成行驶、误播挡位语音。
+        // 只有 lastEngineState 已收到过报文（本车实测不发）或本行程车速曾超过 5km/h，才认挡位旁证。
+        if (everSeenMoving) {
+            int liveGear = (gearStateMachine != null) ? gearStateMachine.getCurrentGear() : lastGearPos;
+            if (liveGear == 2 || liveGear == 3 || liveGear == 4) return true; // 已行车且挂在 D/N/R，必然在转
+        }
         return false; // 其余情况（含通电未点火、怠速但发动机报文未到）一律不认发动机在转
     }
 
@@ -1991,6 +2013,7 @@ public class VehicleAutomationService extends Service {
      */
     public void handleSpeedSignal(final int speed) {
         currentSpeedKmH = speed;
+        if (speed > 5) everSeenMoving = true;
         onSpeedUpdated(speed);
         // 关键信号取证：车速按"整 5km/h 档位 + 0/非0 翻转"记录（车主决策 1 选 A）。
         // 不原样记整数车速：跟车时 0→1→0 反复跳会把 260 条通道刷满，翻日志时反而找不到车门。
@@ -2531,6 +2554,7 @@ public class VehicleAutomationService extends Service {
 
     private void onSpeedUpdated(int speed) {
         currentSpeedKmH = speed;
+        if (speed > 5) everSeenMoving = true;
         if (currentSpeedKmH == 0) {
             snapshotFuelStateOnStop("车速归零停稳");
         }
@@ -2869,6 +2893,7 @@ public class VehicleAutomationService extends Service {
         speedAutoplayTriggeredInTrip = false;
         speedCustomActionTriggeredInTrip = false;
         currentSpeedKmH = 0; // 驻车重置行程锁时，强制归零物理车速缓存，杜绝残留低速外溢
+        everSeenMoving = false; // 行程结束：清掉「本行程确认过在移动」标记，防止跨行程残留误放行
         getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE)
                 .edit().putBoolean("user_manually_paused_media", false).apply();
         AppLogger.i("车身联动", "【单次行程重置】" + reason + "，已重置车速自启武装与手动暂停标记，为下一次出行就绪");
