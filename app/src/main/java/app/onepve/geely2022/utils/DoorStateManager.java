@@ -169,36 +169,42 @@ public class DoorStateManager {
 
         // 2. 主驾驶门 (FL) 独立状态判定
         if (fl >= 0 && fl != currentFL && (now - lastTimeFL > DOOR_PHYSICAL_DEBOUNCE_MS)) {
+            // 【2026-12-09 修正】原实现先赋 lastTimeFL=now 再算 (now - lastTimeFL)，差值恒为 0，
+            // 「防抖窗口已过=0ms」这条日志永远是假的，排查多门抖动时会被误导。改为先取差值再赋值。
+            long sinceLastFL = now - lastTimeFL;
             lastTimeFL = now;
             changed = true;
-            AppLogger.i("车门与尾门", "FL 状态跃变: " + currentFL + " -> " + fl + " | 防抖窗口已过=" + (now - lastTimeFL) + "ms");
+            AppLogger.i("车门与尾门", "FL 状态跃变: " + currentFL + " -> " + fl + " | 防抖窗口已过=" + sinceLastFL + "ms");
             handleDoorTransition("FL", "主驾", fl, currentFL, universalMode, voiceMasterSwitch, prefs);
             currentFL = fl;
         }
 
         // 3. 副驾驶门 (FR) 独立状态判定
         if (fr >= 0 && fr != currentFR && (now - lastTimeFR > DOOR_PHYSICAL_DEBOUNCE_MS)) {
+            long sinceLastFR = now - lastTimeFR;
             lastTimeFR = now;
             changed = true;
-            AppLogger.i("车门与尾门", "FR 状态跃变: " + currentFR + " -> " + fr + " | 防抖窗口已过=" + (now - lastTimeFR) + "ms");
+            AppLogger.i("车门与尾门", "FR 状态跃变: " + currentFR + " -> " + fr + " | 防抖窗口已过=" + sinceLastFR + "ms");
             handleDoorTransition("FR", "副驾", fr, currentFR, universalMode, voiceMasterSwitch, prefs);
             currentFR = fr;
         }
 
         // 4. 左后座门 (RL) 独立状态判定
         if (rl >= 0 && rl != currentRL && (now - lastTimeRL > DOOR_PHYSICAL_DEBOUNCE_MS)) {
+            long sinceLastRL = now - lastTimeRL;
             lastTimeRL = now;
             changed = true;
-            AppLogger.i("车门与尾门", "RL 状态跃变: " + currentRL + " -> " + rl + " | 防抖窗口已过=" + (now - lastTimeRL) + "ms");
+            AppLogger.i("车门与尾门", "RL 状态跃变: " + currentRL + " -> " + rl + " | 防抖窗口已过=" + sinceLastRL + "ms");
             handleDoorTransition("RL", "左后", rl, currentRL, universalMode, voiceMasterSwitch, prefs);
             currentRL = rl;
         }
 
         // 5. 右后座门 (RR) 独立状态判定
         if (rr >= 0 && rr != currentRR && (now - lastTimeRR > DOOR_PHYSICAL_DEBOUNCE_MS)) {
+            long sinceLastRR = now - lastTimeRR;
             lastTimeRR = now;
             changed = true;
-            AppLogger.i("车门与尾门", "RR 状态跃变: " + currentRR + " -> " + rr + " | 防抖窗口已过=" + (now - lastTimeRR) + "ms");
+            AppLogger.i("车门与尾门", "RR 状态跃变: " + currentRR + " -> " + rr + " | 防抖窗口已过=" + sinceLastRR + "ms");
             handleDoorTransition("RR", "右后", rr, currentRR, universalMode, voiceMasterSwitch, prefs);
             currentRR = rr;
         }
@@ -210,20 +216,25 @@ public class DoorStateManager {
 
     /**
      * 单门状态跃变处理 (0ms 瞬发响应，打断旧声音)
+     *
+     * 【2026-12-09 车主明确取舍】多门同时开关时不做聚合播报，采用「最新门状态直接掐断旧的」：
+     * 分门语音开头几个字就已特指是哪扇门，被新门掐断不影响判断；车主只要听到最新门状态。
+     * 因此本方法保留「开声前掐掉旧门语音」，但掐声动作已挪到 1.5s 重复抑制判断之后 ——
+     * 被抑制的重复信号自己不发声，也就不该白掐掉别人的声音（原来顺序写反了）。
      */
     private void handleDoorTransition(String doorCode, String doorName, int newSts, int oldSts, boolean universalMode, boolean voiceMasterSwitch, SharedPreferences prefs) {
         long now = System.currentTimeMillis();
-
-        // 瞬间打断当前旧声音，实现干脆立断秒响应
-        if (voicePlayer != null) {
-            voicePlayer.stopCurrentVoice();
-        }
 
         String voiceKey = doorCode + "_" + newSts;
         Long last = lastVoiceTime.get(voiceKey);
         if (last != null && (now - last) < DOOR_VOICE_DEBOUNCE_MS) {
             AppLogger.i("车门与尾门", "同门同动作 1.5s 内重复触发，已抑制: " + doorName + (newSts == 1 ? "开" : "关"));
             return;
+        }
+
+        // 确认本门要出声了，才掐掉上一句旧门语音 —— 手拨即静，干脆立断
+        if (voicePlayer != null) {
+            voicePlayer.stopCurrentVoice();
         }
         lastVoiceTime.put(voiceKey, now);
 

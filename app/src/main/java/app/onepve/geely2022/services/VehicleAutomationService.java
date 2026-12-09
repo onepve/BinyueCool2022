@@ -411,8 +411,13 @@ public class VehicleAutomationService extends Service {
     private static volatile VehicleAutomationService instance;
 
     /**
-     * 推开主驾门安全守护:
-     * - P0 溜车高危告警: 仅当未挂 P 挡推开主驾门且处于点火运转中时告警。
+     * 推开主驾门时的车况收尾（已不含任何语音提醒）:
+     * - 未挂 P 挡且已熄火：记录熄火油位快照供下次比对。
+     * - 已挂 P 挡：车主泊车离车，结束本次行程。
+     *
+     * 【2026-12-09 车主决策】原「未挂 P 挡开门」语音提醒已整体删除：它原属 P0 最高级，
+     * 会掐掉换挡与车门语音造成「互相抢」，车主确认用不上，相关的语音资产、中文别名、
+     * 优先级映射与文档条目一并清除。本方法只保留与语音无关的两件车况收尾工作。
      */
     private void checkParkGearOnDriverDoorOpen() {
         if (gearStateMachine == null) {
@@ -420,12 +425,7 @@ public class VehicleAutomationService extends Service {
         }
         int gear = gearStateMachine.getGear();
         if (gear != 5) {
-            if (isEngineRunning()) {
-                AppLogger.w("车身联动", "【安全提示】挡位[" + gear + "]未挂驻车挡开门，提醒请挂入驻车挡");
-                if (voicePlayer != null) {
-                    voicePlayer.play("gear_park_alarm.mp3", "请挂入驻车挡", VehicleVoicePlayer.PRIORITY_P0_ALARM);
-                }
-            } else {
+            if (!isEngineRunning()) {
                 // 引擎已熄火但未挂入 P 挡推开主驾门 (吉利车机即将断电)：记录熄火油位快照供下次比对
                 if (currentRemainingOilLiters > 0) {
                     FuelManager.saveLastFuelState(this, currentRemainingOilLiters, currentTotalOdoKm);

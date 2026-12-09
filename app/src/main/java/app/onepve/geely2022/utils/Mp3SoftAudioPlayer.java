@@ -61,6 +61,8 @@ public class Mp3SoftAudioPlayer {
             @Override
             public void run() {
                 if (currentSessionId != null && currentSessionId.get() != thisSessionId) {
+                    // 【2026-12-09 修正】原来裸 return：提交了却没出声且零日志，快速连拨时无从排查。
+                    Log.w(TAG, "软解播报已作废(会话被顶替，尚未开声): " + mp3File.getName());
                     if (callback != null) callback.onFinished();
                     return;
                 }

@@ -104,11 +104,20 @@ public class VehicleVoicePlayer {
     private MediaPlayer currentMediaPlayer = null;
     private final Object playerLock = new Object();
     private final java.util.concurrent.atomic.AtomicInteger playSessionId = new java.util.concurrent.atomic.AtomicInteger(0);
+    // 物理掐断时刻 (单调时钟毫秒) 与抢占静音间隙。
+    // 【2026-12-09 实车日志 722815 修正】原抢占路径是 stop() 紧接 begin()，中间 0ms：
+    // 车机音频底层从 stop() 到功放真正静音有几十毫秒延迟，新一句在这个空档里已经起来，
+    // 两句叠音 —— 这就是车主说的「快速操作时互相抢」。实测快速段起播延迟 30~155ms 剧烈抖动
+    // (正常段稳定在 21~48ms)，正是抢占叠音的表现。现在新播报起声前强制让出 60ms 静音间隙。
+    private volatile long lastHardStopAtMs = 0L;
+    private static final long PREEMPT_GAP_MS = 60L;
     private Object activeFocusRequest = null;
     private Runnable focusReleaseRunnable = null;
 
-    // ---- 车规四级语音仲裁金字塔 (Priority Scheduling & Queue) ----
-    public static final int PRIORITY_P0_ALARM = 0;    // 极限高危安全警报 (手刹未拉、变速箱高温、机油低压) - 一票否决强杀
+    // ---- 车规三级语音仲裁金字塔 (Priority Scheduling & Queue) ----
+    // 【2026-12-09 车主决策】原第四档 P0「极限高危安全警报」已连根拔除：它只服务于
+    // 「未挂P挡开门」一条提醒，却会霸道掐掉换挡与车门语音，正是车主听到的「互相抢」。
+    // 现在最高级是 P1；其余三档数值保持原值不动，不影响任何跨版本比对逻辑。
     public static final int PRIORITY_P1_ACTION = 1;   // 核心行车动作 (换挡、驾驶模式) - 瞬态覆盖响应
     public static final int PRIORITY_P2_DOOR = 2;     // 车身迎宾与车门 (车门开闭、后备箱) - 1条浅缓冲队列+3s超时丢弃
     public static final int PRIORITY_P3_ADVISORY = 3; // 舒适关怀 (方向盘未回正、低油量单次、超速) - 闲时顺延、遇忙丢弃
@@ -132,9 +141,9 @@ public class VehicleVoicePlayer {
     public static int resolveDefaultPriority(String voiceFileName) {
         if (voiceFileName == null) return PRIORITY_P2_DOOR;
         String fn = voiceFileName.toLowerCase();
-        if (fn.contains("alarm") || fn.contains("epb") || fn.contains("tcu") || fn.contains("oil")) {
-            return PRIORITY_P0_ALARM;
-        }
+        // 【2026-12-09】原「alarm/epb/tcu/oil → P0」分支随 P0 一并拔除。
+        // 这几个关键词原先只服务于「未挂P挡开门」提醒，该提醒连同音频资产已整体删除，
+        // 故此分支彻底移除，不会误伤任何现有播报。
         if (fn.contains("gear") || fn.contains("mode")) {
             return PRIORITY_P1_ACTION;
         }
@@ -229,12 +238,20 @@ public class VehicleVoicePlayer {
             synchronized (arbiterLock) {
                 a = arbiter;
                 if (a == null) {
+                    // 【2026-12-09 修正】事件监听器原来传 null，仲裁器那套 begin/preempt/p1-latest/
+                    // drop-busy/stale-finish 诊断一条都没落盘 —— 实测 722815 日志包 369 条助手行里
+                    // 找不到任何仲裁记录，排查「播报错乱」只能靠播放器侧反推。现在全量落盘。
                     a = new VoiceArbiter(new ArbiterEngine(), new VoiceArbiter.Environment() {
                         @Override
                         public boolean isExternalAudioActive() {
                             return externalDetector.shouldBlockNormalVoice();
                         }
-                    }, MONOTONIC_CLOCK, null);
+                    }, MONOTONIC_CLOCK, new VoiceArbiter.Listener() {
+                        @Override
+                        public void onEvent(String event) {
+                            AppLogger.i("语音仲裁", event);
+                        }
+                    });
                     arbiter = a;
                 }
             }
@@ -412,8 +429,6 @@ public class VehicleVoicePlayer {
             return new String[]{"N挡", "当前空挡，注意溜车【N】", "挂入N挡", "空挡"};
         } else if ("gear_s".equalsIgnoreCase(baseName)) {
             return new String[]{"S挡", "运动挡", "挂入S挡", "运动模式挡"};
-        } else if ("gear_park_alarm".equalsIgnoreCase(baseName)) {
-            return new String[]{"未挂P挡警报", "停车请挂P挡", "请挂P挡", "挂P挡再下车"};
         } else if ("drive_mode_sport".equalsIgnoreCase(baseName) || "mode_sport".equalsIgnoreCase(baseName)) {
             return new String[]{"运动模式", "运动", "sport"};
         } else if ("drive_mode_comfort".equalsIgnoreCase(baseName) || "mode_comfort".equalsIgnoreCase(baseName)) {
@@ -442,6 +457,9 @@ public class VehicleVoicePlayer {
      * 立即物理停止当前播报 (引擎层)。仲裁代数推进由 VoiceArbiter 负责。
      */
     private void hardStopPlayback() {
+        // 记录物理掐断时刻：新播报起声前必须让出 PREEMPT_GAP_MS 静音间隙，
+        // 否则 stop() 到功放真正静音有几十毫秒延迟，新一句已经起来 —— 两句叠音。
+        lastHardStopAtMs = android.os.SystemClock.elapsedRealtime();
         playSessionId.incrementAndGet();
         if (focusReleaseRunnable != null) {
             mainHandler.removeCallbacks(focusReleaseRunnable);
@@ -1031,7 +1049,16 @@ public class VehicleVoicePlayer {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                if (playSessionId.get() != sessionId) return;
+                // 【2026-12-09 实车日志 722815 修正】原实现三处会话过期都是裸 return：
+                // 提交了播报却被快速换挡掐掉时，声音一个字不出、日志零痕迹、仲裁器通道也可能悬空，
+                // 实测 08:17:17.441 的 gear_d.mp3 就是这样凭空消失的，排查时完全无从下手。
+                // 现在统一写明原因并归还仲裁通道，不再静默蒸发。
+                if (playSessionId.get() != sessionId) {
+                    Log.w(TAG, "播报已作废(会话被新请求顶替，尚未开声): " + file.getName());
+                    AppLogger.w("专车语音", "播报作废未出声: " + file.getName() + " | 原因=被更新的播报顶替");
+                    notifyArbiterFinishedIfCurrent(arbiterGen);
+                    return;
+                }
 
                 MediaPlayer mp = null;
                 try {
@@ -1042,6 +1069,9 @@ public class VehicleVoicePlayer {
                         if (playSessionId.get() != sessionId) {
                             try { mp.release(); } catch (Exception ignored) {}
                             abandonAudioFocus();
+                            Log.w(TAG, "播报已作废(播放器建好后被顶替): " + file.getName());
+                            AppLogger.w("专车语音", "播报作废未出声: " + file.getName() + " | 原因=播放器建好后被更新的播报顶替");
+                            notifyArbiterFinishedIfCurrent(arbiterGen);
                             return;
                         }
                         currentMediaPlayer = mp;
@@ -1060,6 +1090,9 @@ public class VehicleVoicePlayer {
                             if (currentMediaPlayer == mp) currentMediaPlayer = null;
                         }
                         abandonAudioFocus();
+                        Log.w(TAG, "播报已作废(准备完成时被顶替): " + file.getName());
+                        AppLogger.w("专车语音", "播报作废未出声: " + file.getName() + " | 原因=音频准备完成时被更新的播报顶替");
+                        notifyArbiterFinishedIfCurrent(arbiterGen);
                         return;
                     }
                     mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
@@ -1105,6 +1138,28 @@ public class VehicleVoicePlayer {
                             mp.setPlaybackParams(params);
                         }
                     } catch (Exception ignored) {}
+                    // 抢占静音间隙：距上次物理掐断不足 PREEMPT_GAP_MS 就先等一等，
+                    // 让功放把上一句的尾音彻底放完再起新句，杜绝两句叠音。
+                    // 等待期间若会话已被顶替，立即作废，绝不出声。
+                    long sinceStop = android.os.SystemClock.elapsedRealtime() - lastHardStopAtMs;
+                    if (lastHardStopAtMs > 0 && sinceStop < PREEMPT_GAP_MS) {
+                        long waitMs = PREEMPT_GAP_MS - sinceStop;
+                        try {
+                            Thread.sleep(waitMs);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                        }
+                        if (playSessionId.get() != sessionId) {
+                            try { mp.release(); } catch (Exception ignored) {}
+                            synchronized (playerLock) {
+                                if (currentMediaPlayer == mp) currentMediaPlayer = null;
+                            }
+                            abandonAudioFocus();
+                            AppLogger.w("专车语音", "播报作废未出声: " + file.getName() + " | 原因=静音间隙等待期间被更新的播报顶替");
+                            notifyArbiterFinishedIfCurrent(arbiterGen);
+                            return;
+                        }
+                    }
                     mp.start();
                     notifyArbiterStarted(arbiterGen);
                     AppLogger.i("专车语音", "真实音频起播 | 文件=" + file.getName());

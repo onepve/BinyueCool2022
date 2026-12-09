@@ -41,7 +41,17 @@ public class GearStateMachine {
     private long bootInitTimeMs = System.currentTimeMillis(); // 开机/重置时间戳，用于冷启动自检毛刺吸收
     private Runnable pendingGearTask = null;
     private int pendingTargetGear = -1; // 防抖期目标挡位：同目标心跳不重置计时器
-    private static final long GEAR_DEBOUNCE_MS = 120; // 换挡微窗口消抖 (120ms 瞬态收敛，快速拨挡过滤中间过渡态，避免破音掐断)
+    // 换挡稳定收敛窗口：物理挡位必须连续稳定满 120ms 才算「确认跃变」并播报。
+    // 【2026-12-09 实车日志 722815 实测回放定值】本值曾被放宽到 300ms，实测回放后改回 120ms：
+    //   · 日志里 13ms 的 N、101ms 的 N 这类极短过渡态本就播不出来（旧代码物理挡位一变即掐声，
+    //     短命态撑不到播报），300ms 窗口对它们毫无额外收益；
+    //   · 日志里其余 N 挡都停了 660~1150ms，远超 300ms —— 实测两窗口播报序列完全相同
+    //     (各 3 次 N、共 7 条)，证明「播报错乱」的根因不是窗口太短，
+    //     而是换挡模块两处无条件掐声 (已删) 与被顶替播报零留痕 (已修)；
+    //   · 300ms 让端到端播报从最坏 206ms 涨到 386ms —— 起步场景里车已经在动声音才出，
+    //     正是车主说的「车开走了才播」。车主拍板取回 120ms。
+    // 保留 120ms 的实际作用：过滤 CAN 报文瞬态毛刺，避免单次抖动误播。
+    private static final long GEAR_DEBOUNCE_MS = 120;
 
     public static int normalizeGear(int rawGear) {
         int low = rawGear & 0x0F;
@@ -169,15 +179,13 @@ public class GearStateMachine {
             return; // 同目标，让已投递的防抖任务自然到期
         }
 
-        // 核心铁律：一旦物理挡位发生跃变，第一毫秒立即掐灭上一段旧语音！
-        // 彻底解决从倒挡切回空挡时，倒挡声音仍在播放或排队延迟播报的问题，手拨即静、立竿见影。
-        // 【M1 修正】必须放在「同目标心跳」去重判断之后：原来放在前面，120ms 防抖窗口内
-        // 每来一帧同目标心跳就把其它模块（车门、驾驶模式）的语音白白掐断，而该心跳本身
-        // 不会产生任何新播报，表现为「没换挡，声音莫名断了」。
-        // 心跳帧已被上面 return 掉，这里只剩真正的新目标挡位，掐语音依然发生在播报之前。
-        if (voicePlayer != null) {
-            voicePlayer.stopCurrentVoice();
-        }
+        // 【2026-12-09 实车日志 722815 修正】此处原有的「物理挡位一变就立刻掐灭全场语音」已删除。
+        // 实测这就是快速换挡丢声的元凶：08:17:17.419 已确认 N→D 并提交播放 gear_d.mp3，
+        // 08:17:17.456 物理挡位闪过 N（只停了 13ms 的过渡态），这一行立刻把还在准备中的
+        // gear_d 掐掉，播放线程发现会话已过期直接 return —— 一声响都没出，且日志零痕迹。
+        // 中间过渡挡位根本不该有掐声权：它随时可能被防抖吸收，掐了却不播，纯属白白牺牲别人。
+        // 现在只保留「确认跃变后、真正开声前」那一次掐声（见下方防抖任务内），
+        // 过渡态一律不掐 —— 快速连拨时旧挡位声音最多多留 300ms，换来「只播最终稳定挡位、绝不丢声」。
 
         // 目标挡位变了（如快速连切 P->N->D），才取消旧任务重新计时
         if (pendingGearTask != null) {
@@ -202,14 +210,17 @@ public class GearStateMachine {
                         isGearVoiceArmed = 1;
                     }
 
-                    // 2. 播报判定 (干脆利落短句，强制瞬发顶掉任何旧语音，绝不排队延时)
+                    // 2. 播报判定 (干脆利落短句，绝不排队延时)
                     // 组闸门：车主关掉「换挡播报」整组时，本组一律不播，
                     // 但每个挡位各自的设置值原封不动保留，重新打开即恢复。
+                    // 【2026-12-09 修正】此处原有的无条件 stopCurrentVoice() 已删除，两个原因：
+                    //   ① 它会把正在播的更高优先级语音一并掐掉；删掉后由仲裁器按优先级裁决，
+                    //      高优先级照常压制换挡（2026-12-09 起最高级为 P1，P0 档位已拔除）。
+                    //   ② 它发生在「确认要播」之前：若该挡位语音被车主单独关掉，掐了却不播，
+                    //      表现为「没换挡，声音莫名断了」。现在只有真要出声才提交给仲裁器，
+                    //      抢占由仲裁器完成（P1 打断 P2/P3、同级 P1 只留最新）。
                     boolean gearGate = prefs.getBoolean("voice_gate_gear", true);
                     if (voiceMasterSwitch && gearGate) {
-                        if (voicePlayer != null) {
-                            voicePlayer.stopCurrentVoice();
-                        }
                         boolean enableD = prefs.contains("voice_enable_gear_d") ? prefs.getBoolean("voice_enable_gear_d", true) : prefs.getBoolean("enable_gear_d", true);
                         boolean enableR = prefs.contains("voice_enable_gear_r") ? prefs.getBoolean("voice_enable_gear_r", true) : prefs.getBoolean("enable_gear_r", true);
                         boolean enableN = prefs.contains("voice_enable_gear_n") ? prefs.getBoolean("voice_enable_gear_n", true) : prefs.getBoolean("enable_gear_n", true);

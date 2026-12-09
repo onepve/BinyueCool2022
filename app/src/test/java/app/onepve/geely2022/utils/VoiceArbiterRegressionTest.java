@@ -77,8 +77,8 @@ public class VoiceArbiterRegressionTest {
     }
 
     public static void main(String[] args) {
-        test_p0_blocks_all_lower_priorities();
-        test_same_p0_dedupe_no_restart();
+        test_p1_blocks_all_lower_priorities();
+        test_same_p1_dedupe_no_restart();
         test_p1_latest_same_level();
         test_p1_preempts_p2();
         test_p2_single_shallow_queue_latest_wins();
@@ -91,10 +91,10 @@ public class VoiceArbiterRegressionTest {
         test_tts_ondone_bound_to_generation();
         test_tts_timeout_treated_as_failure_and_dequeues();
         test_stop_all_clears_queue_and_invalidates_inflight();
-        test_external_call_blocks_all_but_p0();
+        test_external_call_blocks_all();
         test_dequeue_rechecks_external_state();
         test_monotonic_clock_drives_ttl();
-        test_queue_dropped_when_p0_arrives();
+        test_queue_replaced_by_latest_same_level();
         test_dequeue_gap_is_natural_interval();
         test_dedupe_same_request_active();
 
@@ -122,12 +122,15 @@ public class VoiceArbiterRegressionTest {
         VoiceArbiter.Request p2 = req("door_open.mp3", VoiceArbiter.PRIORITY_P2_DOOR, clock);
         check(a.submit(p2), "prepare-occupy: p2 enqueued");
         check(a.queueSize() == 1, "prepare-occupy: p2 waits in queue");
-        // 高优先级在准备阶段也照常抢占
-        VoiceArbiter.Request p0 = req("gear_park_alarm.mp3", VoiceArbiter.PRIORITY_P0_ALARM, clock);
-        check(a.submit(p0), "prepare-occupy: p0 preempts preparing");
-        check(a.getCurrentPriority() == VoiceArbiter.PRIORITY_P0_ALARM,
-                "prepare-occupy: current is p0");
-        check(a.queueSize() == 0, "prepare-occupy: queue cleared by p0");
+        // 准备阶段也照常抢占：原用 P0 抢 P1，P0 已拔除 → 改用 P1 同级最新覆盖
+        // (契约等价：准备期抢占同样推进代数、清空排队项、作废旧回调)
+        VoiceArbiter.Request top = req("mode_sport.mp3", VoiceArbiter.PRIORITY_P1_ACTION, clock);
+        check(a.submit(top), "prepare-occupy: p1 latest preempts preparing");
+        check(a.getCurrentPriority() == VoiceArbiter.PRIORITY_P1_ACTION,
+                "prepare-occupy: current is newest p1");
+        // 注意：P1 同级最新不清队列 —— 清队列是已拔除的 P0 专属语义。
+        // 排队项与被顶替的旧会话无关，保留它才是对的 (下一条 ready 时照常出队)。
+        check(a.queueSize() == 1, "prepare-occupy: unrelated queued p2 preserved on p1-latest");
         // 被抢占请求的迟到 started 回调 (旧代) 必须被丢弃
         long staleGen = a.currentGeneration() - 1;
         a.onEngineStarted(staleGen);
@@ -145,17 +148,17 @@ public class VoiceArbiterRegressionTest {
         a.submit(first);
         long gen1 = a.currentGeneration();
 
-        // P0 抢占 -> generation 推进
-        VoiceArbiter.Request second = req("gear_park_alarm.mp3", VoiceArbiter.PRIORITY_P0_ALARM, clock);
+        // P1 同级最新抢占 -> generation 推进 (原用 P0 抢占，P0 已拔除；代数推进机制与优先级无关)
+        VoiceArbiter.Request second = req("mode_sport.mp3", VoiceArbiter.PRIORITY_P1_ACTION, clock);
         a.submit(second);
         long gen2 = a.currentGeneration();
         check(gen2 > gen1, "stale: generation advanced on preempt");
 
-        // 旧会话 (gen1) 的完成回调迟到大摇大摆到达：绝不能清掉 P0 新会话
+        // 旧会话 (gen1) 的完成回调迟到大摇大摆到达：绝不能清掉新会话
         a.onEngineFinished(gen1);
         check(a.isBusy(), "stale: new session survives old finish callback");
-        check(a.getCurrentPriority() == VoiceArbiter.PRIORITY_P0_ALARM,
-                "stale: p0 still current after stale finish");
+        check(a.getCurrentPriority() == VoiceArbiter.PRIORITY_P1_ACTION,
+                "stale: newest p1 still current after stale finish");
 
         // 新会话正常回调 -> 通道释放
         a.onEngineFinished(gen2);
@@ -249,55 +252,65 @@ public class VoiceArbiterRegressionTest {
 
     // ---------------- 优先级仲裁 ----------------
 
-    static void test_p0_blocks_all_lower_priorities() {
+    /**
+     * 【2026-12-09 P0 拔除后重写】原用例验证 P0 阻挡一切；P0 档位已连根拔除，
+     * 现在最高级是 P1。等价契约：P1 播报期间，低优先级不得打断它。
+     * (旧代码 else 分支会 stopCurrentVoice 打断高级 —— 该 bug 已由 P0 一并拔除。)
+     */
+    static void test_p1_blocks_all_lower_priorities() {
         FakeClock clock = new FakeClock();
         FakeEngine engine = new FakeEngine();
         FakeEnv env = new FakeEnv();
         RecordingListener l = new RecordingListener();
         VoiceArbiter a = new VoiceArbiter(engine, env, clock, l);
 
-        VoiceArbiter.Request p0 = req("gear_park_alarm.mp3", VoiceArbiter.PRIORITY_P0_ALARM, clock);
-        a.submit(p0);
-        long gen0 = a.currentGeneration();
-        a.onEngineStarted(gen0); // P0 正在播
+        VoiceArbiter.Request top = req("mode_sport.mp3", VoiceArbiter.PRIORITY_P1_ACTION, clock);
+        a.submit(top);
+        long genTop = a.currentGeneration();
+        a.onEngineStarted(genTop); // 最高级 P1 正在播
 
-        // 低优先级全部拒绝：绝不打断 P0 (旧代码 else 分支会 stopCurrentVoice 打断！)
-        VoiceArbiter.Request p1 = req("gear_d.mp3", VoiceArbiter.PRIORITY_P1_ACTION, clock);
+        int stopsAfterStart = engine.stopCalls;
+        int playsAfterStart = engine.playCount();
+
+        // 低优先级到来：不得打断 P1
         VoiceArbiter.Request p2 = req("door_open.mp3", VoiceArbiter.PRIORITY_P2_DOOR, clock);
-        VoiceArbiter.Request p3 = req("fuel_alarm.mp3", VoiceArbiter.PRIORITY_P3_ADVISORY, clock);
-
-        a.submit(p1);
+        VoiceArbiter.Request p3 = req("low_fuel.mp3", VoiceArbiter.PRIORITY_P3_ADVISORY, clock);
         a.submit(p2);
         a.submit(p3);
 
-        check(a.getCurrentPriority() == VoiceArbiter.PRIORITY_P0_ALARM,
-                "p0-blocks: current still p0 after lower submissions");
-        check(engine.stopCalls == 0, "p0-blocks: engine never stopped by lower priority (旧bug: 低级else打断P0)");
-        check(engine.playCount() == 1, "p0-blocks: no new play started by lower priority");
-        check(a.queueSize() == 0, "p0-blocks: queue stays empty while p0 active");
+        check(a.getCurrentPriority() == VoiceArbiter.PRIORITY_P1_ACTION,
+                "p1-blocks: current still p1 after lower submissions");
+        check(engine.stopCalls == stopsAfterStart,
+                "p1-blocks: engine never stopped by lower priority (旧bug: 低级else打断高级)");
+        check(engine.playCount() == playsAfterStart,
+                "p1-blocks: no new play started by lower priority");
     }
 
-    static void test_same_p0_dedupe_no_restart() {
+    /**
+     * 【2026-12-09 P0 拔除后重写】原验证 P0 心跳重报去重；
+     * 去重契约与优先级无关，改用最高级 P1 验证。
+     */
+    static void test_same_p1_dedupe_no_restart() {
         FakeClock clock = new FakeClock();
         FakeEngine engine = new FakeEngine();
         FakeEnv env = new FakeEnv();
         VoiceArbiter a = new VoiceArbiter(engine, env, clock, null);
 
-        VoiceArbiter.Request p0 = req("tcu_alarm.mp3", VoiceArbiter.PRIORITY_P0_ALARM, clock);
-        a.submit(p0);
+        VoiceArbiter.Request p1 = req("mode_sport.mp3", VoiceArbiter.PRIORITY_P1_ACTION, clock);
+        a.submit(p1);
         long gen = a.currentGeneration();
         a.onEngineStarted(gen);
 
         int playsBefore = engine.playCount();
         int stopsBefore = engine.stopCalls;
 
-        // 完全相同的 P0 重报 (CAN 心跳重复)：去重，不重启
-        VoiceArbiter.Request dup = req("tcu_alarm.mp3", VoiceArbiter.PRIORITY_P0_ALARM, clock);
+        // 完全相同的重报 (CAN 心跳重复)：去重，不重启
+        VoiceArbiter.Request dup = req("mode_sport.mp3", VoiceArbiter.PRIORITY_P1_ACTION, clock);
         a.submit(dup);
 
-        check(engine.playCount() == playsBefore, "p0-dedupe: same p0 not restarted");
-        check(engine.stopCalls == stopsBefore, "p0-dedupe: current p0 not stopped");
-        check(a.getCurrentPriority() == VoiceArbiter.PRIORITY_P0_ALARM, "p0-dedupe: still p0");
+        check(engine.playCount() == playsBefore, "p1-dedupe: same request not restarted");
+        check(engine.stopCalls == stopsBefore, "p1-dedupe: current not stopped");
+        check(a.getCurrentPriority() == VoiceArbiter.PRIORITY_P1_ACTION, "p1-dedupe: still p1");
     }
 
     static void test_dedupe_same_request_active() {
@@ -454,7 +467,12 @@ public class VoiceArbiterRegressionTest {
         check(a.submit(req("mode_eco.mp3", VoiceArbiter.PRIORITY_P1_ACTION, clock)), "stop-all: new request accepted after stop");
     }
 
-    static void test_queue_dropped_when_p0_arrives() {
+    /**
+     * 【2026-12-09 P0 拔除后重写】原用例验证「P0 到来清空 P2 队列」。
+     * P0 档位已拔除，该行为不再存在；取而代之的契约是：
+     * 排队中的 P2 遇到同级 P2 新请求时，浅队列只留最新一条 (车主明确取舍：最新门状态优先)。
+     */
+    static void test_queue_replaced_by_latest_same_level() {
         FakeClock clock = new FakeClock();
         FakeEngine engine = new FakeEngine();
         FakeEnv env = new FakeEnv();
@@ -462,22 +480,34 @@ public class VoiceArbiterRegressionTest {
 
         a.submit(req("gear_d.mp3", VoiceArbiter.PRIORITY_P1_ACTION, clock));
         a.onEngineStarted(a.currentGeneration());
-        a.submit(req("door_open.mp3", VoiceArbiter.PRIORITY_P2_DOOR, clock));
-        check(a.queueSize() == 1, "p0-clear-queue: p2 queued");
 
-        a.submit(req("oil_alarm.mp3", VoiceArbiter.PRIORITY_P0_ALARM, clock));
-        check(a.queueSize() == 0, "p0-clear-queue: p0 cleared queue");
-        check(a.getCurrentPriority() == VoiceArbiter.PRIORITY_P0_ALARM, "p0-clear-queue: p0 current");
+        a.submit(req("door_fl.mp3", VoiceArbiter.PRIORITY_P2_DOOR, clock));
+        check(a.queueSize() == 1, "queue-latest: first p2 queued");
 
-        // P1 结束后出队：队列已空，不得播放旧 P2
-        a.onEngineFinished(a.currentGeneration());
-        check(engine.plays.stream().noneMatch(p -> p.startsWith("door_open.mp3")) || engine.plays.size() <= 2,
-                "p0-clear-queue: stale p2 never played");
+        // 同级 P2 新请求：浅队列只留最新一条，旧门语音被丢弃
+        a.submit(req("door_fr.mp3", VoiceArbiter.PRIORITY_P2_DOOR, clock));
+        check(a.queueSize() == 1, "queue-latest: still single slot");
+        check(a.getCurrentPriority() == VoiceArbiter.PRIORITY_P1_ACTION, "queue-latest: p1 still current");
+
+        // P1 结束后出队：必须是最新那个门。
+        // 注意：出队走 beginLocked 会推进代数，必须先拿住 P1 这一句的代数再结束它，
+        // 否则传进去的是出队后的新代数，会被当过期回调丢弃。
+        long p1Gen = a.currentGeneration();
+        a.onEngineFinished(p1Gen);
+        // 注意：FakeEngine 记录的是 "文件名|文本" 拼接串，断言用 startsWith 而非 equals
+        check(engine.lastPlay() != null && engine.lastPlay().startsWith("door_fr.mp3"),
+                "queue-latest: latest p2 played");
+        check(engine.plays.stream().noneMatch(s -> s.startsWith("door_fl.mp3")),
+                "queue-latest: stale p2 never played");
     }
 
     // ---------------- 外部流避让 ----------------
 
-    static void test_external_call_blocks_all_but_p0() {
+    /**
+     * 【2026-12-09 P0 拔除后重写】原用例验证「通话中仅 P0 可穿透」。
+     * P0 档位已拔除，穿透特权一并消失：通话中任何级别一律闭嘴，绝不抢通话路由。
+     */
+    static void test_external_call_blocks_all() {
         FakeClock clock = new FakeClock();
         FakeEngine engine = new FakeEngine();
         FakeEnv env = new FakeEnv();
@@ -493,10 +523,10 @@ public class VoiceArbiterRegressionTest {
         check(engine.plays.size() == 0, "external: nothing played during call");
         check(!a.isBusy(), "external: channel untouched during call");
 
-        // P0 best-effort 穿透 (已允许通道内尽力播报，不强制抢通话路由)
-        boolean p0 = a.submit(req("gear_park_alarm.mp3", VoiceArbiter.PRIORITY_P0_ALARM, clock));
-        check(p0, "external: p0 best-effort passes through");
-        check(engine.plays.size() == 1, "external: p0 played best-effort");
+        // 原 P0 穿透特权已随 P0 拔除：最高级 P1 在通话中同样闭嘴
+        boolean top = a.submit(req("mode_sport.mp3", VoiceArbiter.PRIORITY_P1_ACTION, clock));
+        check(!top, "external: top priority also dropped during call (原 P0 穿透特权已拔除)");
+        check(engine.plays.size() == 0, "external: still nothing played during call");
     }
 
     static void test_dequeue_rechecks_external_state() {

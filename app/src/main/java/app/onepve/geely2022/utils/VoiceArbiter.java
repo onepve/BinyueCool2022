@@ -16,22 +16,27 @@ import java.util.Deque;
  *    即便底层 MediaPlayer 还在 prepare()，高优先级抢占也照常生效；
  *    isPlaying() 从不参与仲裁判断 (prepare 中会抛 IllegalStateException)，
  *    ACTIVE 态只由仲裁状态机驱动，与底层播放器物理状态解耦。
- * 4. P0 阻挡一切：P0 安全警报可打断任何当前播放且清空队列；期间所有低级
- *    新请求一律拒绝 (不重启、不排队、不打断 P0)。
- * 5. 去重：与当前活跃语音完全相同的请求 (同名同优先级) 不重启。
- * 6. P1 同级最新：同级 P1 新请求打断当前 P1，只播最新。
- * 7. P2 单条浅队列：仅保留 1 条最新 P2，TTL 5 秒；出队时再次校验新鲜度，
+ * 4. 去重：与当前活跃语音完全相同的请求 (同名同优先级) 不重启。
+ * 5. P1 同级最新：同级 P1 新请求打断当前 P1，只播最新。
+ * 6. P2 单条浅队列：仅保留 1 条最新 P2，TTL 5 秒；出队时再次校验新鲜度，
  *    过期/环境变化 (通话中) 则丢弃。
- * 8. P3 遇忙即丢：绝不排队积压。
- * 9. 时序基准：统一单调时钟 (SystemClock.elapsedRealtime / 可注入 Clock)，
+ * 7. P3 遇忙即丢：绝不排队积压。
+ * 8. 时序基准：统一单调时钟 (SystemClock.elapsedRealtime / 可注入 Clock)，
  *    免疫系统时间被 NTP/用户回拨。
- * 10. 外部通话/导航流避让由 VoiceEnvironment 谓词注入：仲裁器只信回调结果，
- *     不自行编造能力。
+ * 9. 外部通话/导航流避让由 VoiceEnvironment 谓词注入：仲裁器只信回调结果，
+ *    不自行编造能力。
+ *
+ * 【2026-12-09 车主决策：P0 安全警报档位与「未挂P挡开门」提醒整体删除】
+ * 原设计有第四档 P0「极限高危安全警报」，可打断任何播报并清空队列，期间拒绝一切低级请求。
+ * 实测该档位只被「未挂P挡开门」一条提醒用到，而它霸道掐掉换挡、车门语音反而造成车主
+ * 听到的「互相抢」；车主确认这条提醒用不上，要求连同连带代码全部删除。
+ * 故已清除：P0 常量与全部专属分支、通话穿透特权、alarm/epb/tcu/oil 优先级映射、
+ * 该提醒的语音调用、中文别名、音频资产与文档条目。现在最高级是 P1，三级金字塔。
+ * 优先级数值不再重排 (P1=1/P2=2/P3=3 保持原值)，避免动到任何持久化或跨版本比对逻辑。
  */
 final class VoiceArbiter {
 
-    /** 优先级常量与 VehicleVoicePlayer 保持一致 */
-    public static final int PRIORITY_P0_ALARM = 0;
+    /** 优先级常量与 VehicleVoicePlayer 保持一致 (P0 已于 2026-12-09 拔除，见类注释) */
     public static final int PRIORITY_P1_ACTION = 1;
     public static final int PRIORITY_P2_DOOR = 2;
     public static final int PRIORITY_P3_ADVISORY = 3;
@@ -141,33 +146,19 @@ final class VoiceArbiter {
         if (req == null) return false;
         emit("submit p" + req.priority + " " + safeName(req));
 
-        // 0. 外部通话/导航流避让：仅 P0 可穿透 (best-effort，不抢通话路由)
+        // 0. 外部通话避让：通话中一律闭嘴，不抢通话路由 (原「仅 P0 可穿透」分支随 P0 一并拔除)
         if (environment.isExternalAudioActive()) {
-            if (req.priority != PRIORITY_P0_ALARM) {
-                emit("drop-external p" + req.priority + " " + safeName(req));
-                return false;
-            }
-            emit("p0-through-external " + safeName(req));
+            emit("drop-external p" + req.priority + " " + safeName(req));
+            return false;
         }
 
-        // 1. 去重：完全相同的请求正在播 (ACTIVE) 或准备 (PREPARING) —— 不重启 (含同 P0 心跳重报)
+        // 1. 去重：完全相同的请求正在播 (ACTIVE) 或准备 (PREPARING) —— 不重启 (含同内容心跳重报)
         if (current != null && current.sameAs(req) && current.priority == req.priority) {
             emit("dedupe-same " + safeName(req));
             return true;
         }
 
-        // 2. P0 一票否决：清队列、杀当前
-        if (req.priority == PRIORITY_P0_ALARM) {
-            p2Queue.clear();
-            if (state != State.IDLE) {
-                emit("p0-preempt " + safeName(current));
-                stopCurrentLocked("p0");
-            }
-            beginLocked(req);
-            return true;
-        }
-
-        // 3. 通道忙判定 (纯仲裁状态，绝不依赖底层 isPlaying)
+        // 2. 通道忙判定 (纯仲裁状态，绝不依赖底层 isPlaying)
         boolean busy = (state != State.IDLE);
 
         if (!busy) {
@@ -175,7 +166,7 @@ final class VoiceArbiter {
             return true;
         }
 
-        // 4. 忙碌仲裁
+        // 3. 忙碌仲裁
         if (req.priority < current.priority) {
             // 高优先级抢占
             p2Queue.clear(); // 被打断的旧会话相关排队项全部作废
@@ -205,14 +196,14 @@ final class VoiceArbiter {
             return false;
         }
 
-        // 低优先级 vs 高优先级当前：P2 仅在当前为 P1 时入队 (P0 活跃期间不入队)
+        // 低优先级 vs 高优先级当前：P2 仅在当前为 P1 时入队
         if (req.priority == PRIORITY_P2_DOOR && current.priority == PRIORITY_P1_ACTION) {
             p2Queue.clear();
             p2Queue.addLast(req);
             emit("p2-enqueue " + safeName(req));
             return true;
         }
-        // P3 / P2 vs P0：遇忙即丢
+        // 其余低优先级遇忙即丢 (如 P3 撞上 P1/P2)
         emit("drop-busy p" + req.priority + " " + safeName(req));
         return false;
     }
