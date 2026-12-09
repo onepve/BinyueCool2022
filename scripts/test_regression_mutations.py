@@ -73,6 +73,15 @@ results.append({'id':'modal-transition-banned','caught':'modal-transition-banned
 _m=dict(files); _m['web/src/components/modals/ModalWrapper.vue']=files['web/src/components/modals/ModalWrapper.vue'].replace(
     '<Teleport to="body">','<Teleport to="body"><transition name="x">')
 results.append({'id':'modal-transition-wrapper-banned','caught':'modal-transition-wrapper-banned' in evaluate(_m)})
+# 全项目白板化：往任意界面塞回 transition-all / transition-colors / <transition> 都要被拦下
+for _rel in ('web/src/views/BodyView.vue', 'web/src/components/modals/AboutModal.vue'):
+    # 注入必须留空格，否则拼成 transition-allflex，正则词边界失效、变异误逃
+    _m=dict(files); _m[_rel]=files[_rel].replace('class="', 'class=" transition-all ', 1)
+    results.append({'id':'ui-transition-banned:'+_rel,
+                    'caught':any(f.startswith('ui-transition-banned:'+_rel) for f in evaluate(_m))})
+_m=dict(files); _m['web/src/components/modals/AboutModal.vue']=files['web/src/components/modals/AboutModal.vue'].replace(
+    '<div ', '<transition name="x"><div ', 1)
+results.append({'id':'ui-transition-wrapper-banned','caught':any('ui-transition-wrapper-banned' in f for f in evaluate(_m))})
 _m=dict(files)
 _src=files['web/src/theme/themes.js'].replace('NO_TRANSITION_CLASS','NOOP_CLASS').replace('tb-no-transition','tb-gone')
 _m['web/src/theme/themes.js']=_src

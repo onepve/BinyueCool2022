@@ -6,7 +6,7 @@
       <div 
         @click="toggleFloatingWindow"
         :class="[
-          'rounded-3xl border-2 p-4 shadow-xl h-full flex flex-col justify-between transition-all duration-200 cursor-pointer select-none active:scale-[0.99]',
+ 'rounded-3xl border-2 p-4 shadow-xl h-full flex flex-col justify-between cursor-pointer select-none active:scale-[0.99]',
           store.deviceInfo.floating_enabled
             ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-car-accent/10'
             : 'bg-car-card border-car-border hover:border-car-border-light'
@@ -21,7 +21,7 @@
           </div>
           <div class="flex items-center space-x-2">
             <span :class="[
-              'px-3 py-1 rounded-full text-[14px] font-black tracking-wide border flex items-center space-x-1.5 transition-colors',
+ 'px-3 py-1 rounded-full text-[14px] font-black tracking-wide border flex items-center space-x-1.5 ',
               store.deviceInfo.floating_enabled 
                 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dk-emerald-400' 
                 : 'bg-car-item border-car-border text-car-sub'
@@ -45,7 +45,7 @@
             <button 
               @click="setFloatingMode('code')"
               :class="[
-                'h-[52px] p-2 rounded-xl font-black text-[15px] border border-car-border cursor-pointer transition-all shadow-sm flex items-center justify-center text-center whitespace-nowrap',
+ 'h-[52px] p-2 rounded-xl font-black text-[15px] border border-car-border cursor-pointer shadow-sm flex items-center justify-center text-center whitespace-nowrap',
                 store.deviceInfo.floating_display_mode === 'code'
                   ? 'bg-car-accent-bg text-car-accent border-2 border-transparent shadow-sm' 
                   : 'bg-car-item border-car-border text-car-sub hover:text-car-text'
@@ -56,7 +56,7 @@
             <button 
               @click="setFloatingMode('name')"
               :class="[
-                'h-[52px] p-2 rounded-xl font-black text-[15px] border border-car-border cursor-pointer transition-all shadow-sm flex items-center justify-center text-center whitespace-nowrap',
+ 'h-[52px] p-2 rounded-xl font-black text-[15px] border border-car-border cursor-pointer shadow-sm flex items-center justify-center text-center whitespace-nowrap',
                 store.deviceInfo.floating_display_mode === 'name'
                   ? 'bg-car-accent-bg text-car-accent border-2 border-transparent shadow-sm' 
                   : 'bg-car-item border-car-border text-car-sub hover:text-car-text'
@@ -78,7 +78,7 @@
       <div 
         @click="toggleScreensaver"
         :class="[
-          'rounded-3xl border-2 p-4 shadow-xl h-full flex flex-col justify-between transition-all duration-200 cursor-pointer select-none active:scale-[0.99]',
+ 'rounded-3xl border-2 p-4 shadow-xl h-full flex flex-col justify-between cursor-pointer select-none active:scale-[0.99]',
           ssEnabled
             ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-car-accent/10'
             : 'bg-car-card border-car-border hover:border-car-border-light'
@@ -93,7 +93,7 @@
           </div>
           <div class="flex items-center space-x-2">
             <span :class="[
-              'px-3 py-1 rounded-full text-[14px] font-black tracking-wide border flex items-center space-x-1.5 transition-colors',
+ 'px-3 py-1 rounded-full text-[14px] font-black tracking-wide border flex items-center space-x-1.5 ',
               ssEnabled 
                 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600 dk-emerald-400' 
                 : 'bg-car-item border-car-border text-car-sub'
@@ -111,11 +111,11 @@
             <div class="flex items-center space-x-2.5">
               <button 
                 @click="adjustSeconds(-15)"
-                class="h-[50px] px-4 rounded-xl bg-car-card border border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="h-[50px] px-4 rounded-xl bg-car-card border border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 shadow-sm"
               >-15s</button>
               <button 
                 @click="adjustSeconds(-5)"
-                class="h-[50px] px-4 rounded-xl bg-car-card border border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="h-[50px] px-4 rounded-xl bg-car-card border border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 shadow-sm"
               >-5s</button>
             </div>
             <div class="flex items-baseline space-x-2 px-4">
@@ -125,11 +125,11 @@
             <div class="flex items-center space-x-2.5">
               <button 
                 @click="adjustSeconds(5)"
-                class="h-[50px] px-4 rounded-xl bg-car-card border border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="h-[50px] px-4 rounded-xl bg-car-card border border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 shadow-sm"
               >+5s</button>
               <button 
                 @click="adjustSeconds(15)"
-                class="h-[50px] px-4 rounded-xl bg-car-card border border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="h-[50px] px-4 rounded-xl bg-car-card border border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 shadow-sm"
               >+15s</button>
             </div>
           </div>
@@ -141,7 +141,7 @@
               :key="p.value"
               @click="setPolicy(p.value)"
               :class="[
-                'h-[50px] px-1 rounded-xl border border-car-border font-black text-[13.5px] cursor-pointer transition-all whitespace-nowrap shadow-sm flex items-center justify-center space-x-1.5',
+ 'h-[50px] px-1 rounded-xl border border-car-border font-black text-[13.5px] cursor-pointer whitespace-nowrap shadow-sm flex items-center justify-center space-x-1.5',
                 ssPolicy === p.value
                   ? 'bg-car-accent-bg text-car-accent border-2 border-transparent'
                   : 'bg-car-item text-car-sub border-2 border-transparent hover:text-car-text'
@@ -155,7 +155,7 @@
             <button
               v-if="isBeta"
               @click="testScreensaver"
-              class="h-[50px] px-1 rounded-xl border-2 border-car-accent bg-car-item text-car-accent hover:border-car-accent active:scale-[0.99] font-black text-[14px] cursor-pointer shadow-md flex items-center justify-center transition-all whitespace-nowrap"
+ class="h-[50px] px-1 rounded-xl border-2 border-car-accent bg-car-item text-car-accent hover:border-car-accent active:scale-[0.99] font-black text-[14px] cursor-pointer shadow-md flex items-center justify-center whitespace-nowrap"
             >
               <span>屏保测试</span>
             </button>

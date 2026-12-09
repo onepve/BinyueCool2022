@@ -13,11 +13,11 @@
              左侧 = 总开关（点文字开/关），右侧 = 常用按键 | 按键学习 | 方控诊断。
            下面两排 3 + 3 正好一屏装完，不用滚。 -->
       <div
-        :class="['rounded-3xl border-2 bg-car-card px-5 py-3.5 flex items-center justify-between transition-all border-car-border shadow-sm']"
+ :class="['rounded-3xl border-2 bg-car-card px-5 py-3.5 flex items-center justify-between border-car-border shadow-sm']"
       >
         <div
           @click="toggleWheelMasterSwitch"
-          class="flex items-center space-x-3 min-w-0 cursor-pointer select-none active:scale-[0.995] transition-all"
+ class="flex items-center space-x-3 min-w-0 cursor-pointer select-none active:scale-[0.995]"
         >
           <StatusDot size="md" :color="store.vehicleAuto.wheel_master_switch ? 'ok' : 'off'" :glow-px="store.vehicleAuto.wheel_master_switch ? 8 : 0" />
           <span class="text-[19px] font-black text-car-text whitespace-nowrap">方向盘按键接管</span>
@@ -41,7 +41,7 @@
             :key="m.id"
             type="button"
             @click="setMappingMode(m.id)"
-            :class="['px-4 h-[50px] rounded-xl font-black text-[14.5px] transition-all cursor-pointer flex items-center justify-center border select-none',
+ :class="['px-4 h-[50px] rounded-xl font-black text-[14.5px] cursor-pointer flex items-center justify-center border select-none',
                      m.active ? 'bg-car-accent-bg text-car-accent border-2 border-transparent shadow-sm' : 'bg-transparent text-car-sub border-2 border-transparent hover:text-car-text']"
           >
             {{ m.name }}
@@ -51,7 +51,7 @@
           <button
             type="button"
             @click="openKeyLearning"
-            class="px-4 h-[50px] rounded-xl font-black text-[14.5px] transition-all cursor-pointer flex items-center justify-center border-2 border-transparent select-none bg-transparent text-car-sub hover:text-car-text"
+ class="px-4 h-[50px] rounded-xl font-black text-[14.5px] cursor-pointer flex items-center justify-center border-2 border-transparent select-none bg-transparent text-car-sub hover:text-car-text"
           >
             方控诊断
           </button>
@@ -166,7 +166,7 @@
 
         <button
           @click="openAddKeyLearning"
-          class="px-5 h-[52px] rounded-xl bg-car-item border-2 border-car-accent text-car-accent hover:border-car-border-light font-black text-[16px] cursor-pointer shadow-md active:scale-[0.98] transition-all shrink-0 flex items-center justify-center"
+ class="px-5 h-[52px] rounded-xl bg-car-item border-2 border-car-accent text-car-accent hover:border-car-border-light font-black text-[16px] cursor-pointer shadow-md active:scale-[0.98] shrink-0 flex items-center justify-center"
         >
           <span>按键学习添加</span>
         </button>
@@ -183,7 +183,7 @@
         </span>
         <button
           @click="openAddKeyLearning"
-          class="mt-2 px-6 h-[52px] rounded-xl bg-car-accent-bg border-2 border-car-accent text-car-accent font-black text-[16px] cursor-pointer shadow-md hover:opacity-90 active:scale-[0.98] transition-all flex items-center justify-center"
+ class="mt-2 px-6 h-[52px] rounded-xl bg-car-accent-bg border-2 border-car-accent text-car-accent font-black text-[16px] cursor-pointer shadow-md hover:opacity-90 active:scale-[0.98] flex items-center justify-center"
         >
           立即捕获第一个按键
         </button>
@@ -194,7 +194,7 @@
         <div
           v-for="(item, idx) in customMappingList"
           :key="item.code"
-          class="p-4 rounded-2xl bg-car-card border-2 border-car-border shadow-md flex items-center justify-between space-x-4 transition-all"
+ class="p-4 rounded-2xl bg-car-card border-2 border-car-border shadow-md flex items-center justify-between space-x-4"
         >
           <!-- 左侧：按键键码徽章 + 按键名称 -->
           <div class="flex items-center space-x-3.5 min-w-[200px] shrink-0">
@@ -225,7 +225,7 @@
           <div class="shrink-0 pl-2">
             <button
               @click="removeCustomKey(idx)"
-              class="px-4 h-[50px] rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 font-black text-[14.5px] cursor-pointer transition-all active:scale-95 flex items-center justify-center shadow-sm select-none"
+ class="px-4 h-[50px] rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 font-black text-[14.5px] cursor-pointer active:scale-95 flex items-center justify-center shadow-sm select-none"
             >
               移除
             </button>
@@ -245,7 +245,7 @@
          四个按钮又占下面一大块，上半部分整片留白浪费，下面还要滚屏。
          现在改成和总开关同款直排卡：左边四个字 + 问号，右边四个按钮同一行，
          整张卡从约 200dp 压到约 100dp，一页正好看完。 -->
-    <div class="rounded-3xl border-2 bg-car-card px-5 py-3.5 flex items-center justify-between shadow-sm transition-all border-car-border">
+ <div class="rounded-3xl border-2 bg-car-card px-5 py-3.5 flex items-center justify-between shadow-sm border-car-border">
       <div class="flex items-center space-x-2 shrink-0">
         <span class="text-[19px] font-black text-car-text whitespace-nowrap">接管方式</span>
         <HelpDot @click="openTakeoverHelp" title="查看四种接管方式怎么选" />
@@ -287,7 +287,7 @@
     <div
       @click="toggleFloating()"
       :class="[
-        'rounded-3xl border-2 p-5 shadow-xl transition-all duration-200 cursor-pointer select-none active:scale-[0.99]',
+ 'rounded-3xl border-2 p-5 shadow-xl cursor-pointer select-none active:scale-[0.99]',
         floatingEnabled
           ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
           : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -314,7 +314,7 @@
           <button
             type="button"
             @click.stop="toggleDiagram()"
-            class="h-[50px] px-4 rounded-xl bg-car-card border-2 border-car-border hover:border-car-border-light text-car-text font-black text-[14px] cursor-pointer shadow-sm active:scale-95 transition-all"
+ class="h-[50px] px-4 rounded-xl bg-car-card border-2 border-car-border hover:border-car-border-light text-car-text font-black text-[14px] cursor-pointer shadow-sm active:scale-95"
           >
             {{ showDiagram ? '收起图解' : '展开图解' }}
           </button>
@@ -368,7 +368,6 @@
     </div>
 
     <!-- 方向盘图解悬浮对照卡：支持拖放自定义位置并本地记忆，下次同位显示；原地点按隐藏 -->
-    <transition name="floating-fade">
       <div
         v-if="showFloating"
         ref="floatingGuideEl"
@@ -383,7 +382,6 @@
           class="w-full h-auto object-contain block pointer-events-none select-none"
         />
       </div>
-    </transition>
   </div>
 </template>
 
@@ -731,13 +729,4 @@ function applyPreset(n) {
   filter: brightness(0.86) contrast(1.02);
 }
 
-.floating-fade-enter-active,
-.floating-fade-leave-active {
-  transition: opacity 0.25s ease, transform 0.25s ease;
-}
-.floating-fade-enter-from,
-.floating-fade-leave-to {
-  opacity: 0;
-  transform: translateY(12px);
-}
 </style>

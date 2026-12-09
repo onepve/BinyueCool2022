@@ -20,7 +20,7 @@
         </div>
         <button 
           @click="scanZips"
-          class="h-[52px] px-6 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-sm transition-all shrink-0"
+ class="h-[52px] px-6 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-sm shrink-0"
         >
           重新扫描
         </button>
@@ -45,7 +45,7 @@
           <div 
             v-for="zip in zipList" 
             :key="zip.name"
-            class="bg-car-card border-2 border-car-border hover:border-car-accent rounded-2xl p-4 flex items-center justify-between shadow-sm transition-all"
+ class="bg-car-card border-2 border-car-border hover:border-car-accent rounded-2xl p-4 flex items-center justify-between shadow-sm"
           >
             <div class="flex-1 min-w-0 pr-4 flex flex-col space-y-1">
               <div class="flex items-center space-x-2.5">
@@ -59,7 +59,7 @@
 
             <button 
               @click="importZip(zip.name)"
-              class="h-[52px] px-6 bg-car-item border-2 border-car-accent text-car-text font-black text-[16px] rounded-xl hover:border-car-accent cursor-pointer shadow-md shrink-0 transition-all"
+ class="h-[52px] px-6 bg-car-item border-2 border-car-accent text-car-text font-black text-[16px] rounded-xl hover:border-car-accent cursor-pointer shadow-md shrink-0"
             >
               一键解压导入
             </button>
@@ -81,7 +81,7 @@
 
         <button 
           @click="openQrCodeModal"
-          class="h-[52px] px-6 bg-car-card border-2 border-car-border text-car-accent font-black text-[16px] rounded-xl hover:border-car-border-light cursor-pointer shadow-sm shrink-0 transition-all"
+ class="h-[52px] px-6 bg-car-card border-2 border-car-border text-car-accent font-black text-[16px] rounded-xl hover:border-car-border-light cursor-pointer shadow-sm shrink-0"
         >
           打开快传二维码
         </button>

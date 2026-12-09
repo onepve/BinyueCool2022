@@ -35,7 +35,7 @@
                 v-for="ch in channelOptions"
                 :key="ch.value"
                 @click="setItemChannel(ch.value)"
-                class="px-3 h-[50px] rounded-xl border-2 font-black text-[13.5px] cursor-pointer transition-colors shadow-sm whitespace-nowrap"
+ class="px-3 h-[50px] rounded-xl border-2 font-black text-[13.5px] cursor-pointer shadow-sm whitespace-nowrap"
                 :class="itemChannel === ch.value ? 'bg-car-accent-bg text-car-accent border-2 border-transparent shadow-sm' : 'bg-car-card text-car-sub border-2 border-transparent hover:text-car-text'"
               >
                 {{ ch.label }}
@@ -58,13 +58,13 @@
           <div class="flex items-center space-x-2">
             <button
               @click="loadDownloadAudioFiles"
-              class="h-[50px] px-3.5 rounded-xl bg-car-card border border-car-border text-car-sub hover:text-car-text text-[13.5px] font-bold cursor-pointer transition-colors"
+ class="h-[50px] px-3.5 rounded-xl bg-car-card border border-car-border text-car-sub hover:text-car-text text-[13.5px] font-bold cursor-pointer "
             >
               刷新列表
             </button>
             <button
               @click="openModal('qrCode')"
-              class="h-[50px] px-3.5 rounded-xl bg-car-card border border-car-accent text-car-accent text-[13.5px] font-bold cursor-pointer transition-colors"
+ class="h-[50px] px-3.5 rounded-xl bg-car-card border border-car-accent text-car-accent text-[13.5px] font-bold cursor-pointer "
             >
               手机扫码快传 ➔
             </button>
@@ -112,7 +112,7 @@
               <div
                 v-for="f in downloadAudioFiles"
                 :key="f.name"
-                class="p-3 rounded-2xl bg-car-card border border-car-border flex flex-col justify-between space-y-2.5 shadow-sm hover:border-car-border-light transition-colors"
+ class="p-3 rounded-2xl bg-car-card border border-car-border flex flex-col justify-between space-y-2.5 shadow-sm hover:border-car-border-light "
               >
                 <!-- 上半部: 文件名与详情 -->
                 <div class="flex flex-col min-w-0 space-y-1">
@@ -162,7 +162,7 @@
               v-for="t in installedThemes"
               :key="t.name"
               @click="selectThemeSound(t.name)"
-              class="h-[50px] px-3.5 rounded-xl bg-car-card border border-car-border text-car-text text-[13.5px] font-bold hover:border-car-accent cursor-pointer shadow-sm transition-colors"
+ class="h-[50px] px-3.5 rounded-xl bg-car-card border border-car-border text-car-text text-[13.5px] font-bold hover:border-car-accent cursor-pointer shadow-sm "
             >
               {{ t.name }}
             </button>
@@ -175,7 +175,7 @@
       <div class="flex items-center justify-between w-full">
         <button 
           @click="resetToDefault"
-          class="h-[56px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-text hover:text-car-accent font-black text-[17px] cursor-pointer hover:border-car-border-light shadow-sm transition-colors flex items-center"
+ class="h-[56px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-text hover:text-car-accent font-black text-[17px] cursor-pointer hover:border-car-border-light shadow-sm flex items-center"
         >
           恢复出厂原声
         </button>

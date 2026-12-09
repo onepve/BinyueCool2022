@@ -19,7 +19,7 @@
                 :key="prov"
                 @click="onSelectProvince(prov)"
                 :class="[
-                  'min-h-[50px] px-4 rounded-xl border-2 font-black text-[15.5px] cursor-pointer transition-all flex items-center shadow-sm',
+ 'min-h-[50px] px-4 rounded-xl border-2 font-black text-[15.5px] cursor-pointer flex items-center shadow-sm',
                   store.oilPrice.selectedProvince === prov
                     ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent'
                     : 'bg-car-card border-car-border text-car-text hover:border-car-border-light'
@@ -36,7 +36,7 @@
             <button
               @click="onRefresh"
               :disabled="store.oilPrice.isSyncing"
-              class="min-h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border text-car-text font-black text-[14px] cursor-pointer hover:border-car-border-light transition-all flex items-center shadow-sm whitespace-nowrap space-x-1.5"
+ class="min-h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border text-car-text font-black text-[14px] cursor-pointer hover:border-car-border-light flex items-center shadow-sm whitespace-nowrap space-x-1.5"
             >
               <svg class="w-3.5 h-3.5 text-car-sub" :class="{'animate-spin text-car-accent': store.oilPrice.isSyncing}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
@@ -45,7 +45,7 @@
             </button>
             <button
               @click="onToggleFav"
-              class="min-h-[50px] px-4 rounded-xl bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] cursor-pointer hover:border-car-border-light transition-all flex items-center shadow-sm whitespace-nowrap"
+ class="min-h-[50px] px-4 rounded-xl bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] cursor-pointer hover:border-car-border-light flex items-center shadow-sm whitespace-nowrap"
             >
               <span class="mr-1.5 text-[15px]" :class="isCurrentFav ? 'text-car-accent' : 'text-car-sub'">
                 {{ isCurrentFav ? '★ 已收藏' : '☆ 收藏当前' }}
@@ -54,7 +54,7 @@
             <button
               @click="showPicker = !showPicker"
               :class="[
-                'min-h-[50px] px-4 rounded-xl border-2 font-black text-[14.5px] cursor-pointer transition-all flex items-center shadow-sm whitespace-nowrap',
+ 'min-h-[50px] px-4 rounded-xl border-2 font-black text-[14.5px] cursor-pointer flex items-center shadow-sm whitespace-nowrap',
                 showPicker ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent' : 'bg-car-card border-car-border text-car-text hover:border-car-border-light'
               ]"
             >
@@ -74,7 +74,7 @@
               <button
                 @click="onSelectProvince(prov, true)"
                 :class="[
-                  'w-full min-h-[50px] rounded-xl border-2 font-black text-[15px] cursor-pointer transition-all flex items-center justify-center shadow-sm truncate',
+ 'w-full min-h-[50px] rounded-xl border-2 font-black text-[15px] cursor-pointer flex items-center justify-center shadow-sm truncate',
                   store.oilPrice.selectedProvince === prov
                     ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent'
                     : 'bg-car-card border-car-border text-car-text hover:border-car-border-light'
@@ -93,7 +93,7 @@
           v-for="item in fuelList"
           :key="item.id"
           @click="onSelectDefaultFuel(item.id)"
-          class="flex-1 p-4 rounded-2xl border-2 flex flex-col items-center justify-center text-center shadow-sm relative overflow-hidden cursor-pointer transition-all active:scale-[0.98]"
+ class="flex-1 p-4 rounded-2xl border-2 flex flex-col items-center justify-center text-center shadow-sm relative overflow-hidden cursor-pointer active:scale-[0.98]"
           :class="[
             defaultFuelType.includes(item.key)
               ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'

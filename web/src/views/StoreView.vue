@@ -28,13 +28,13 @@
         <div class="flex items-center space-x-3 shrink-0">
           <button 
             @click="refreshApps"
-            class="h-[50px] px-6 rounded-xl bg-car-card border border-car-border hover:border-car-border-light text-car-text font-black text-[15.5px] cursor-pointer shadow-md transition-all whitespace-nowrap flex items-center justify-center active:scale-95"
+ class="h-[50px] px-6 rounded-xl bg-car-card border border-car-border hover:border-car-border-light text-car-text font-black text-[15.5px] cursor-pointer shadow-md whitespace-nowrap flex items-center justify-center active:scale-95"
           >
             刷新清单
           </button>
           <button 
             @click="openModal('cleanDownload')"
-            class="h-[50px] px-6 rounded-xl bg-car-card border border-car-border hover:border-car-border-light text-car-text font-black text-[15.5px] cursor-pointer shadow-md transition-all flex items-center justify-center whitespace-nowrap active:scale-95"
+ class="h-[50px] px-6 rounded-xl bg-car-card border border-car-border hover:border-car-border-light text-car-text font-black text-[15.5px] cursor-pointer shadow-md flex items-center justify-center whitespace-nowrap active:scale-95"
           >
             <span>清理下载目录</span>
           </button>
@@ -57,7 +57,7 @@
             :key="cat.id"
             @click="currentCategory = cat.id"
             :class="[
-              'h-[50px] px-6 rounded-xl font-black text-[15.5px] cursor-pointer transition-all whitespace-nowrap flex items-center justify-center active:scale-95',
+ 'h-[50px] px-6 rounded-xl font-black text-[15.5px] cursor-pointer whitespace-nowrap flex items-center justify-center active:scale-95',
               currentCategory === cat.id 
                 ? 'bg-car-accent-bg text-car-accent shadow-sm' 
                 : 'bg-car-card text-car-text hover:text-car-text'
@@ -75,13 +75,13 @@
         v-for="app in filteredApps" 
         :key="app.id"
         @click="openModal('appDetail', app)"
-        class="bg-car-item border-2 border-car-border hover:border-car-accent rounded-2xl p-5 flex flex-col justify-between cursor-pointer transition-all shadow-md group h-full min-h-[190px]"
+ class="bg-car-item border-2 border-car-border hover:border-car-accent rounded-2xl p-5 flex flex-col justify-between cursor-pointer shadow-md group h-full min-h-[190px]"
       >
         <div class="flex items-start">
           <!-- 应用基本信息 (无冗余图标，极简车规沉浸布局) -->
           <div class="flex-1 min-w-0">
             <div class="flex items-center justify-between">
-              <div class="text-[19px] font-black text-car-text truncate group-hover:text-car-accent transition-colors">
+ <div class="text-[19px] font-black text-car-text truncate group-hover:text-car-accent ">
                 {{ app.name }}
               </div>
               <span class="text-[13px] font-bold text-car-sub bg-car-card px-2 py-0.5 rounded border border-car-border shrink-0 ml-2">
@@ -105,7 +105,7 @@
             </span>
           </div>
 
-          <div class="text-[14.5px] font-black text-car-accent group-hover:translate-x-1 transition-transform flex items-center">
+ <div class="text-[14.5px] font-black text-car-accent group-hover:translate-x-1 flex items-center">
             查看详情与安装
             <span class="ml-1 text-[17px]">→</span>
           </div>

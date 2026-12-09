@@ -2,7 +2,7 @@
   <div
     @click="handleClick"
     :class="[
-      'rounded-3xl border-2 p-6 shadow-xl h-full min-h-[260px] flex flex-col justify-between transition-all duration-200',
+ 'rounded-3xl border-2 p-6 shadow-xl h-full min-h-[260px] flex flex-col justify-between ',
       clickable ? 'cursor-pointer select-none active:scale-[0.985]' : '',
       active
         ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'

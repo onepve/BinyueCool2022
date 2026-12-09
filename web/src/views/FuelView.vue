@@ -73,7 +73,7 @@
             <button 
               @click="onRefreshOilPrice"
               :disabled="store.oilPrice.isSyncing"
-              class="min-h-[56px] px-5 rounded-xl border border-car-border bg-car-item text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light transition-all shadow-md flex items-center space-x-2 whitespace-nowrap"
+ class="min-h-[56px] px-5 rounded-xl border border-car-border bg-car-item text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-md flex items-center space-x-2 whitespace-nowrap"
             >
               <svg class="w-4 h-4 text-car-sub" :class="{'animate-spin text-car-accent': store.oilPrice.isSyncing}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
@@ -83,7 +83,7 @@
 
             <button 
               @click="openModal('oilPrice')"
-              class="min-h-[56px] px-6 rounded-xl border border-car-accent bg-car-item text-car-accent font-black text-[16.5px] cursor-pointer hover:border-car-accent transition-all shadow-md flex items-center whitespace-nowrap"
+ class="min-h-[56px] px-6 rounded-xl border border-car-accent bg-car-item text-car-accent font-black text-[16.5px] cursor-pointer hover:border-car-accent shadow-md flex items-center whitespace-nowrap"
             >
               <span>全国详情 ➔</span>
             </button>
@@ -105,7 +105,7 @@
                 :key="f"
                 @click="onSelectDefaultFuel(f)"
                 :class="[
-                  'min-h-[50px] px-3.5 rounded-lg text-[14px] font-black transition-all cursor-pointer whitespace-nowrap flex items-center justify-center',
+ 'min-h-[50px] px-3.5 rounded-lg text-[14px] font-black cursor-pointer whitespace-nowrap flex items-center justify-center',
                   defaultFuelType.includes(f.replace('#', ''))
                     ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                     : 'bg-transparent text-car-sub hover:text-car-text border-2 border-transparent'
@@ -259,7 +259,7 @@
           <button 
             v-if="false"
             @click="showPlateModal = true"
-            class="min-h-[52px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-text font-black text-[15px] cursor-pointer hover:border-car-accent transition-all shadow-md flex items-center space-x-2 whitespace-nowrap"
+ class="min-h-[52px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-text font-black text-[15px] cursor-pointer hover:border-car-accent shadow-md flex items-center space-x-2 whitespace-nowrap"
           >
             <span class="text-[12px] px-2 py-0.5 rounded bg-car-card border border-car-border text-car-sub">车牌</span>
             <span class="font-mono font-black text-car-accent">{{ store.fuelLedger.config.plate_number || '点此录入车牌' }}</span>
@@ -267,7 +267,7 @@
 
           <button 
             @click="openAddRecordModal"
-            class="min-h-[52px] px-5 rounded-xl border-2 border-car-accent bg-car-item text-car-accent font-black text-[15.5px] cursor-pointer hover:border-car-accent transition-all shadow-md flex items-center space-x-2 whitespace-nowrap"
+ class="min-h-[52px] px-5 rounded-xl border-2 border-car-accent bg-car-item text-car-accent font-black text-[15.5px] cursor-pointer hover:border-car-accent shadow-md flex items-center space-x-2 whitespace-nowrap"
           >
             <span>+ 手动记一笔</span>
           </button>
@@ -276,7 +276,7 @@
           <button 
             v-if="false"
             @click="showCloudPairModal"
-            class="min-h-[52px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-sub font-black text-[14.5px] cursor-pointer hover:text-car-text hover:border-car-border-light transition-all shadow-md flex items-center space-x-1.5 whitespace-nowrap"
+ class="min-h-[52px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-sub font-black text-[14.5px] cursor-pointer hover:text-car-text hover:border-car-border-light shadow-md flex items-center space-x-1.5 whitespace-nowrap"
           >
             <span>手机扫码绑定</span>
           </button>
@@ -300,7 +300,7 @@
                 @touchstart.prevent="startLongPressYear(yItem)"
                 @touchend="cancelLongPress"
                 @touchcancel="cancelLongPress"
-                class="h-[36px] px-3.5 rounded-xl border cursor-pointer transition-all flex items-center justify-center font-black text-[13px] select-none shadow-sm"
+ class="h-[36px] px-3.5 rounded-xl border cursor-pointer flex items-center justify-center font-black text-[13px] select-none shadow-sm"
                 :class="(activeYear === yItem.year || (activeYear === '' && yItem.year === currentYear)) 
                   ? 'bg-car-accent-light border-2 border-transparent text-car-accent' 
                   : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
@@ -394,7 +394,7 @@
                 @touchstart.prevent="startLongPressAll"
                 @touchend="cancelLongPress"
                 @touchcancel="cancelLongPress"
-                class="h-[50px] px-3.5 rounded-xl border cursor-pointer transition-all flex items-center space-x-3 shadow-sm select-none"
+ class="h-[50px] px-3.5 rounded-xl border cursor-pointer flex items-center space-x-3 shadow-sm select-none"
                 :class="selectedMonth === '' ? 'bg-car-accent-light border-2 border-transparent text-car-accent' : 'bg-car-item border-car-border text-car-text hover:border-car-border-light'"
               >
                 <div class="flex flex-col text-left">
@@ -422,7 +422,7 @@
                 @touchstart.prevent="startLongPressMonth(m)"
                 @touchend="cancelLongPress"
                 @touchcancel="cancelLongPress"
-                class="h-[50px] px-3.5 rounded-xl border cursor-pointer transition-all flex items-center space-x-3 shadow-sm select-none"
+ class="h-[50px] px-3.5 rounded-xl border cursor-pointer flex items-center space-x-3 shadow-sm select-none"
                 :class="selectedMonth === m.month ? 'bg-car-accent-light border-2 border-transparent text-car-accent' : 'bg-car-item border-car-border text-car-text hover:border-car-border-light'"
                 :title="'单击筛选 · 双击管理/校准 · 长按清空【' + m.month + '】'"
               >
@@ -450,20 +450,20 @@
             <span
               v-if="store.fuelLedger.records && store.fuelLedger.records.length > 0"
               @click="onExportBackup"
-              class="px-2 py-0.5 rounded-lg border border-car-accent bg-car-card text-car-accent hover:border-car-accent-light text-[11px] font-bold cursor-pointer transition-colors"
+ class="px-2 py-0.5 rounded-lg border border-car-accent bg-car-card text-car-accent hover:border-car-accent-light text-[11px] font-bold cursor-pointer "
             >
               导出备份
             </span>
             <span
               @click="openModal('fuelBackupImport')"
-              class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text text-[11px] font-bold cursor-pointer transition-colors"
+ class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text text-[11px] font-bold cursor-pointer "
             >
               导入恢复
             </span>
             <span 
               v-if="selectedMonth"
               @click="openSelectedMonthManage"
-              class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text text-[11px] font-bold cursor-pointer transition-colors"
+ class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text text-[11px] font-bold cursor-pointer "
             >
               校准本月账单
             </span>
@@ -489,7 +489,7 @@
               v-for="rec in filteredRecords" 
               :key="rec.id"
               @click="openEditRecordModal(rec)"
-              class="min-h-[58px] px-3.5 py-2.5 rounded-2xl bg-car-item border border-car-border hover:border-car-accent cursor-pointer transition-all flex items-center justify-between shadow-sm"
+ class="min-h-[58px] px-3.5 py-2.5 rounded-2xl bg-car-item border border-car-border hover:border-car-accent cursor-pointer flex items-center justify-between shadow-sm"
             >
               <div class="flex items-center space-x-3 flex-1 min-w-0 mr-3">
                 <!-- 日期与总里程 -->
@@ -656,14 +656,14 @@
             <button 
               type="button"
               @click="showMonthModal = false"
-              class="min-h-[56px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-sub font-black text-[16px] hover:text-car-text active:scale-95 transition-all cursor-pointer"
+ class="min-h-[56px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-sub font-black text-[16px] hover:text-car-text active:scale-95 cursor-pointer"
             >
               取消
             </button>
             <button 
               type="button"
               @click="onSaveMonthAdjust"
-              class="min-h-[56px] px-7 rounded-2xl border-2 border-car-accent bg-car-item text-car-accent font-black text-[16px] hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-md"
+ class="min-h-[56px] px-7 rounded-2xl border-2 border-car-accent bg-car-item text-car-accent font-black text-[16px] hover:opacity-90 active:scale-95 cursor-pointer shadow-md"
             >
               保存校准
             </button>

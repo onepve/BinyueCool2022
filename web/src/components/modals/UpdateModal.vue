@@ -66,7 +66,7 @@
         <button 
           v-if="!isDownloading"
           @click="ignoreThisVersion"
-          class="h-[54px] px-6 rounded-xl bg-car-item border border-car-border text-car-sub hover:text-car-text font-bold text-[16px] cursor-pointer hover:border-car-border-light transition-all"
+ class="h-[54px] px-6 rounded-xl bg-car-item border border-car-border text-car-sub hover:text-car-text font-bold text-[16px] cursor-pointer hover:border-car-border-light"
         >
           不再提醒
         </button>
@@ -75,7 +75,7 @@
         <div class="flex items-center space-x-3">
           <button 
             @click="closeUpdate"
-            class="h-[54px] px-6 rounded-xl bg-car-item border border-car-border text-car-text font-bold text-[16px] cursor-pointer hover:border-car-border-light transition-all"
+ class="h-[54px] px-6 rounded-xl bg-car-item border border-car-border text-car-text font-bold text-[16px] cursor-pointer hover:border-car-border-light"
           >
             {{ isDownloading ? '后台下载' : (isInstalledLaunched ? '关闭' : '稍后再说') }}
           </button>
@@ -84,7 +84,7 @@
           <button 
             v-if="!isDownloading && !isInstalledLaunched"
             @click="startUpgrade"
-            class="h-[54px] px-8 rounded-xl bg-car-item border-2 border-car-accent text-car-text font-black text-[18px] cursor-pointer hover:border-car-accent shadow-md transition-all"
+ class="h-[54px] px-8 rounded-xl bg-car-item border-2 border-car-accent text-car-text font-black text-[18px] cursor-pointer hover:border-car-accent shadow-md"
           >
             立即下载升级
           </button>
@@ -111,7 +111,7 @@
           <button 
             v-else-if="isInstalledLaunched"
             @click="relaunchInstall"
-            class="h-[54px] px-8 rounded-xl bg-car-item border-2 border-emerald-500 text-emerald-400 font-black text-[17px] cursor-pointer hover:border-emerald-400 shadow-md transition-all"
+ class="h-[54px] px-8 rounded-xl bg-car-item border-2 border-emerald-500 text-emerald-400 font-black text-[17px] cursor-pointer hover:border-emerald-400 shadow-md"
           >
             重新调起安装
           </button>

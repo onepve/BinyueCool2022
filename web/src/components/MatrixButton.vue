@@ -2,7 +2,7 @@
   <button 
     @click="handleClick"
     :class="[
-      'w-full min-h-[74px] p-4 rounded-2xl border-2 transition-all flex items-center justify-between shadow-sm cursor-pointer select-none',
+ 'w-full min-h-[74px] p-4 rounded-2xl border-2 flex items-center justify-between shadow-sm cursor-pointer select-none',
       active 
         ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-text font-black shadow-md' 
         : 'bg-car-card border-car-border text-car-sub hover:border-car-border-light hover:text-car-text font-bold'

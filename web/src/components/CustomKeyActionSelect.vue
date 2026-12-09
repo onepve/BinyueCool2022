@@ -3,7 +3,7 @@
     <!-- 触发按钮：车规大磁贴 (68px 高)，显示当前选中动作 -->
     <button
       @click="toggle"
-      class="w-full rounded-2xl border flex items-center justify-between cursor-pointer transition-all shadow-md bg-car-item border-car-border text-car-text hover:border-car-border-light active:scale-[0.99]"
+ class="w-full rounded-2xl border flex items-center justify-between cursor-pointer shadow-md bg-car-item border-car-border text-car-text hover:border-car-border-light active:scale-[0.99]"
       style="min-height: 68px; height: 68px; padding: 10px 18px; box-sizing: border-box;"
     >
       <span class="flex flex-col items-start min-w-0 pr-2">
@@ -25,7 +25,7 @@
             v-for="opt in options"
             :key="opt.action"
             @click="pick(opt.action)"
-            class="rounded-xl flex items-center justify-between cursor-pointer transition-all text-left px-3 py-2.5"
+ class="rounded-xl flex items-center justify-between cursor-pointer text-left px-3 py-2.5"
             :class="modelValue === opt.action
               ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-text shadow-md'
               : 'bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light'"
@@ -41,7 +41,7 @@
           <!-- 自定义应用 -->
           <button
             @click="pickCustom"
-            class="rounded-xl flex items-center justify-between cursor-pointer transition-all text-left px-3 py-2.5"
+ class="rounded-xl flex items-center justify-between cursor-pointer text-left px-3 py-2.5"
             :class="isCustom
               ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-text shadow-md'
               : 'bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light'"

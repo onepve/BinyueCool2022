@@ -25,7 +25,7 @@
               :key="opt.value"
               @click="store.rabbitProgress.nameMode = opt.value; refreshOutputName()"
               :class="[
-                'flex-1 py-2 rounded-xl text-[13px] font-black border transition-all cursor-pointer',
+ 'flex-1 py-2 rounded-xl text-[13px] font-black border cursor-pointer',
                 store.rabbitProgress.nameMode === opt.value
                   ? 'bg-car-accent-bg text-car-accent border-2 border-transparent'
                   : 'bg-car-item text-car-sub border-2 border-transparent hover:text-car-text'
@@ -40,7 +40,7 @@
               <button
                 @click="store.rabbitProgress.nameLang = 'cn'; refreshOutputName()"
                 :class="[
-                  'flex-1 py-2 rounded-xl text-[13px] font-black border transition-all cursor-pointer',
+ 'flex-1 py-2 rounded-xl text-[13px] font-black border cursor-pointer',
                   store.rabbitProgress.nameLang === 'cn'
                     ? 'bg-car-accent-bg text-car-accent border-2 border-transparent'
                     : 'bg-car-item text-car-sub border-2 border-transparent hover:text-car-text'
@@ -49,7 +49,7 @@
               <button
                 @click="store.rabbitProgress.nameLang = 'pkg'; refreshOutputName()"
                 :class="[
-                  'flex-1 py-2 rounded-xl text-[13px] font-black border transition-all cursor-pointer',
+ 'flex-1 py-2 rounded-xl text-[13px] font-black border cursor-pointer',
                   store.rabbitProgress.nameLang === 'pkg'
                     ? 'bg-car-accent-bg text-car-accent border-2 border-transparent'
                     : 'bg-car-item text-car-sub border-2 border-transparent hover:text-car-text'
@@ -66,7 +66,7 @@
 
           <button
             @click="confirmNaming"
-            class="w-full min-h-[52px] mt-2 rounded-xl bg-car-accent text-white font-black text-[16px] cursor-pointer hover:opacity-90 transition-all"
+ class="w-full min-h-[52px] mt-2 rounded-xl bg-car-accent text-white font-black text-[16px] cursor-pointer hover:opacity-90"
           >确认，开始打包</button>
         </div>
       </template>
@@ -94,7 +94,7 @@
               v-for="n in 4"
               :key="n"
               :class="[
-                'flex-1 h-1 rounded-full transition-all duration-300',
+                'flex-1 h-1 rounded-full',
                 store.rabbitProgress.step >= n ? 'bg-car-accent' : 'bg-car-border'
               ]"
             ></div>
@@ -124,7 +124,7 @@
           <button
             v-if="!store.rabbitProgress.themeCenterLaunched"
             @click="launchThemeCenter"
-            class="w-full min-h-[56px] mt-2 rounded-xl bg-car-accent text-white font-black text-[17px] cursor-pointer hover:opacity-90 transition-all"
+ class="w-full min-h-[56px] mt-2 rounded-xl bg-car-accent text-white font-black text-[17px] cursor-pointer hover:opacity-90"
           >我准备好了，前往主题中心</button>
           <div v-else class="text-[13px] text-car-sub font-bold text-center py-2">主题中心已打开，请按上方步骤操作</div>
         </div>
@@ -151,11 +151,11 @@
           <div class="flex space-x-3">
             <button
               @click="cancelOverwrite"
-              class="flex-1 min-h-[50px] rounded-xl bg-car-item border border-car-border text-car-text font-black text-[15px] cursor-pointer hover:border-car-border-light transition-all"
+ class="flex-1 min-h-[50px] rounded-xl bg-car-item border border-car-border text-car-text font-black text-[15px] cursor-pointer hover:border-car-border-light"
             >取消</button>
             <button
               @click="confirmOverwrite"
-              class="flex-1 min-h-[50px] rounded-xl bg-yellow-500 text-white font-black text-[15px] cursor-pointer hover:opacity-90 transition-all"
+ class="flex-1 min-h-[50px] rounded-xl bg-yellow-500 text-white font-black text-[15px] cursor-pointer hover:opacity-90"
             >覆盖</button>
           </div>
         </div>
@@ -168,7 +168,7 @@
         <button
           v-if="store.rabbitProgress.done || store.rabbitProgress.error"
           @click="handleClose"
-          class="min-h-[50px] px-8 rounded-xl bg-car-item border border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light transition-all"
+ class="min-h-[50px] px-8 rounded-xl bg-car-item border border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light"
         >关闭</button>
       </div>
     </template>

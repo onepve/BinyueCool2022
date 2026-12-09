@@ -27,7 +27,7 @@
         <button 
           type="button"
           @click="toggleWifiState"
-          class="min-h-[50px] px-5 rounded-xl border-2 font-black text-[15px] cursor-pointer transition-all flex items-center shadow-sm whitespace-nowrap"
+ class="min-h-[50px] px-5 rounded-xl border-2 font-black text-[15px] cursor-pointer flex items-center shadow-sm whitespace-nowrap"
           :class="isWifiOn 
             ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400' 
             : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
@@ -38,14 +38,14 @@
         <button 
           type="button"
           @click="openWifiSettings"
-          class="min-h-[50px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text font-black text-[14.5px] cursor-pointer hover:border-car-border-light shadow-sm transition-all flex items-center whitespace-nowrap"
+ class="min-h-[50px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text font-black text-[14.5px] cursor-pointer hover:border-car-border-light shadow-sm flex items-center whitespace-nowrap"
         >
           <span>系统设置 ➔</span>
         </button>
         <button
           type="button"
           @click="openFileManager"
-          class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text font-black text-[14.5px] cursor-pointer hover:border-car-accent hover:text-car-accent shadow-sm transition-all flex items-center whitespace-nowrap"
+ class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text font-black text-[14.5px] cursor-pointer hover:border-car-accent hover:text-car-accent shadow-sm flex items-center whitespace-nowrap"
         >
           <span class="mr-1.5">📁</span>
           <span>打开原生文件管理</span>

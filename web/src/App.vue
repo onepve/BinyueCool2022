@@ -1,5 +1,5 @@
 <template>
-  <div class="h-screen w-screen flex flex-col bg-transparent text-car-text font-sans overflow-hidden select-none transition-colors duration-200">
+ <div class="h-screen w-screen flex flex-col bg-transparent text-car-text font-sans overflow-hidden select-none ">
     <!-- 液态玻璃柔光晕背景（纯氛围，不可交互） -->
     <!-- 装饰光斑层已拔除：真机上 900px 级 blur 色块从屏幕底部探入，被用户识别为「下方浮出半截的未知窗口」；
          且老 WebView 不支持 filter:blur 时会退化成硬边色块更吓人。纯装饰零功能，直接移除。 -->
@@ -79,7 +79,6 @@
 
     <!-- 极简 Toast 提示 (置顶于所有弹窗与遮罩层之上的最高层级) -->
     <Teleport to="body">
-      <transition name="fade">
         <!-- 胶囊位置：底部居中 bottom-[52px]。实测车机 1760x670 下：
              顶部状态条 0~64px、副导航 Tab 行 64~146px、卡片区最高到 534px，
              534~670px 是纯背景空白（页面原有底留白），胶囊高 44px 正好能整个落进去。
@@ -94,7 +93,6 @@
                短提示仍是一行，视觉不变。 -->
           <span class="max-w-full" :class="store.toast.msg && store.toast.msg.length > 24 ? 'leading-snug whitespace-normal' : 'truncate'">{{ store.toast.msg }}</span>
         </div>
-      </transition>
     </Teleport>
   </div>
 </template>
@@ -509,7 +507,7 @@ html.light {
 
 /* 换肤瞬间的过渡暂停（由 theme/themes.js 的 applyTheme 加上、下一帧摘掉）。
    只在这一瞬间关闭过渡，平时卡片/按钮的 hover、active 手感完全不受影响。
-   必须用 !important：Tailwind 工具类（transition-all / transition-colors）优先级高于普通选择器。 */
+ 必须用 !important：Tailwind 工具类（/ ）优先级高于普通选择器。 */
 .tb-no-transition,
 .tb-no-transition *,
 .tb-no-transition *::before,
@@ -774,17 +772,6 @@ html.light .bg-car-item.border-car-accent {
 html.dark .bg-car-item.border-car-accent,
 html:not(.light) .bg-car-item.border-car-accent {
   background: var(--bg-item, rgba(30, 41, 59, .42)) !important;
-}
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-  transform: translate(-50%, -10px);
 }
 
 /* ---------------------------------------------------------------------------

@@ -7,7 +7,7 @@
       :key="tab.id"
       @click="onSelect(tab.id)"
       :class="[
-        'h-[50px] px-5 rounded-xl text-[16px] transition-all flex items-center space-x-2 cursor-pointer select-none outline-none focus:outline-none',
+ 'h-[50px] px-5 rounded-xl text-[16px] flex items-center space-x-2 cursor-pointer select-none outline-none focus:outline-none',
         modelValue === tab.id
           ? 'bg-car-card text-car-accent font-black'
           : 'bg-transparent text-car-sub hover:text-car-text font-bold'
@@ -18,7 +18,7 @@
       <span
         v-if="tab.tag"
         :class="[
-          'text-[12px] px-2 py-0.5 rounded-lg font-black transition-all',
+ 'text-[12px] px-2 py-0.5 rounded-lg font-black',
           modelValue === tab.id
             ? 'bg-car-accent-bg text-car-accent'
             : 'bg-car-card text-car-sub opacity-70'

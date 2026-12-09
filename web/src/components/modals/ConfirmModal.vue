@@ -37,7 +37,7 @@
           @click="handleConfirm"
           :disabled="countdownLeft > 0"
           :class="[
-            'min-h-[64px] px-10 rounded-2xl font-black text-[19px] transition-all shadow-md',
+ 'min-h-[64px] px-10 rounded-2xl font-black text-[19px] shadow-md',
             countdownLeft > 0
               ? 'bg-car-item border-2 border-car-border text-car-sub opacity-60 cursor-not-allowed'
               : (confirmData?.isDanger 

@@ -23,7 +23,7 @@
           <span class="text-[25px] font-black text-car-text">缤越COOL (BinyueCool2022)</span>
           <span 
             @click="handleVersionClick"
-            class="text-[14px] px-3 py-1 rounded-full bg-car-card text-car-text font-black border border-car-border cursor-pointer hover:border-car-border-light transition-all shadow-sm select-none"
+ class="text-[14px] px-3 py-1 rounded-full bg-car-card text-car-text font-black border border-car-border cursor-pointer hover:border-car-border-light shadow-sm select-none"
           >
             v{{ displayVersion }}
           </span>
@@ -57,7 +57,7 @@
           <button 
             @click="toggleBetaChannel"
             :class="[
-              'h-[52px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer transition-all shadow-sm flex items-center',
+ 'h-[52px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm flex items-center',
               useBetaChannel 
                 ? 'bg-amber-500/20 border-amber-500 text-amber-400' 
                 : 'bg-car-item border-car-border text-car-sub'
@@ -74,7 +74,7 @@
           </span>
           <button 
             @click="checkBetaUpdateManually"
-            class="h-[52px] px-6 rounded-2xl bg-car-item border-2 border-car-accent text-car-text font-black text-[16px] cursor-pointer hover:bg-car-card transition-all shrink-0"
+ class="h-[52px] px-6 rounded-2xl bg-car-item border-2 border-car-accent text-car-text font-black text-[16px] cursor-pointer hover:bg-car-card shrink-0"
           >
             检查测试通道更新
           </button>
@@ -149,7 +149,7 @@
         <button 
           @click="toggleAutoCheckUpdate"
           :class="[
-            'h-[54px] px-4 rounded-xl border-2 font-black text-[15px] cursor-pointer transition-all shadow-sm flex items-center space-x-2 select-none',
+ 'h-[54px] px-4 rounded-xl border-2 font-black text-[15px] cursor-pointer shadow-sm flex items-center space-x-2 select-none',
             autoCheckUpdateEnabled 
               ? 'bg-car-item border-car-accent text-car-accent' 
               : 'bg-car-card border-car-border text-car-sub hover:border-car-border-light'

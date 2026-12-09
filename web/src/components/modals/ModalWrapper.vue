@@ -25,7 +25,7 @@
             <button 
               v-if="showCloseButton !== false"
               @click="close"
-              class="h-[56px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-sub hover:text-car-text font-black text-[18px] cursor-pointer hover:border-car-border-light transition-colors shadow-sm"
+ class="h-[56px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-sub hover:text-car-text font-black text-[18px] cursor-pointer hover:border-car-border-light shadow-sm"
             >
               关闭
             </button>

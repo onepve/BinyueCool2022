@@ -24,7 +24,7 @@
               </button>
               <button 
                 @click="openCustomVoice('mode_comfort', '舒适模式', 'mode_comfort.mp3')"
-                class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm transition-all"
+ class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm"
               >
                 声效设置
               </button>
@@ -55,7 +55,7 @@
               </button>
               <button 
                 @click="openCustomVoice('mode_eco', '经济模式', 'mode_eco.mp3')"
-                class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm transition-all"
+ class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm"
               >
                 声效设置
               </button>
@@ -86,7 +86,7 @@
               </button>
               <button 
                 @click="openCustomVoice('mode_sport', '运动模式', 'mode_sport.mp3')"
-                class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm transition-all"
+ class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm"
               >
                 声效设置
               </button>
@@ -117,7 +117,7 @@
               </button>
               <button 
                 @click="openCustomVoice('mode_smart', '智能模式', 'mode_smart.mp3')"
-                class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm transition-all"
+ class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm"
               >
                 声效设置
               </button>

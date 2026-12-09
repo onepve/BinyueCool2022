@@ -14,31 +14,31 @@ import { playTouchFeedback } from '../utils/sound';
 // 基础骨架（每 variant 的静态部分）
 const BASE = {
   // 方控总开关大按钮（74px，标题+副标题纵排）
-  master: 'w-full h-[74px] px-4 py-2 rounded-2xl border-2 cursor-pointer transition-all shadow-md flex flex-col items-center justify-center text-center',
+ master: 'w-full h-[74px] px-4 py-2 rounded-2xl border-2 cursor-pointer shadow-md flex flex-col items-center justify-center text-center',
   // 图解区 chip 开关（52px，可含 StatusDot）
-  chipLg: 'h-[52px] px-5 rounded-2xl border-2 cursor-pointer transition-all shadow-sm whitespace-nowrap flex items-center font-black text-[16px]',
+ chipLg: 'h-[52px] px-5 rounded-2xl border-2 cursor-pointer shadow-sm whitespace-nowrap flex items-center font-black text-[16px]',
   // 设置行右侧状态胶囊（52px 圆角 xl）
-  pill: 'h-[52px] px-5 rounded-xl text-[15.5px] font-black border-2 transition-all whitespace-nowrap cursor-pointer shadow-sm',
+ pill: 'h-[52px] px-5 rounded-xl text-[15.5px] font-black border-2 whitespace-nowrap cursor-pointer shadow-sm',
   // 中性展开/收起按钮
-  ghost: 'h-[52px] px-6 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light transition-all shadow-sm whitespace-nowrap flex items-center',
+ ghost: 'h-[52px] px-6 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-sm whitespace-nowrap flex items-center',
   // 预设小 chip（长按秒数等）
-  miniChip: 'px-3 py-1.5 text-[13.5px] font-black rounded-xl border transition-all cursor-pointer shadow-sm',
+ miniChip: 'px-3 py-1.5 text-[13.5px] font-black rounded-xl border cursor-pointer shadow-sm',
   // 手势选择 chip（px-3.5）
-  gestureChip: 'px-3.5 py-2 rounded-xl text-[15px] font-black cursor-pointer transition-all whitespace-nowrap',
+ gestureChip: 'px-3.5 py-2 rounded-xl text-[15px] font-black cursor-pointer whitespace-nowrap',
   // 手势选择 chip 大号（WheelGestureCard 顶部切换器，px-5 py-2.5）
-  gestureChipLg: 'px-5 py-2.5 rounded-xl text-[15.5px] font-black cursor-pointer transition-all whitespace-nowrap',
+ gestureChipLg: 'px-5 py-2.5 rounded-xl text-[15.5px] font-black cursor-pointer whitespace-nowrap',
   // 金色强调 CTA
-  cta: 'h-[52px] px-6 rounded-2xl border-2 border-car-accent bg-car-item text-car-text font-black text-[16px] cursor-pointer hover:border-car-accent shadow-md transition-all flex items-center whitespace-nowrap',
+ cta: 'h-[52px] px-6 rounded-2xl border-2 border-car-accent bg-car-item text-car-text font-black text-[16px] cursor-pointer hover:border-car-accent shadow-md flex items-center whitespace-nowrap',
   // 柔和次级按钮（恢复默认）
-  ghostSoft: 'h-[52px] px-6 rounded-2xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-sm transition-all flex items-center whitespace-nowrap',
+ ghostSoft: 'h-[52px] px-6 rounded-2xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-sm flex items-center whitespace-nowrap',
   // 纵向双行紧凑按钮（标题+小字说明，如回正自动退出）
-  dual: 'w-full h-[62px] px-4 py-1.5 rounded-2xl border-2 cursor-pointer transition-all shadow-sm flex flex-col items-center justify-center text-center',
+ dual: 'w-full h-[62px] px-4 py-1.5 rounded-2xl border-2 cursor-pointer shadow-sm flex flex-col items-center justify-center text-center',
   // 功能卡片全宽开关（LinkView）
-  planToggle: 'w-full h-[52px] px-6 rounded-2xl font-black text-[16px] cursor-pointer transition-all border-2 flex items-center justify-center space-x-2 shadow-sm',
+ planToggle: 'w-full h-[52px] px-6 rounded-2xl font-black text-[16px] cursor-pointer border-2 flex items-center justify-center space-x-2 shadow-sm',
   // 功能卡片半宽开关（BodyView 双按钮网格）
-  planToggleGrid: 'h-[52px] px-4 rounded-2xl font-black text-[16px] cursor-pointer transition-all border-2 flex items-center justify-center space-x-2 shadow-sm',
+ planToggleGrid: 'h-[52px] px-4 rounded-2xl font-black text-[16px] cursor-pointer border-2 flex items-center justify-center space-x-2 shadow-sm',
   // 功能卡片「细分配置」入口
-  configCta: 'h-[52px] px-4 rounded-2xl bg-car-item border-2 border-car-accent hover:border-car-accent text-car-accent font-black text-[16px] cursor-pointer shadow-sm transition-all flex items-center justify-center space-x-1'
+ configCta: 'h-[52px] px-4 rounded-2xl bg-car-item border-2 border-car-accent hover:border-car-accent text-car-accent font-black text-[16px] cursor-pointer shadow-sm flex items-center justify-center space-x-1'
 };
 
 // active=true 的补充分（与基础串拼接）

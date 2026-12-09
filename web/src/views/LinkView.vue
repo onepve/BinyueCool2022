@@ -76,7 +76,7 @@
       <div
         @click="toggleSetting('vehicle_speed_autoplay_enabled')"
         :class="[
-          'rounded-3xl border-2 p-5 shadow-xl h-full flex flex-col space-y-3.5 transition-all duration-200 cursor-pointer select-none active:scale-[0.985]',
+ 'rounded-3xl border-2 p-5 shadow-xl h-full flex flex-col space-y-3.5 cursor-pointer select-none active:scale-[0.985]',
           store.vehicleAuto.vehicle_speed_autoplay_enabled
             ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
             : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -102,13 +102,13 @@
           <div class="flex items-center space-x-1.5">
             <button 
               @click.stop="adjustAutoplaySpeed(-5)"
-              class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 shadow-sm"
             >
               -5
             </button>
             <button 
               @click.stop="adjustAutoplaySpeed(-1)"
-              class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 shadow-sm"
             >
               -1
             </button>
@@ -123,13 +123,13 @@
           <div class="flex items-center space-x-1.5">
             <button 
               @click.stop="adjustAutoplaySpeed(1)"
-              class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 shadow-sm"
             >
               +1
             </button>
             <button 
               @click.stop="adjustAutoplaySpeed(5)"
-              class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 shadow-sm"
             >
               +5
             </button>
@@ -141,7 +141,7 @@
           <button 
             @click.stop="setAutoplayFullscreen(false)"
             :class="[
-              'w-full h-[50px] rounded-xl font-black text-[14.5px] cursor-pointer transition-all border-2 whitespace-nowrap',
+ 'w-full h-[50px] rounded-xl font-black text-[14.5px] cursor-pointer border-2 whitespace-nowrap',
               !store.vehicleAuto.vehicle_speed_autoplay_fullscreen
                 ? 'bg-car-accent-bg text-car-accent border-2 border-transparent shadow-sm'
                 : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -152,7 +152,7 @@
           <button 
             @click.stop="setAutoplayFullscreen(true)"
             :class="[
-              'w-full h-[50px] rounded-xl font-black text-[14.5px] cursor-pointer transition-all border-2 whitespace-nowrap',
+ 'w-full h-[50px] rounded-xl font-black text-[14.5px] cursor-pointer border-2 whitespace-nowrap',
               store.vehicleAuto.vehicle_speed_autoplay_fullscreen
                 ? 'bg-car-accent-bg text-car-accent border-2 border-transparent shadow-sm'
                 : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -176,7 +176,7 @@
       <div
         @click="toggleSetting('vehicle_speed_custom_action_enabled')"
         :class="[
-          'rounded-3xl border-2 p-5 shadow-xl h-full flex flex-col space-y-3.5 transition-all duration-200 cursor-pointer select-none active:scale-[0.985]',
+ 'rounded-3xl border-2 p-5 shadow-xl h-full flex flex-col space-y-3.5 cursor-pointer select-none active:scale-[0.985]',
           store.vehicleAuto.vehicle_speed_custom_action_enabled
             ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
             : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -202,13 +202,13 @@
           <div class="flex items-center space-x-1.5">
             <button 
               @click.stop="adjustCustomActionSpeed(-5)"
-              class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 shadow-sm"
             >
               -5
             </button>
             <button 
               @click.stop="adjustCustomActionSpeed(-1)"
-              class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 shadow-sm"
             >
               -1
             </button>
@@ -223,13 +223,13 @@
           <div class="flex items-center space-x-1.5">
             <button 
               @click.stop="adjustCustomActionSpeed(1)"
-              class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 shadow-sm"
             >
               +1
             </button>
             <button 
               @click.stop="adjustCustomActionSpeed(5)"
-              class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 transition-all shadow-sm"
+ class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-text font-black text-[15px] cursor-pointer active:scale-95 shadow-sm"
             >
               +5
             </button>
@@ -241,7 +241,7 @@
           <button 
             @click.stop="setCustomActionTarget('pkg:com.autonavi.amapauto')"
             :class="[
-              'w-full h-[50px] rounded-xl font-black text-[15px] cursor-pointer transition-all border-2 whitespace-nowrap',
+ 'w-full h-[50px] rounded-xl font-black text-[15px] cursor-pointer border-2 whitespace-nowrap',
               store.vehicleAuto.vehicle_speed_custom_action_target === 'pkg:com.autonavi.amapauto'
                 ? 'bg-car-accent-bg text-car-accent border-2 border-transparent shadow-sm'
                 : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -252,7 +252,7 @@
           <button 
             @click.stop="openSelectModal('speed_custom_action')"
             :class="[
-              'w-full h-[50px] rounded-xl font-black text-[15px] cursor-pointer transition-all border-2 whitespace-nowrap truncate px-3',
+ 'w-full h-[50px] rounded-xl font-black text-[15px] cursor-pointer border-2 whitespace-nowrap truncate px-3',
               store.vehicleAuto.vehicle_speed_custom_action_target?.startsWith('pkg:') && store.vehicleAuto.vehicle_speed_custom_action_target !== 'pkg:com.autonavi.amapauto'
                 ? 'bg-car-accent-bg text-car-accent border-2 border-transparent shadow-sm'
                 : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -294,7 +294,7 @@
       <div
         @click="toggleDeviceDirect('wifi')"
         :class="[
-          'rounded-3xl border-2 p-5 shadow-xl flex flex-col justify-between transition-all duration-200 cursor-pointer select-none active:scale-[0.985]',
+ 'rounded-3xl border-2 p-5 shadow-xl flex flex-col justify-between cursor-pointer select-none active:scale-[0.985]',
           store.networkDevice.wifi_enabled
             ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
             : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -309,7 +309,7 @@
           </div>
           <button
             @click.stop="openSettings('wifi')"
-            class="h-[50px] px-4 rounded-xl border border-car-border bg-car-item hover:border-car-border-light text-car-text font-black text-[14.5px] cursor-pointer transition-all flex items-center space-x-1.5 shrink-0 shadow-sm"
+ class="h-[50px] px-4 rounded-xl border border-car-border bg-car-item hover:border-car-border-light text-car-text font-black text-[14.5px] cursor-pointer flex items-center space-x-1.5 shrink-0 shadow-sm"
           >
             <span>系统设置</span>
             <svg class="w-4 h-4 text-car-sub" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -336,7 +336,7 @@
                 :key="'wifi_' + item.value"
                 @click.stop="changeBootPolicy('wifi', item.value)"
                 :class="[
-                  'h-[50px] rounded-xl font-black text-[14px] cursor-pointer transition-all border-2 text-center flex items-center justify-center',
+ 'h-[50px] rounded-xl font-black text-[14px] cursor-pointer border-2 text-center flex items-center justify-center',
                   store.networkDevice.wifi_policy === item.value
                     ? 'bg-car-accent-bg text-car-accent border-2 border-transparent'
                     : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -361,7 +361,7 @@
       <div
         @click="openSettings('hotspot')"
         :class="[
-          'rounded-3xl border-2 p-5 shadow-xl flex flex-col justify-between transition-all duration-200 cursor-pointer select-none active:scale-[0.985]',
+ 'rounded-3xl border-2 p-5 shadow-xl flex flex-col justify-between cursor-pointer select-none active:scale-[0.985]',
           store.networkDevice.hotspot_enabled
             ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
             : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -376,7 +376,7 @@
           </div>
           <button
             @click.stop="openSettings('hotspot')"
-            class="h-[50px] px-4 rounded-xl border border-car-border bg-car-item hover:border-car-border-light text-car-text font-black text-[14.5px] cursor-pointer transition-all flex items-center space-x-1.5 shrink-0 shadow-sm"
+ class="h-[50px] px-4 rounded-xl border border-car-border bg-car-item hover:border-car-border-light text-car-text font-black text-[14.5px] cursor-pointer flex items-center space-x-1.5 shrink-0 shadow-sm"
           >
             <span>系统设置</span>
             <svg class="w-4 h-4 text-car-sub" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -418,7 +418,7 @@
       <div
         @click="toggleDeviceDirect('bluetooth')"
         :class="[
-          'rounded-3xl border-2 p-5 shadow-xl flex flex-col justify-between transition-all duration-200 cursor-pointer select-none active:scale-[0.985]',
+ 'rounded-3xl border-2 p-5 shadow-xl flex flex-col justify-between cursor-pointer select-none active:scale-[0.985]',
           store.networkDevice.bluetooth_enabled
             ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
             : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -433,7 +433,7 @@
           </div>
           <button
             @click.stop="openSettings('bluetooth')"
-            class="h-[50px] px-4 rounded-xl border border-car-border bg-car-item hover:border-car-border-light text-car-text font-black text-[14.5px] cursor-pointer transition-all flex items-center space-x-1.5 shrink-0 shadow-sm"
+ class="h-[50px] px-4 rounded-xl border border-car-border bg-car-item hover:border-car-border-light text-car-text font-black text-[14.5px] cursor-pointer flex items-center space-x-1.5 shrink-0 shadow-sm"
           >
             <span>系统设置</span>
             <svg class="w-4 h-4 text-car-sub" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -460,7 +460,7 @@
                 :key="'bt_' + item.value"
                 @click.stop="changeBootPolicy('bluetooth', item.value)"
                 :class="[
-                  'h-[50px] rounded-xl font-black text-[14px] cursor-pointer transition-all border-2 text-center flex items-center justify-center',
+ 'h-[50px] rounded-xl font-black text-[14px] cursor-pointer border-2 text-center flex items-center justify-center',
                   store.networkDevice.bluetooth_policy === item.value
                     ? 'bg-car-accent-bg text-car-accent border-2 border-transparent'
                     : 'bg-car-card border-car-border text-car-sub hover:text-car-text'

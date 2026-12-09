@@ -2,7 +2,7 @@
   <!-- 激活态不再把整圈边框染成金色：金色只留左侧一道 4px 竖条 + 状态点。
        整圈金边会让一屏里同时亮七八个金框，反而看不出哪个是关键。 -->
   <div :class="[
-    'rounded-3xl border-2 shadow-2xl transition-all bg-car-card flex flex-col justify-between relative overflow-hidden',
+ 'rounded-3xl border-2 shadow-2xl bg-car-card flex flex-col justify-between relative overflow-hidden',
     tighter ? 'p-3 min-h-0' : (dense ? 'p-3.5 min-h-0' : 'p-5 min-h-[170px]'),
     'border-car-border'
   ]">

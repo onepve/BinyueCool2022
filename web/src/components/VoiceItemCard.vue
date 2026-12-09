@@ -2,7 +2,7 @@
   <div
     @click="handleClick"
     :class="[
-      'rounded-3xl border-2 p-5 flex flex-col justify-between transition-all duration-150 cursor-pointer select-none active:scale-[0.985]',
+ 'rounded-3xl border-2 p-5 flex flex-col justify-between cursor-pointer select-none active:scale-[0.985]',
       active
         ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
         : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -50,7 +50,7 @@
         <button
           type="button"
           @click.stop="handleTest"
-          class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-border-light text-car-text font-black text-[13.5px] cursor-pointer shadow-sm active:scale-95 transition-all"
+ class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-border-light text-car-text font-black text-[13.5px] cursor-pointer shadow-sm active:scale-95"
         >
           试听
         </button>
@@ -58,7 +58,7 @@
           v-if="showCustom !== false"
           type="button"
           @click.stop="handleCustom"
-          class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[13.5px] cursor-pointer shadow-sm active:scale-95 transition-all"
+ class="h-[50px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[13.5px] cursor-pointer shadow-sm active:scale-95"
         >
           声效设置
         </button>

@@ -18,7 +18,7 @@
         </div>
         <button 
           @click="fetchStats"
-          class="h-[52px] px-6 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-sm transition-all"
+ class="h-[52px] px-6 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-sm"
         >
           刷新状态
         </button>
@@ -29,7 +29,7 @@
         <!-- 选项 1：彻底全量清空 -->
         <div 
           @click="confirmClean(1)"
-          class="bg-car-card border-2 border-car-border rounded-2xl p-5 flex items-center justify-between cursor-pointer hover:border-car-border-light hover:bg-car-item transition-all shadow-sm group"
+ class="bg-car-card border-2 border-car-border rounded-2xl p-5 flex items-center justify-between cursor-pointer hover:border-car-border-light hover:bg-car-item shadow-sm group"
         >
           <div class="flex-1 min-w-0 pr-6 flex flex-col space-y-1">
             <div class="flex items-center space-x-2.5">
@@ -40,7 +40,7 @@
               强制清除 Download 目录下的全部文件与所有子文件夹。空间极度告急、历史残留过多时使用，彻底重置为崭新空目录。
             </span>
           </div>
-          <button class="h-[52px] px-6 bg-car-card border-2 border-car-border text-car-text font-black text-[16px] rounded-xl group-hover:border-car-border-light shrink-0 transition-all pointer-events-none">
+ <button class="h-[52px] px-6 bg-car-card border-2 border-car-border text-car-text font-black text-[16px] rounded-xl group-hover:border-car-border-light shrink-0 pointer-events-none">
             全量清空
           </button>
         </div>
@@ -48,7 +48,7 @@
         <!-- 选项 2：智能安全清理 -->
         <div 
           @click="confirmClean(2)"
-          class="bg-car-card border-2 border-car-accent rounded-2xl p-5 flex items-center justify-between cursor-pointer hover:border-car-accent hover:bg-car-item transition-all shadow-md group"
+ class="bg-car-card border-2 border-car-accent rounded-2xl p-5 flex items-center justify-between cursor-pointer hover:border-car-accent hover:bg-car-item shadow-md group"
         >
           <div class="flex-1 min-w-0 pr-6 flex flex-col space-y-1">
             <div class="flex items-center space-x-2.5">
@@ -59,7 +59,7 @@
               清理已下载的 APK 安装包、临时压缩包与空文件夹；自动识别并保留音频素材与非空目录，安全释放数百兆闪存。
             </span>
           </div>
-          <button class="h-[52px] px-6 bg-car-item border-2 border-car-accent text-car-text font-black text-[16px] rounded-xl group-hover:border-car-accent shrink-0 transition-all pointer-events-none">
+ <button class="h-[52px] px-6 bg-car-item border-2 border-car-accent text-car-text font-black text-[16px] rounded-xl group-hover:border-car-accent shrink-0 pointer-events-none">
             安全清理
           </button>
         </div>
@@ -67,7 +67,7 @@
         <!-- 选项 3：仅清理散落普通文件 -->
         <div 
           @click="confirmClean(3)"
-          class="bg-car-card border-2 border-car-border rounded-2xl p-5 flex items-center justify-between cursor-pointer hover:border-car-border-light hover:bg-car-item transition-all shadow-sm group"
+ class="bg-car-card border-2 border-car-border rounded-2xl p-5 flex items-center justify-between cursor-pointer hover:border-car-border-light hover:bg-car-item shadow-sm group"
         >
           <div class="flex-1 min-w-0 pr-6 flex flex-col space-y-1">
             <div class="flex items-center space-x-2.5">
@@ -78,7 +78,7 @@
               只清理 Download 根目录下直接散落的单体文件；对 Download 目录下的所有文件夹及其内部层级完全保留，不触碰任何目录。
             </span>
           </div>
-          <button class="h-[52px] px-6 bg-car-card border-2 border-car-border text-car-text font-black text-[16px] rounded-xl group-hover:border-car-border-light shrink-0 transition-all pointer-events-none">
+ <button class="h-[52px] px-6 bg-car-card border-2 border-car-border text-car-text font-black text-[16px] rounded-xl group-hover:border-car-border-light shrink-0 pointer-events-none">
             仅清文件
           </button>
         </div>
@@ -89,7 +89,7 @@
       <div class="flex items-center justify-between w-full">
         <button 
           @click="openFileManager"
-          class="h-[52px] px-6 rounded-xl bg-car-item border border-car-border text-car-sub hover:text-car-text font-bold text-[15.5px] cursor-pointer hover:border-car-border-light transition-all"
+ class="h-[52px] px-6 rounded-xl bg-car-item border border-car-border text-car-sub hover:text-car-text font-bold text-[15.5px] cursor-pointer hover:border-car-border-light"
         >
           查看 Download 目录
         </button>

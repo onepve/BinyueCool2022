@@ -38,7 +38,7 @@
       <!-- 次操作：仅导出主题包 -->
       <button
         @click="exportThemeOnly"
-        class="w-full min-h-[62px] p-4 rounded-2xl bg-car-item border border-car-border cursor-pointer hover:border-car-border-light flex flex-col items-center justify-center text-center transition-all"
+ class="w-full min-h-[62px] p-4 rounded-2xl bg-car-item border border-car-border cursor-pointer hover:border-car-border-light flex flex-col items-center justify-center text-center"
       >
         <span class="text-[17px] font-black text-car-text">仅生成主题包（导出到下载目录）</span>
         <span class="text-[13px] font-bold text-car-sub mt-1">生成 .xtz 文件保存至 Download，可直接分享给其他车友</span>

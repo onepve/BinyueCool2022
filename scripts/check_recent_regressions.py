@@ -323,6 +323,43 @@ def evaluate(files):
         failures.append('modal-transition-banned')
     if re.search(r'<transition\b', mw):
         failures.append('modal-transition-wrapper-banned')
+
+    # 2026-12-09 车主决定：所有二级弹窗、二级菜单、三级菜单做成白板 —— 点一下立刻出来，
+    # 不要任何过渡动画。全项目 transition-all / transition-colors / transition-transform
+    # 一律删除，只留进度条的宽度过渡（那是有用信息，不是装饰）。
+    #
+    # 放行：进度条的宽度过渡（进度走到哪是有用信息，不是装饰动画）。
+    # 按内容识别而非绝对行号 —— 行号会因上方增删代码而错位，导致进度条被误拦。
+    PROGRESS_FILES = {
+        'web/src/components/modals/UpdateModal.vue',
+        'web/src/components/modals/RabbitProgressModal.vue',
+        'web/src/components/modals/AppDetailModal.vue',
+        'web/src/components/modals/WheelKeyLearningModal.vue',
+        'web/src/components/modals/LogModal.vue',
+    }
+    banned_cls = re.compile(r'\btransition-(?:all|colors|transform|opacity|shadow)\b|\btransition-\[[^\]]+\]')
+    for path, text in files.items():
+        if not path.startswith('web/src/') or not path.endswith('.vue'):
+            continue
+        lines = text.split('\n')
+        for lineno, line in enumerate(lines, 1):
+            stripped = line.strip()
+            if stripped.startswith(('//', '*', '<!--')):
+                continue
+            if not banned_cls.search(line):
+                continue
+            # 进度条放行：该文件内、且上下文出现 h-full（宽度由 :style width 驱动）
+            if path in PROGRESS_FILES:
+                ctx = '\n'.join(lines[max(0, lineno - 4):lineno + 4])
+                if re.search(r'\bh-full\b', ctx) and re.search(r'width\s*:', ctx):
+                    continue
+            failures.append(f'ui-transition-banned:{path}:{lineno}')
+    # animate-* 是真实状态指示（转圈/同步中/按键捕获），不属装饰动画，保留
+    # <transition> 包裹全局禁止：Vue 会多等一帧才移除元素
+    for path, text in files.items():
+        if path.startswith('web/src/') and path.endswith('.vue'):
+            if re.search(r'<transition\b', text):
+                failures.append(f'ui-transition-wrapper-banned:{path}')
     # 换肤瞬间必须闸住逐属性过渡：102 张卡片同时补间 box-shadow/border-color，
     # 中间那几帧就是车主说的「很虚的框框，然后突然又消失」。
     if not re.search(r'NO_TRANSITION_CLASS|tb-no-transition', themes_js):

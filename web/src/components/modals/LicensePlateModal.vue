@@ -24,7 +24,7 @@
             :key="idx"
             @click="onSlotClick(idx)"
             :class="[
-              'w-[46px] h-[50px] rounded-xl border-2 flex items-center justify-center font-black transition-all shadow-sm cursor-pointer select-none',
+ 'w-[46px] h-[50px] rounded-xl border-2 flex items-center justify-center font-black shadow-sm cursor-pointer select-none',
               idx === currentSlotIndex
                 ? 'bg-car-accent-bg border-2 border-transparent scale-105 shadow-car-accent/20'
                 : 'border-car-border bg-car-card hover:border-car-border-light',
@@ -46,7 +46,7 @@
             type="button"
             @click="isGreenPlate = !isGreenPlate"
             :class="[
-              'min-h-[50px] px-4 rounded-xl border-2 font-black text-[13.5px] cursor-pointer transition-all flex items-center justify-center whitespace-nowrap',
+ 'min-h-[50px] px-4 rounded-xl border-2 font-black text-[13.5px] cursor-pointer flex items-center justify-center whitespace-nowrap',
               isGreenPlate
                 ? 'bg-emerald-500/15 border-emerald-500 text-emerald-400 shadow-sm'
                 : 'bg-car-item border-car-border text-car-sub'
@@ -81,7 +81,7 @@
             <button
               type="button"
               @click="onBackspace"
-              class="min-h-[50px] px-5 rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 font-black text-[14.5px] cursor-pointer hover:bg-rose-500/20 active:scale-95 transition-all"
+ class="min-h-[50px] px-5 rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 font-black text-[14.5px] cursor-pointer hover:bg-rose-500/20 active:scale-95"
             >
               ⌫ 退格删除
             </button>
@@ -107,7 +107,7 @@
             <button
               type="button"
               @click="onSelectProvince(prov)"
-              class="w-full min-h-[50px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text text-[18px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm"
+ class="w-full min-h-[50px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text text-[18px] font-black flex items-center justify-center cursor-pointer shadow-sm"
             >
               {{ prov }}
             </button>
@@ -123,7 +123,7 @@
               :key="num"
               type="button"
               @click="onSelectAlphanumeric(num)"
-              class="flex-1 min-h-[50px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[20px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm"
+ class="flex-1 min-h-[50px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[20px] font-black flex items-center justify-center cursor-pointer shadow-sm"
             >
               {{ num }}
             </button>
@@ -136,7 +136,7 @@
               :key="lt"
               type="button"
               @click="onSelectAlphanumeric(lt)"
-              class="flex-1 min-h-[50px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[19px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm"
+ class="flex-1 min-h-[50px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[19px] font-black flex items-center justify-center cursor-pointer shadow-sm"
             >
               {{ lt }}
             </button>
@@ -149,7 +149,7 @@
               :key="lt"
               type="button"
               @click="onSelectAlphanumeric(lt)"
-              class="flex-1 min-h-[50px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[19px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm"
+ class="flex-1 min-h-[50px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[19px] font-black flex items-center justify-center cursor-pointer shadow-sm"
             >
               {{ lt }}
             </button>
@@ -162,7 +162,7 @@
               :key="lt"
               type="button"
               @click="onSelectAlphanumeric(lt)"
-              class="flex-1 min-h-[50px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[19px] font-black flex items-center justify-center cursor-pointer transition-all shadow-sm"
+ class="flex-1 min-h-[50px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[19px] font-black flex items-center justify-center cursor-pointer shadow-sm"
             >
               {{ lt }}
             </button>
@@ -176,7 +176,7 @@
       <button
         type="button"
         @click="$emit('close')"
-        class="min-h-[50px] px-6 rounded-xl border-2 border-car-border bg-car-card text-car-sub font-black text-[15.5px] hover:text-car-text transition-all cursor-pointer whitespace-nowrap"
+ class="min-h-[50px] px-6 rounded-xl border-2 border-car-border bg-car-card text-car-sub font-black text-[15.5px] hover:text-car-text cursor-pointer whitespace-nowrap"
       >
         稍后再录
       </button>
@@ -188,7 +188,7 @@
         @click="onConfirmSave"
         :disabled="!isPlateComplete"
         :class="[
-          'min-h-[50px] px-8 rounded-xl border-2 font-black text-[16px] transition-all cursor-pointer shadow-lg whitespace-nowrap flex items-center justify-center',
+ 'min-h-[50px] px-8 rounded-xl border-2 font-black text-[16px] cursor-pointer shadow-lg whitespace-nowrap flex items-center justify-center',
           isPlateComplete
             ? 'border-car-accent bg-car-item text-car-accent hover:opacity-95'
             : 'border-car-border bg-car-card text-car-sub opacity-50 cursor-not-allowed'

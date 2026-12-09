@@ -20,7 +20,7 @@
                 :key="m"
                 @click="onSetMode(m)"
                 :class="[
-                  'px-3.5 py-1.5 rounded-lg border text-[13px] font-black cursor-pointer transition-all',
+ 'px-3.5 py-1.5 rounded-lg border text-[13px] font-black cursor-pointer',
                   store.theme.mode === m
                     ? 'bg-car-accent-bg border-2 border-transparent text-car-accent shadow-sm'
                     : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -40,7 +40,7 @@
             :key="key"
             @click="onSetPalette(key)"
             :class="[
-              'p-4 rounded-2xl border-2 cursor-pointer transition-all flex flex-col justify-between space-y-2.5 min-h-[96px]',
+ 'p-4 rounded-2xl border-2 cursor-pointer flex flex-col justify-between space-y-2.5 min-h-[96px]',
               store.theme.palette === key
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                 : 'bg-car-card border-car-border hover:border-car-border-light'

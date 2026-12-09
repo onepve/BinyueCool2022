@@ -11,11 +11,11 @@
         <!-- 卡 1 车载原生文件管理（整卡点击） -->
         <div
           @click="openFileManager"
-          class="rounded-3xl border-2 border-car-border p-3.5 shadow-2xl transition-all bg-car-card flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group flex-1 min-w-0"
+ class="rounded-3xl border-2 border-car-border p-3.5 shadow-2xl bg-car-card flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group flex-1 min-w-0"
         >
           <div class="flex items-center justify-between pb-1.5 border-b border-car-border">
             <div class="flex items-center space-x-2.5 min-w-0">
-              <div class="text-[19px] font-black text-car-text tracking-wide group-hover:text-car-accent transition-colors whitespace-nowrap">
+ <div class="text-[19px] font-black text-car-text tracking-wide group-hover:text-car-accent whitespace-nowrap">
                 车载原生文件管理
               </div>
               <HelpDot
@@ -38,7 +38,7 @@
             </div>
             <button
               @click.stop="openModal('cleanDownload')"
-              class="h-[52px] px-5 bg-car-item border border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[13.5px] rounded-xl cursor-pointer shadow-sm transition-all whitespace-nowrap"
+ class="h-[52px] px-5 bg-car-item border border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[13.5px] rounded-xl cursor-pointer shadow-sm whitespace-nowrap"
             >
               清理下载目录
             </button>
@@ -48,11 +48,11 @@
         <!-- 卡 2 局域网无线快传（整卡点击扫码） -->
         <div
           @click="showQrCode"
-          class="rounded-3xl border-2 border-car-border p-3.5 shadow-2xl transition-all bg-car-card flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group flex-1 min-w-0"
+ class="rounded-3xl border-2 border-car-border p-3.5 shadow-2xl bg-car-card flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group flex-1 min-w-0"
         >
           <div class="flex items-center justify-between pb-1.5 border-b border-car-border">
             <div class="flex items-center space-x-2.5 min-w-0">
-              <div class="text-[19px] font-black text-car-text tracking-wide group-hover:text-car-accent transition-colors whitespace-nowrap">
+ <div class="text-[19px] font-black text-car-text tracking-wide group-hover:text-car-accent whitespace-nowrap">
                 局域网无线快传
               </div>
               <HelpDot
@@ -81,11 +81,11 @@
         <!-- 卡 3 卡兔子主题通道（专家模式） -->
         <div
           @click="store.settings.expert_rabbit ? openRabbitGuideModal() : confirmUnlockExpert()"
-          class="rounded-3xl border-2 border-car-border p-3.5 shadow-2xl transition-all bg-car-card flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group flex-1 min-w-0"
+ class="rounded-3xl border-2 border-car-border p-3.5 shadow-2xl bg-car-card flex flex-col justify-between cursor-pointer hover:border-car-accent active:scale-[0.99] group flex-1 min-w-0"
         >
           <div class="flex items-center justify-between pb-1.5 border-b border-car-border">
             <div class="flex items-center space-x-2.5 min-w-0">
-              <div class="text-[19px] font-black text-car-text tracking-wide group-hover:text-car-accent transition-colors whitespace-nowrap">
+ <div class="text-[19px] font-black text-car-text tracking-wide group-hover:text-car-accent whitespace-nowrap">
                 卡兔子主题通道
               </div>
               <HelpDot
@@ -107,7 +107,7 @@
             </span>
             <button
               @click.stop="confirmUnlockExpert"
-              class="h-[50px] px-4 rounded-xl border font-black text-[13px] cursor-pointer transition-all shadow-sm flex items-center justify-center whitespace-nowrap"
+ class="h-[50px] px-4 rounded-xl border font-black text-[13px] cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
               :class="store.settings.expert_rabbit ? 'bg-car-item border-car-border text-car-sub hover:text-car-text' : 'bg-car-item border-car-accent text-car-accent'"
             >
               {{ store.settings.expert_rabbit ? '恢复锁定' : '解锁专家模式' }}
@@ -154,7 +154,7 @@
             <button
               v-if="!store.deviceInfo.whitelist"
               @click.stop="confirmEnableWhitelist"
-              class="h-[50px] px-3.5 rounded-xl border border-car-accent bg-car-item text-car-accent font-black text-[13px] cursor-pointer transition-all shadow-sm flex items-center justify-center whitespace-nowrap"
+ class="h-[50px] px-3.5 rounded-xl border border-car-accent bg-car-item text-car-accent font-black text-[13px] cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
             >
               确认放行
             </button>
@@ -174,7 +174,7 @@
             </div>
             <button
               @click.stop="confirmToggleAdbSwitch"
-              class="h-[50px] px-3.5 rounded-xl border font-black text-[13px] cursor-pointer transition-all shadow-sm flex items-center justify-center whitespace-nowrap"
+ class="h-[50px] px-3.5 rounded-xl border font-black text-[13px] cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
               :class="store.deviceInfo.adb_master_switch === false ? 'bg-car-item border-car-border text-car-sub hover:text-car-text' : 'bg-car-item border-car-border text-car-accent'"
             >
               {{ store.deviceInfo.adb_master_switch === false ? '已关闭' : '已开启' }}
@@ -194,7 +194,7 @@
             </div>
             <button
               @click.stop="confirmTogglePermanentLock"
-              class="h-[50px] px-3.5 rounded-xl border font-black text-[13px] cursor-pointer transition-all shadow-sm flex items-center justify-center whitespace-nowrap"
+ class="h-[50px] px-3.5 rounded-xl border font-black text-[13px] cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
               :class="store.settings.whitelist_permanent_lock ? 'bg-car-item border-car-border text-car-accent' : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
             >
               {{ store.settings.whitelist_permanent_lock ? '已锁定' : '确认锁定' }}

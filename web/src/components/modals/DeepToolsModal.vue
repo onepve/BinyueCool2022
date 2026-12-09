@@ -35,7 +35,7 @@
         <button 
           @click="toggleKeyEventCapture"
           :class="[
-            'min-h-[56px] px-6 rounded-2xl border-2 font-black text-[15.5px] shadow-sm transition-all flex items-center justify-center cursor-pointer',
+ 'min-h-[56px] px-6 rounded-2xl border-2 font-black text-[15.5px] shadow-sm flex items-center justify-center cursor-pointer',
             isCapturingKeys
               ? 'bg-rose-500/20 border-rose-500 text-rose-400 animate-pulse'
               : 'bg-car-card border-car-accent text-car-accent hover:border-car-accent'
@@ -57,7 +57,7 @@
     <pre 
       ref="termContainer"
       :class="[
-        'min-h-[300px] max-h-[420px] overflow-y-auto border-2 border-car-border rounded-2xl p-5 font-mono text-[15px] leading-relaxed select-text whitespace-pre-wrap shadow-inner transition-all',
+ 'min-h-[300px] max-h-[420px] overflow-y-auto border-2 border-car-border rounded-2xl p-5 font-mono text-[15px] leading-relaxed select-text whitespace-pre-wrap shadow-inner',
         store.isNight ? 'bg-[var(--term-bg)] text-emerald-400' : 'bg-car-item text-emerald-700'
       ]"
     >{{ outputText || '等待开始抓取…\n\n点击上方【开始抓取按键码】，然后按下方向盘上的任意按键，这里会实时打印：\n  · /dev/input 事件节点\n  · 事件类型与十六进制键值（按下 / 抬起）' }}</pre>

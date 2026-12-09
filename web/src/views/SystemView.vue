@@ -11,12 +11,12 @@
         <!-- 1. 运行与守护日志 (整卡触控大卡片，min-h-[220px]) -->
         <div 
           @click="openLogModal"
-          class="rounded-3xl border-2 border-car-border p-4 shadow-2xl transition-all bg-car-card hover:border-car-border-light active:scale-[0.985] cursor-pointer select-none flex flex-col justify-between min-h-[160px] group"
+ class="rounded-3xl border-2 border-car-border p-4 shadow-2xl bg-car-card hover:border-car-border-light active:scale-[0.985] cursor-pointer select-none flex flex-col justify-between min-h-[160px] group"
         >
           <div class="flex flex-col space-y-3">
             <div class="flex items-center justify-between pb-3 border-b border-car-border">
               <div class="flex items-center space-x-2.5">
-                <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent transition-colors">运行与守护日志</span>
+ <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">运行与守护日志</span>
                 <HelpDot @click="openModal('confirm', {
                   title: '【功能指南】运行与守护日志',
                   desc: '1. 运行记录：\n自动记录车门、挡位、方向盘按键等状态，遇到功能异常时可一键导出给作者排查。\n\n2. 隐私安全保护：\n日志导出时会自动抹除车牌、手机号、行车轨迹等敏感信息，充分保护车主隐私。\n\n3. 不占存储：\n平时仅保存在临时运行内存中，不占车机存储空间，重启后自动释放。',
@@ -51,7 +51,7 @@
         <div
           @click="toggleAutostart"
           :class="[
-            'rounded-3xl border-2 p-4 shadow-2xl transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[160px] group',
+ 'rounded-3xl border-2 p-4 shadow-2xl flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[160px] group',
             store.deviceInfo.autostart
               ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
               : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -60,7 +60,7 @@
           <div class="flex flex-col space-y-3">
             <div class="flex items-center justify-between pb-3 border-b border-car-border">
               <div class="flex items-center space-x-2.5">
-                <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent transition-colors">开机自启静默守护</span>
+ <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">开机自启静默守护</span>
                 <HelpDot @click="openModal('confirm', {
                   title: '【功能指南】工具箱开机自启动与后台守护',
                   desc: '1. 开机后台自启：\n车辆打火通电后，工具箱自动在后台安静启动，让各项自动化联动功能上车就能直接用。\n\n2. 关闭说明：\n关闭后车辆通电将不再自启工具箱，完全不占用后台资源；仅在您桌面主动打开时运行。\n\n3. 推荐常开：\n默认保持常开，确保上车后一切功能运转顺畅。',
@@ -105,7 +105,7 @@
         <template #action>
           <button
             @click="resetAllCapsules"
-            class="h-[50px] px-5 rounded-2xl bg-car-item border border-car-border text-car-text hover:border-car-accent hover:text-car-accent transition-all text-[14px] font-bold cursor-pointer flex items-center space-x-2 shadow-sm"
+ class="h-[50px] px-5 rounded-2xl bg-car-item border border-car-border text-car-text hover:border-car-accent hover:text-car-accent text-[14px] font-bold cursor-pointer flex items-center space-x-2 shadow-sm"
           >
             <span>恢复全部默认显示</span>
           </button>
@@ -117,7 +117,7 @@
           <div
             @click="toggleCapsuleVisibility('oilPrice')"
             :class="[
-              'rounded-2xl border-2 p-5 transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
+ 'rounded-2xl border-2 p-5 flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
               store.capsuleVisibility.oilPrice !== false
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                 : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -142,7 +142,7 @@
           <div
             @click="toggleCapsuleVisibility('secretCode')"
             :class="[
-              'rounded-2xl border-2 p-5 transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
+ 'rounded-2xl border-2 p-5 flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
               store.capsuleVisibility.secretCode !== false
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                 : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -168,7 +168,7 @@
           <div
             @click="toggleCapsuleVisibility('whitelist')"
             :class="[
-              'rounded-2xl border-2 p-5 transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
+ 'rounded-2xl border-2 p-5 flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
               store.capsuleVisibility.whitelist !== false
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                 : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -193,7 +193,7 @@
           <div
             @click="toggleCapsuleVisibility('ip')"
             :class="[
-              'rounded-2xl border-2 p-5 transition-all flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
+ 'rounded-2xl border-2 p-5 flex flex-col justify-between cursor-pointer select-none active:scale-[0.985] min-h-[170px]',
               store.capsuleVisibility.ip !== false
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
                 : 'bg-car-card border-car-border hover:border-car-border-light shadow-sm'
@@ -237,7 +237,7 @@
               <button
                 @click="onSelectStartupNav(item.id)"
                 :class="[
-                  'w-full min-h-[64px] p-2 rounded-2xl border-2 cursor-pointer transition-all flex flex-col items-center justify-center space-y-1 shadow-sm',
+ 'w-full min-h-[64px] p-2 rounded-2xl border-2 cursor-pointer flex flex-col items-center justify-center space-y-1 shadow-sm',
                   store.settings.startup_nav === item.id
                     ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md font-black'
                     : 'bg-car-card border-car-border text-car-text hover:border-car-border-light font-bold'

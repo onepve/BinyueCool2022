@@ -1,6 +1,6 @@
 <template>
   <aside
-    class="w-[300px] shrink-0 flex flex-col p-4 space-y-2.5 select-none transition-colors overflow-y-auto"
+ class="w-[300px] shrink-0 flex flex-col p-4 space-y-2.5 select-none overflow-y-auto"
   >
     <div
       v-for="item in navItems"
@@ -55,7 +55,7 @@ function selectNav(id) {
 
 <style scoped>
 /* 车规交互铁律：点下去必须「即亮」。
-   以前这里是 transition-colors duration-150 + 全局 box-shadow .18s，
+ 以前这里是 + 全局 box-shadow .18s，
    点一个新大区要等 150ms 边框才亮完、阴影再拖 180ms，
    观感就是「慢慢切过去、按钮不干脆」。
    现在边框与文字颜色 0 过渡（瞬间切换），只给投影留 90ms 微收，

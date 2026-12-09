@@ -12,7 +12,7 @@
           <button 
             @click="setDoorMode(true)"
             :class="[
-              'flex-1 h-[52px] rounded-xl font-black text-[15.5px] cursor-pointer transition-all border-2',
+ 'flex-1 h-[52px] rounded-xl font-black text-[15.5px] cursor-pointer border-2',
               store.vehicleAuto.voice_door_mode_universal === true
                 ? 'bg-car-accent-bg text-car-accent border-2 border-transparent shadow-sm'
                 : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -23,7 +23,7 @@
           <button 
             @click="setDoorMode(false)"
             :class="[
-              'flex-1 h-[52px] rounded-xl font-black text-[15.5px] cursor-pointer transition-all border-2',
+ 'flex-1 h-[52px] rounded-xl font-black text-[15.5px] cursor-pointer border-2',
               store.vehicleAuto.voice_door_mode_universal !== true
                 ? 'bg-car-accent-bg text-car-accent border-2 border-transparent shadow-sm'
                 : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -53,7 +53,7 @@
               </button>
               <button 
                 @click="openCustomVoice('door_open', '通用开门提醒', 'door_open.mp3')"
-                class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm transition-all"
+ class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm"
               >
                 声效设置
               </button>
@@ -87,7 +87,7 @@
               </button>
               <button 
                 @click="openCustomVoice('door_close', '通用关门提醒', 'door_close.mp3')"
-                class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm transition-all"
+ class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm"
               >
                 声效设置
               </button>

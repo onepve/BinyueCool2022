@@ -20,13 +20,13 @@
           <div class="flex items-center space-x-2.5 shrink-0">
             <button 
               @click="openReorderModal"
-              class="min-h-[50px] px-4 rounded-xl border border-car-border bg-car-card hover:border-car-border-light text-car-text font-black text-[14px] cursor-pointer transition-all flex items-center space-x-1.5 shadow-sm whitespace-nowrap"
+ class="min-h-[50px] px-4 rounded-xl border border-car-border bg-car-card hover:border-car-border-light text-car-text font-black text-[14px] cursor-pointer flex items-center space-x-1.5 shadow-sm whitespace-nowrap"
             >
               <span>调整优先级</span>
             </button>
             <button 
               @click="rescanMediaApps"
-              class="min-h-[50px] px-4 rounded-xl border border-car-border bg-car-card hover:border-car-border-light text-car-text font-black text-[14px] cursor-pointer transition-all flex items-center space-x-1.5 shadow-sm whitespace-nowrap disabled:opacity-50"
+ class="min-h-[50px] px-4 rounded-xl border border-car-border bg-car-card hover:border-car-border-light text-car-text font-black text-[14px] cursor-pointer flex items-center space-x-1.5 shadow-sm whitespace-nowrap disabled:opacity-50"
               :disabled="mediaScanning"
             >
               <span>{{ mediaScanning ? '扫描中...' : '刷新应用' }}</span>
@@ -41,7 +41,7 @@
             :key="item.pkg"
             @click="setAsPrimary(item)"
             :class="[
-              'h-[52px] px-3 rounded-2xl font-black text-[14px] cursor-pointer transition-all border-2 flex items-center justify-center space-x-1.5 shadow-sm whitespace-nowrap min-w-0',
+ 'h-[52px] px-3 rounded-2xl font-black text-[14px] cursor-pointer border-2 flex items-center justify-center space-x-1.5 shadow-sm whitespace-nowrap min-w-0',
               item.pkg === currentPrimaryPkg
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                 : 'bg-car-card border-car-border text-car-sub hover:text-car-text hover:border-car-border-light'
@@ -69,7 +69,7 @@
     <!-- 调整排序模态框 (管理全部已安装播放器与完整优先级回退链) -->
     <div 
       v-if="showReorderModal" 
-      class="fixed top-0 left-0 right-0 bottom-0 z-50 flex items-center justify-center p-4 transition-all"
+ class="fixed top-0 left-0 right-0 bottom-0 z-50 flex items-center justify-center p-4"
       style="background: rgba(0, 0, 0, 0.22);"
       @click.self="closeReorderModal"
     >
@@ -88,7 +88,7 @@
           </div>
           <button 
             @click="closeReorderModal" 
-            class="w-[50px] h-[50px] min-h-[50px] rounded-xl bg-car-item border border-car-border flex items-center justify-center hover:bg-car-card text-car-sub hover:text-car-text text-2xl font-bold cursor-pointer transition-colors"
+ class="w-[50px] h-[50px] min-h-[50px] rounded-xl bg-car-item border border-car-border flex items-center justify-center hover:bg-car-card text-car-sub hover:text-car-text text-2xl font-bold cursor-pointer "
           >
             ×
           </button>
@@ -119,21 +119,21 @@
               <button 
                 @click="movePriority(index, -1)"
                 :disabled="index === 0"
-                class="h-[50px] min-h-[50px] px-3.5 rounded-xl border border-car-border bg-car-card text-car-text font-black text-[13px] disabled:opacity-30 disabled:cursor-not-allowed hover:border-car-accent cursor-pointer transition-all shadow-sm"
+ class="h-[50px] min-h-[50px] px-3.5 rounded-xl border border-car-border bg-car-card text-car-text font-black text-[13px] disabled:opacity-30 disabled:cursor-not-allowed hover:border-car-accent cursor-pointer shadow-sm"
               >
                 ↑ 上移
               </button>
               <button 
                 @click="movePriority(index, 1)"
                 :disabled="index === mediaAppsList.length - 1"
-                class="h-[50px] min-h-[50px] px-3.5 rounded-xl border border-car-border bg-car-card text-car-text font-black text-[13px] disabled:opacity-30 disabled:cursor-not-allowed hover:border-car-accent cursor-pointer transition-all shadow-sm"
+ class="h-[50px] min-h-[50px] px-3.5 rounded-xl border border-car-border bg-car-card text-car-text font-black text-[13px] disabled:opacity-30 disabled:cursor-not-allowed hover:border-car-accent cursor-pointer shadow-sm"
               >
                 ↓ 下移
               </button>
               <button 
                 v-if="index !== 0"
                 @click="pinToTop(item)"
-                class="h-[50px] min-h-[50px] px-3.5 rounded-xl border border-car-border bg-car-card hover:border-car-accent text-car-accent font-black text-[13px] cursor-pointer transition-all shadow-sm"
+ class="h-[50px] min-h-[50px] px-3.5 rounded-xl border border-car-border bg-car-card hover:border-car-accent text-car-accent font-black text-[13px] cursor-pointer shadow-sm"
               >
                 置顶首选
               </button>
@@ -145,7 +145,7 @@
         <div class="pt-3 border-t border-car-border flex justify-end">
           <button 
             @click="closeReorderModal" 
-            class="h-[50px] min-h-[50px] px-6 rounded-xl bg-car-accent text-car-card font-black text-[15px] cursor-pointer transition-all shadow-md hover:opacity-90 active:scale-95"
+ class="h-[50px] min-h-[50px] px-6 rounded-xl bg-car-accent text-car-card font-black text-[15px] cursor-pointer shadow-md hover:opacity-90 active:scale-95"
           >
             完成排序并保存
           </button>

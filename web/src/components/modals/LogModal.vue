@@ -23,13 +23,13 @@
           <div class="flex items-center space-x-2">
             <button
               @click="setAllModules(false)"
-              class="text-[12px] px-2.5 py-1 rounded-md bg-car-card border border-car-border text-car-sub hover:text-car-text font-bold cursor-pointer transition-all"
+ class="text-[12px] px-2.5 py-1 rounded-md bg-car-card border border-car-border text-car-sub hover:text-car-text font-bold cursor-pointer"
             >
               一键全关
             </button>
             <button
               @click="setAllModules(true)"
-              class="text-[12px] px-2.5 py-1 rounded-md bg-car-card border border-car-border text-car-sub hover:text-car-text font-bold cursor-pointer transition-all"
+ class="text-[12px] px-2.5 py-1 rounded-md bg-car-card border border-car-border text-car-sub hover:text-car-text font-bold cursor-pointer"
             >
               一键全开
             </button>
@@ -43,7 +43,7 @@
             :disabled="item.locked"
             :title="item.locked ? '开机自检记录，常驻开启，不可关闭' : ''"
             :class="[
-              'mr-2 mb-2 px-3 py-1.5 rounded-lg border-2 text-[13px] font-black transition-all',
+ 'mr-2 mb-2 px-3 py-1.5 rounded-lg border-2 text-[13px] font-black',
               item.locked ? 'cursor-not-allowed opacity-90' : 'cursor-pointer',
               item.enabled
                 ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
@@ -58,7 +58,7 @@
       <!-- 核心日志控制台输出屏 (独立平滑滚动，全量接入当前主题系统，消除生硬底色) -->
       <pre 
         ref="logContainer"
-        class="flex-1 min-h-0 overflow-y-auto rounded-2xl p-5 font-mono text-[14.5px] font-semibold leading-[1.75] select-text whitespace-pre-wrap shadow-inner transition-colors duration-200"
+ class="flex-1 min-h-0 overflow-y-auto rounded-2xl p-5 font-mono text-[14.5px] font-semibold leading-[1.75] select-text whitespace-pre-wrap shadow-inner "
         :class="[
           store.isNight 
             ? 'bg-car-card border-2 border-car-border text-car-text'
@@ -69,7 +69,7 @@
       <!-- 全量脱敏日志导出实时进度胶囊 -->
       <div 
         v-if="isExporting || exportFinished" 
-        class="mt-3 p-3.5 bg-car-item border rounded-2xl transition-all shadow-sm"
+ class="mt-3 p-3.5 bg-car-item border rounded-2xl shadow-sm"
         :class="exportFinished ? 'border-emerald-500' : 'border-car-accent'"
       >
         <div class="flex items-center justify-between text-[14px] font-bold mb-2">
@@ -223,7 +223,7 @@
         <!-- 取消/中断上传按钮 -->
         <button
           @click="promptCancelUpload"
-          class="mt-2 px-6 min-h-[50px] h-[50px] rounded-xl bg-car-item border-2 border-car-border hover:border-red-500/50 text-car-sub hover:text-red-400 font-black text-[14px] cursor-pointer transition-all flex items-center justify-center space-x-2"
+ class="mt-2 px-6 min-h-[50px] h-[50px] rounded-xl bg-car-item border-2 border-car-border hover:border-red-500/50 text-car-sub hover:text-red-400 font-black text-[14px] cursor-pointer flex items-center justify-center space-x-2"
         >
           <span>中断上传并暂存车机</span>
         </button>
@@ -319,7 +319,7 @@
           <div class="flex items-center justify-between w-full">
             <button 
               @click="confirmUpload"
-              class="min-h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer transition-all shadow-lg flex items-center space-x-2"
+ class="min-h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg flex items-center space-x-2"
             >
               <span>{{ logMeta.isUploaded ? '重新上传该日志' : '立即上传并获取识别码' }}</span>
               <span v-if="!isPausedCountdown && !logMeta.isUploaded" class="px-2 py-0.5 rounded-full text-[13px] font-mono" style="background-color: rgba(255, 255, 255, 0.2);">
@@ -329,7 +329,7 @@
 
             <button 
               @click="cancelUpload"
-              class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer transition-all shadow-sm flex items-center"
+ class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer shadow-sm flex items-center"
             >
               <span>放弃上传 {{ isPausedCountdown ? '(已暂停)' : `(${uploadCountdown}s)` }}</span>
             </button>
@@ -375,7 +375,7 @@
           <button 
             @click="toggleAutoScroll"
             :class="[
-              'min-h-[50px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer transition-all shadow-sm flex items-center',
+ 'min-h-[50px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm flex items-center',
               autoScroll 
                 ? 'bg-car-item border-car-accent text-car-accent' 
                 : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
@@ -389,7 +389,7 @@
           <button 
             @click="exportFullLogs"
             :disabled="isExporting"
-            class="min-h-[50px] px-5 rounded-xl border-2 font-black text-[15.5px] transition-all flex items-center shadow-sm"
+ class="min-h-[50px] px-5 rounded-xl border-2 font-black text-[15.5px] flex items-center shadow-sm"
             :class="[
               isExporting 
                 ? 'bg-car-item border-car-accent text-car-accent opacity-80 cursor-wait' 
@@ -402,7 +402,7 @@
             v-if="logMeta.path || exportFileName"
             @click="openUploadConfirm"
             :disabled="isExporting"
-            class="min-h-[50px] px-5 rounded-xl border-2 font-black text-[15.5px] shadow-sm transition-all flex items-center space-x-1.5"
+ class="min-h-[50px] px-5 rounded-xl border-2 font-black text-[15.5px] shadow-sm flex items-center space-x-1.5"
             :class="isExporting
               ? 'bg-car-item border-car-border text-car-sub opacity-60 cursor-not-allowed'
               : (logMeta.isUploaded 
@@ -413,13 +413,13 @@
           </button>
           <button 
             @click="clearLogs"
-            class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border hover:border-rose-500/40 text-car-text hover:text-rose-400 font-black text-[15.5px] cursor-pointer shadow-sm transition-all flex items-center"
+ class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border hover:border-rose-500/40 text-car-text hover:text-rose-400 font-black text-[15.5px] cursor-pointer shadow-sm flex items-center"
           >
             清空
           </button>
           <button 
             @click="toggleWifiState"
-            class="min-h-[50px] px-4 rounded-xl border-2 font-black text-[15.5px] cursor-pointer transition-all flex items-center shadow-sm"
+ class="min-h-[50px] px-4 rounded-xl border-2 font-black text-[15.5px] cursor-pointer flex items-center shadow-sm"
             :class="isWifiOn 
               ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400' 
               : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"

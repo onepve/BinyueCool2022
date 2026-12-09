@@ -18,7 +18,7 @@
             type="text"
             v-model="searchQuery"
             placeholder="搜索应用名称或包名..."
-            class="w-full h-[52px] px-4 rounded-xl bg-car-item border border-car-border text-car-text placeholder-car-sub font-bold text-[16px] outline-none focus:border-car-accent transition-all"
+ class="w-full h-[52px] px-4 rounded-xl bg-car-item border border-car-border text-car-text placeholder-car-sub font-bold text-[16px] outline-none focus:border-car-accent"
           />
         </div>
         <button
@@ -43,7 +43,7 @@
           :key="tab.key"
           @click="appFilter = tab.key"
           :class="[
-            'h-[52px] rounded-xl border-2 font-black text-[17px] cursor-pointer transition-all whitespace-nowrap shadow-sm',
+ 'h-[52px] rounded-xl border-2 font-black text-[17px] cursor-pointer whitespace-nowrap shadow-sm',
             appFilter === tab.key
               ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-text shadow-md'
               : 'bg-car-card border-car-border text-car-sub hover:text-car-text hover:border-car-border-light'
@@ -64,7 +64,7 @@
           v-for="app in filteredApps"
           :key="app.pkg"
           @click="selectApp(app)"
-          class="p-4 rounded-xl bg-car-item border border-car-border hover:border-car-border-light flex items-center justify-between cursor-pointer transition-all active:scale-[0.99] border-solid"
+ class="p-4 rounded-xl bg-car-item border border-car-border hover:border-car-border-light flex items-center justify-between cursor-pointer active:scale-[0.99] border-solid"
           :class="{ 'border-l-[5px] border-l-car-accent': isCurrentSelected(app.pkg) }"
         >
           <div class="flex flex-col space-y-1">
@@ -77,7 +77,7 @@
 
           <div class="flex items-center space-x-2 shrink-0">
             <button
-              class="h-[50px] px-5 rounded-xl font-black text-[15px] transition-all shadow-sm shrink-0 flex items-center justify-center cursor-pointer"
+ class="h-[50px] px-5 rounded-xl font-black text-[15px] shadow-sm shrink-0 flex items-center justify-center cursor-pointer"
               :class="isCurrentSelected(app.pkg) ? 'bg-car-accent text-car-card shadow-md' : 'bg-car-card border border-car-border text-car-text hover:border-car-accent'"
             >
               {{ isCurrentSelected(app.pkg) ? '当前选定' : '选定应用' }}

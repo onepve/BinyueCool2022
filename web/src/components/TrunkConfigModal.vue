@@ -27,7 +27,7 @@
               </button>
               <button 
                 @click="openCustomVoice('trunk_open', '尾门升起提醒', 'trunk_open.mp3')"
-                class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm transition-all"
+ class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm"
               >
                 声效设置
               </button>
@@ -61,7 +61,7 @@
               </button>
               <button 
                 @click="openCustomVoice('trunk_close', '尾门完全锁止', 'trunk_close.mp3')"
-                class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm transition-all"
+ class="h-[52px] px-3.5 rounded-xl bg-car-card border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[14px] cursor-pointer shadow-sm"
               >
                 声效设置
               </button>

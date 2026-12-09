@@ -3,7 +3,7 @@
     <!-- 触发按钮：车规大磁贴 (80px 高)，显示当前选中动作；compact 时压到 56px 单行 -->
     <button
       @click="toggle"
-      class="w-full rounded-2xl border flex items-center justify-between cursor-pointer transition-all shadow-md bg-car-item border-car-border text-car-text hover:border-car-border-light"
+ class="w-full rounded-2xl border flex items-center justify-between cursor-pointer shadow-md bg-car-item border-car-border text-car-text hover:border-car-border-light"
       :style="compact
         ? 'min-height:56px; height:56px; padding:8px 12px; box-sizing:border-box;'
         : 'min-height:80px; height:80px; padding:12px 20px; box-sizing:border-box;'"
@@ -31,7 +31,7 @@
             v-for="opt in options"
             :key="opt.action"
             @click="pick(opt.action)"
-            class="rounded-xl flex items-center justify-between cursor-pointer transition-colors text-left px-3 py-2.5"
+ class="rounded-xl flex items-center justify-between cursor-pointer text-left px-3 py-2.5"
             :class="currentAction === opt.action
               ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-text shadow-md'
               : 'bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light'"
@@ -47,7 +47,7 @@
           <!-- 自定义第三方应用入口：作为标准磁贴单元与左侧对齐（息屏屏保右侧） -->
           <button
             @click="pickCustom"
-            class="rounded-xl flex items-center justify-between cursor-pointer transition-colors text-left px-3 py-2.5"
+ class="rounded-xl flex items-center justify-between cursor-pointer text-left px-3 py-2.5"
             :class="isCustom
               ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-text shadow-md'
               : 'bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light'"
