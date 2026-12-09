@@ -53,11 +53,19 @@ _m2[JAVA+'services/VehicleAutomationService.java']=(
 results.append({'id':'screen-no-reset',
                 'caught':'screen-no-reset' in evaluate(_m2)})
 # 换肤/切页签流畅度：把三条修复分别回退，必须被拦下
+# 亮度调节已彻底拔除：把三种回归写法分别塞回去，必须全部被拦下
 _m=dict(files); _m['web/src/theme/themes.js']=files['web/src/theme/themes.js'].replace(
-    'applyDim(getDayBrightness());','document.documentElement.style.filter="brightness(0.88)";')
+    'function loadSaved()','function loadSaved(){document.documentElement.style.filter="brightness(0.88)";')
 results.append({'id':'theme-root-filter-banned','caught':'theme-root-filter-banned' in evaluate(_m)})
-_m=dict(files); _m['web/src/theme/themes.js']=files['web/src/theme/themes.js'].replace('function applyDim(','function applyDimGone(')
-results.append({'id':'theme-dim-layer-missing','caught':'theme-dim-layer-missing' in evaluate(_m)})
+_m=dict(files); _m['web/src/theme/themes.js']=files['web/src/theme/themes.js'].replace(
+    'function loadSaved()','function applyDim(b){return b;}\nfunction loadSaved()')
+results.append({'id':'theme-dim-layer-banned','caught':'theme-dim-layer-banned' in evaluate(_m)})
+_m=dict(files); _m['web/src/theme/themes.js']=files['web/src/theme/themes.js'].replace(
+    'function loadSaved()','export function getDayBrightness(){return 1.0;}\nfunction loadSaved()')
+results.append({'id':'theme-brightness-api-banned','caught':'theme-brightness-api-banned' in evaluate(_m)})
+_m=dict(files); _m['web/src/components/ThemeV2Panel.vue']=files['web/src/components/ThemeV2Panel.vue'].replace(
+    'function onSetMode(m)','function stepBrightness(d){return d;}\nfunction onSetMode(m)')
+results.append({'id':'theme-brightness-ui-banned','caught':'theme-brightness-ui-banned' in evaluate(_m)})
 _m=dict(files)
 _src=files['web/src/theme/themes.js'].replace('NO_TRANSITION_CLASS','NOOP_CLASS').replace('tb-no-transition','tb-gone')
 _m['web/src/theme/themes.js']=_src

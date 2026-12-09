@@ -77,38 +77,6 @@ export const V2_THEME_INFO = {
   }
 };
 
-export function getDayBrightness() {
-  try {
-    const val = localStorage.getItem('toolbox_day_brightness');
-    if (val) return parseFloat(val);
-  } catch (e) {}
-  return 1.0;
-}
-
-export function setDayBrightness(val) {
-  const clamped = Math.max(0.65, Math.min(1.0, val));
-  try {
-    localStorage.setItem('toolbox_day_brightness', clamped.toString());
-  } catch (e) {}
-  applyTheme();
-}
-
-export function getNightBrightness() {
-  try {
-    const val = localStorage.getItem('toolbox_night_brightness');
-    if (val) return parseFloat(val);
-  } catch (e) {}
-  return 1.0;
-}
-
-export function setNightBrightness(val) {
-  const clamped = Math.max(0.65, Math.min(1.0, val));
-  try {
-    localStorage.setItem('toolbox_night_brightness', clamped.toString());
-  } catch (e) {}
-  applyTheme();
-}
-
 
 function loadSaved() {
   try {
@@ -223,48 +191,11 @@ export function applyTheme() {
   if (mode === 'day') {
     root.classList.add('light');
     document.body.classList.add('light');
-    applyDim(getDayBrightness());
   } else {
     root.classList.remove('light');
     document.body.classList.remove('light');
-    applyDim(getNightBrightness());
   }
   endNoTransition(root);
-}
-
-/* ---------------------------------------------------------------------------
-   亮度调节：改用「纯黑遮罩层 opacity」而不是 root 上的 filter:brightness()
-   —— 这是「切换很钝、整个画面像重新自绘一遍」的真凶。
-
-   实测（1760×670 车机内核，切主题一次）：
-     无 filter   → 样式重算 35 次、布局 23 次
-     挂 filter   → 样式重算 58 次、布局 43 次   （翻倍）
-   原因：filter 挂在 documentElement 上，等于给整个 1760×670 视口套一个离屏缓冲，
-   每次任何像素变化都要整屏重新离屏绘制 + 亮度重采样，合成器无法走廉价路径。
-
-   遮罩层只改一个合成层的 opacity，由 GPU 直接混合，不触发 paint / layout / 样式重算。
-   视觉等价：brightness(b) ≈ 叠加黑色 (1-b) 不透明度，肉眼无可辨差异。
---------------------------------------------------------------------------- */
-const DIM_ID = 'tb-dim-layer';
-
-function applyDim(brightness) {
-  if (typeof document === 'undefined') return;
-  let layer = document.getElementById(DIM_ID);
-  const dim = Math.max(0, Math.min(0.35, 1 - (isFinite(brightness) ? brightness : 1)));
-  if (dim < 0.01) {
-    if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
-    return;
-  }
-  if (!layer) {
-    layer = document.createElement('div');
-    layer.id = DIM_ID;
-    layer.setAttribute('aria-hidden', 'true');
-    // 逐条写死属性而不是 inset 简写：车机 Chromium 66 不认 inset，简写会让遮罩缩成 0。
-    layer.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;'
-      + 'background:#000;pointer-events:none;z-index:2147483000;';
-    document.body.appendChild(layer);
-  }
-  layer.style.opacity = String(dim);
 }
 
 // 初始化：读持久化 → 应用 → auto 模式感知车机昼夜变化

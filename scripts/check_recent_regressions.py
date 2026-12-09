@@ -299,11 +299,20 @@ def evaluate(files):
     # 根因：亮度调节把 filter:brightness() 挂在 documentElement 上，等于给整个
     # 1760x670 视口套一层离屏缓冲，任何像素变化都要整屏重新离屏绘制 + 亮度重采样。
     # 实测切主题一次：布局 23 次 / 样式重算 35 次；改成合成层遮罩后降到 3 次，耗时降 2/3。
+    # 2026-12-09 车主决定彻底拔除亮度调节功能：整页 filter 与全屏遮罩层一律禁止回归。
+    # 遮罩层 z-index 顶到 2147483000 盖在所有弹窗之上，每次开弹窗都要多叠一层全屏混合，
+    # 正是车主说的「从出现界面到切换、消失，全程卡顿」的一部分。
     themes_js = clean(files.get('web/src/theme/themes.js', ''))
     if re.search(r'documentElement\.style\.filter\s*=|root\.style\.filter\s*=', themes_js):
         failures.append('theme-root-filter-banned')
-    if not re.search(r'function\s+applyDim\s*\(', themes_js):
-        failures.append('theme-dim-layer-missing')
+    if re.search(r'applyDim|tb-dim-layer|function\s+applyDim\s*\(', themes_js):
+        failures.append('theme-dim-layer-banned')
+    for _k in ('getDayBrightness', 'setDayBrightness', 'getNightBrightness', 'setNightBrightness'):
+        if _k in themes_js:
+            failures.append('theme-brightness-api-banned')
+    panel_vue = clean(files.get('web/src/components/ThemeV2Panel.vue', ''))
+    if re.search(r'stepBrightness|currentBrightnessLabel|brightnessPercent|sliderRef', panel_vue):
+        failures.append('theme-brightness-ui-banned')
     # 换肤瞬间必须闸住逐属性过渡：102 张卡片同时补间 box-shadow/border-color，
     # 中间那几帧就是车主说的「很虚的框框，然后突然又消失」。
     if not re.search(r'NO_TRANSITION_CLASS|tb-no-transition', themes_js):
