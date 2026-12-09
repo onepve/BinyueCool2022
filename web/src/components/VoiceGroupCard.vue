@@ -22,7 +22,7 @@
        原来 anyActive 时整张大卡变金边，内层格子也是金边，同一条边界亮两层，夜里一片金光反而没有焦点。 -->
   <div
     :class="[
-      'rounded-3xl border-2 flex flex-col transition-all duration-150 overflow-hidden bg-car-card border-car-border shadow-sm'
+      'rounded-3xl border-2 flex flex-col transition-colors duration-150 overflow-hidden bg-car-card border-car-border shadow-sm'
     ]"
   >
     <!-- 卡片头 = 总开关。
@@ -32,7 +32,7 @@
     <div
       v-if="!modePickable"
       @click="onMasterToggle()"
-      :class="['flex items-center justify-between transition-all duration-150 cursor-pointer select-none active:scale-[0.995]', compact ? 'px-4 py-1.5' : 'px-5 py-4']"
+      :class="['flex items-center justify-between transition-[color,transform] duration-150 cursor-pointer select-none active:scale-[0.995]', compact ? 'px-4 py-1.5' : 'px-5 py-4']"
     >
       <div class="flex items-center space-x-2.5 min-w-0">
         <span class="text-[20px] font-black text-car-text tracking-wide truncate">{{ title }}</span>
@@ -60,7 +60,7 @@
         :key="m.id"
         @click.stop="emit('pickMode', m.id)"
         :class="[
-          'rounded-2xl px-4 h-[64px] flex items-center justify-between transition-all duration-150 cursor-pointer select-none active:scale-[0.985]',
+          'rounded-2xl px-4 h-[64px] flex items-center justify-between transition-[color,transform] duration-150 cursor-pointer select-none active:scale-[0.985]',
           m.active ? 'bg-car-item border-solid border-l-[5px] border-l-car-accent' : 'bg-car-item'
         ]"
       >
@@ -84,7 +84,7 @@
         v-for="item in items"
         :key="item.voiceKey"
         :class="[
-          'rounded-2xl p-3.5 flex flex-col justify-between transition-all duration-150',
+          'rounded-2xl p-3.5 flex flex-col justify-between transition-colors duration-150',
           item.active ? 'bg-car-item border-solid border-l-[4px] border-l-car-accent' : 'bg-car-item opacity-85'
         ]"
       >
@@ -106,14 +106,14 @@
           <button
             type="button"
             @click.stop="emit('test', item.voiceKey)"
-            class="flex-1 h-[50px] rounded-xl bg-car-card text-car-text font-black text-[13px] cursor-pointer active:scale-95 transition-all"
+            class="flex-1 h-[50px] rounded-xl bg-car-card text-car-text font-black text-[13px] cursor-pointer active:scale-95 transition-transform"
           >
             试听
           </button>
           <button
             type="button"
             @click.stop="emit('custom', item.voiceKey)"
-            class="flex-1 h-[50px] rounded-xl bg-car-card text-car-sub hover:text-car-text font-black text-[13px] cursor-pointer active:scale-95 transition-all"
+            class="flex-1 h-[50px] rounded-xl bg-car-card text-car-sub hover:text-car-text font-black text-[13px] cursor-pointer active:scale-95 transition-[color,transform]"
           >
             换声音
           </button>

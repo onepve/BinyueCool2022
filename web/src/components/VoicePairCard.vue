@@ -15,7 +15,7 @@
   -->
   <div
     :class="[
-      'rounded-3xl border-2 p-5 flex flex-col transition-all duration-150',
+      'rounded-3xl border-2 p-5 flex flex-col transition-colors duration-150',
       anyActive
         ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
         : 'bg-car-card border-car-border shadow-sm'
@@ -47,7 +47,7 @@
         :key="item.key"
         @click.stop="onToggle(item, idx)"
         :class="[
-          'rounded-2xl border-2 p-3.5 flex flex-col justify-between transition-all duration-150 cursor-pointer select-none active:scale-[0.985]',
+          'rounded-2xl border-2 p-3.5 flex flex-col justify-between transition-[color,transform] duration-150 cursor-pointer select-none active:scale-[0.985]',
           item.active
             ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent'
             : 'bg-car-card border-car-border opacity-80 hover:border-car-border-light'
@@ -74,7 +74,7 @@
           <button
             type="button"
             @click.stop="onTest(item)"
-            class="flex-1 h-[50px] rounded-xl bg-car-item border-2 border-car-border hover:border-car-border-light text-car-text font-black text-[13px] cursor-pointer shadow-sm active:scale-95 transition-all"
+            class="flex-1 h-[50px] rounded-xl bg-car-item border-2 border-car-border hover:border-car-border-light text-car-text font-black text-[13px] cursor-pointer shadow-sm active:scale-95 transition-[color,transform]"
           >
             试听
           </button>
@@ -82,7 +82,7 @@
             v-if="showCustom !== false"
             type="button"
             @click.stop="onCustom(item)"
-            class="flex-1 h-[50px] rounded-xl bg-car-item border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[13px] cursor-pointer shadow-sm active:scale-95 transition-all"
+            class="flex-1 h-[50px] rounded-xl bg-car-item border-2 border-car-border hover:border-car-accent text-car-sub hover:text-car-text font-black text-[13px] cursor-pointer shadow-sm active:scale-95 transition-[color,transform]"
           >
             换声音
           </button>

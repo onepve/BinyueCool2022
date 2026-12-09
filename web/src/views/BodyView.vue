@@ -10,7 +10,7 @@
       <div
         @click="toggleVoiceMasterSwitch"
         :class="[
-          'rounded-3xl border-2 px-5 py-3 flex items-center justify-between cursor-pointer select-none transition-all duration-150 active:scale-[0.995]',
+          'rounded-3xl border-2 px-5 py-3 flex items-center justify-between cursor-pointer select-none transition-[color,transform] duration-150 active:scale-[0.995]',
           store.vehicleAuto.voice_master_switch
             ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
             : 'bg-car-card border-car-border shadow-sm'
@@ -145,7 +145,7 @@
             <button
               type="button"
               @click.stop="openModal('frameLearning', { ts: Date.now() })"
-              class="shrink-0 h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-accent text-car-text font-black text-[14px] cursor-pointer active:scale-95 transition-all"
+              class="shrink-0 h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-accent text-car-text font-black text-[14px] cursor-pointer active:scale-95 transition-transform"
             >
               开始观察
             </button>
@@ -191,19 +191,19 @@
             <div class="flex items-center space-x-2.5 shrink-0">
               <button 
                 @click="openModal('voiceThemeImport')"
-                class="min-h-[50px] px-4 bg-car-card border-2 border-car-accent text-car-text font-black text-[15px] rounded-xl cursor-pointer hover:border-car-accent shadow-md transition-all flex items-center space-x-1.5 whitespace-nowrap"
+                class="min-h-[50px] px-4 bg-car-card border-2 border-car-accent text-car-text font-black text-[15px] rounded-xl cursor-pointer hover:border-car-accent shadow-md transition-colors flex items-center space-x-1.5 whitespace-nowrap"
               >
                 <span>导入语音包 (.zip)</span>
               </button>
               <button 
                 @click="openModal('qrCode')"
-                class="min-h-[50px] px-3.5 bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm transition-all whitespace-nowrap"
+                class="min-h-[50px] px-3.5 bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm transition-colors whitespace-nowrap"
               >
                 手机扫码制作
               </button>
               <button 
                 @click="loadVoiceThemes"
-                class="min-h-[50px] px-3.5 bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm transition-all whitespace-nowrap"
+                class="min-h-[50px] px-3.5 bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm transition-colors whitespace-nowrap"
               >
                 刷新
               </button>
@@ -230,27 +230,27 @@
               <div class="flex items-center space-x-2.5 shrink-0">
                 <button 
                   @click="testThemeVoice('')"
-                  class="min-h-[50px] w-[95px] bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl hover:border-car-border-light cursor-pointer shadow-sm transition-all flex items-center justify-center whitespace-nowrap"
+                  class="min-h-[50px] w-[95px] bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl hover:border-car-border-light cursor-pointer shadow-sm transition-colors flex items-center justify-center whitespace-nowrap"
                 >
                   试听样音
                 </button>
                 <button 
                   @click="confirmClearAllCustomVoices"
-                  class="min-h-[50px] w-[95px] bg-car-card border-2 border-car-border text-car-sub hover:text-car-text font-black text-[14px] rounded-xl cursor-pointer shadow-sm transition-all flex items-center justify-center whitespace-nowrap"
+                  class="min-h-[50px] w-[95px] bg-car-card border-2 border-car-border text-car-sub hover:text-car-text font-black text-[14px] rounded-xl cursor-pointer shadow-sm transition-colors flex items-center justify-center whitespace-nowrap"
                 >
                   清空自选
                 </button>
                 <button 
                   v-if="activeThemeName"
                   @click="applyVoiceTheme('')"
-                  class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-accent text-car-accent font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-md transition-all flex items-center justify-center whitespace-nowrap"
+                  class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-accent text-car-accent font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-md transition-colors flex items-center justify-center whitespace-nowrap"
                 >
                   恢复原声
                 </button>
                 <button 
                   v-else
                   @click="confirmForceRestoreFactory"
-                  class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-border text-car-accent font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-sm transition-all flex items-center justify-center whitespace-nowrap"
+                  class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-border text-car-accent font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-sm transition-colors flex items-center justify-center whitespace-nowrap"
                 >
                   重装原声
                 </button>
@@ -261,7 +261,7 @@
             <div 
               v-for="theme in voiceThemes" 
               :key="theme.id"
-              class="border-2 rounded-2xl p-4 flex items-center justify-between shadow-sm transition-all border-solid"
+              class="border-2 rounded-2xl p-4 flex items-center justify-between shadow-sm transition-colors border-solid"
               :class="activeThemeName === theme.name
                 ? 'bg-car-item border-car-border border-l-[5px] border-l-car-accent'
                 : 'bg-car-item border-car-border'"
@@ -282,20 +282,20 @@
               <div class="flex items-center space-x-2.5 shrink-0">
                 <button 
                   @click="testThemeVoice(theme.name)"
-                  class="min-h-[50px] w-[100px] bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl hover:border-car-border-light cursor-pointer shadow-sm transition-all flex items-center justify-center whitespace-nowrap"
+                  class="min-h-[50px] w-[100px] bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl hover:border-car-border-light cursor-pointer shadow-sm transition-colors flex items-center justify-center whitespace-nowrap"
                 >
                   试听样音
                 </button>
                 <button 
                   v-if="activeThemeName !== theme.name"
                   @click="applyVoiceTheme(theme.name)"
-                  class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-accent text-car-text font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-md transition-all flex items-center justify-center whitespace-nowrap"
+                  class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-accent text-car-text font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-md transition-colors flex items-center justify-center whitespace-nowrap"
                 >
                   整套启用
                 </button>
                 <button 
                   @click="confirmDeleteTheme(theme.name)"
-                  class="min-h-[50px] w-[80px] bg-car-card border-2 border-car-border hover:border-car-border-light text-car-text hover:text-rose-400 font-black text-[14.5px] rounded-xl cursor-pointer shadow-sm transition-all flex items-center justify-center whitespace-nowrap"
+                  class="min-h-[50px] w-[80px] bg-car-card border-2 border-car-border hover:border-car-border-light text-car-text hover:text-rose-400 font-black text-[14.5px] rounded-xl cursor-pointer shadow-sm transition-colors flex items-center justify-center whitespace-nowrap"
                 >
                   删除
                 </button>
