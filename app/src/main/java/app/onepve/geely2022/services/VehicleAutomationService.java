@@ -128,6 +128,16 @@ public class VehicleAutomationService extends Service {
     // 与归一化状态（3=运转 0=停转）。仅 MSG_EVENT_ENGINE 报文写入。
     public volatile int lastEngineRaw = -1;
     private int lastEngineState = -1;
+
+    // 【2026-12-09 实车日志 398233 新增】点火确认锁存。
+    // 覆盖安装/服务重启后，钥匙与发动机报文都是「变化事件」不会重发，lastKeyState/lastEngineState
+    // 永远停在 -1，getIgnitionState() 于是把已点火车判成「通电」，换挡与模式语音全哑
+    // （398233 实测 13:54:38 起 20 次模式被静默、6 次挡位被丢弃，四个判据字段全空）。
+    // 锁存规则：一旦拿到点火硬证据就保持，直到收到明确熄火证据才解除，避免状态反复抖动。
+    private volatile boolean ignitionLatched = false;
+    // 锁存等级：2=硬证据（车速>0 或 engineState=3），1=仅挡位旁证。
+    // 保险：只有等级 2 才放行驾驶模式语音；等级 1 只放行挡位语音，防止挡位信号误判时满车乱播。
+    private volatile int ignitionLatchLevel = 0;
     // 【2026-12-07 新增】点火四态上一次的值，用于只在状态真正跃迁时写一条留证日志。
     // 初值 -1 表示尚未观测到任何电源报文，首次收到报文时必写一条初始状态。
     private int lastIgnitionState = -1;
@@ -1936,22 +1946,60 @@ public class VehicleAutomationService extends Service {
         //     否则一律判「不在转」——宁可把怠速当成未点火，也不能把通电当成已点火。
         //
         // 钥匙档位彻底退出「发动机是否运转」判定，它只用于区分熄火/通电/点火就绪。
-        if (lastEngineState == 3) return true;  // 发动机运转或启动中（engineState=3/1）
-        if (lastEngineState == 0) return false; // 发动机明确停转或熄火瞬间（engineState=0/255）
+        if (lastEngineState == 3) {            // 发动机运转（engineState=3），硬证据
+            latchIgnition(2, "发动机报文=3 运转");
+            return true;
+        }
+        if (lastEngineState == 0) {            // 发动机明确停转或熄火瞬间（engineState=0/255）
+            clearIgnitionLatch("发动机报文=" + lastEngineState + " 明确停转");
+            return false;
+        }
         // 【2026-12-09 实车日志 779428 更正】上一版注释称「本车 msg_event_engine 报文从不发送」，
         // 该结论错误 —— 那是因为 392721/779428 的抓包时段内车辆一直在行驶、没有熄火/点火动作，
         // 自然没有新的状态跳变。12-07 日志 114268/114812 的完整点火流程里 engineState 报文 4 条齐全：
         //   engineState=1 启动中 → =3 运转 → =255 熄火瞬间 → =0 停转。
         // 所以本车发动机报文是发的，只是「覆盖安装/服务重启」场景抓不到（车已在转，无新跳变）。
         //
-        // 【2026-12-09 实车日志 722815 更正】挡位不能当「在动」的证据：
-        // 该日志实测车速全程为 0 时，挡位仍有 N×13、D×12、R×9 —— 那是原地踩刹车拨挡把。
-        // 因此判定只看两个真源：发动机报文 + 车速。
-        //
         // 车速换算已核实正确（实测 20km/h 正常触发车速自启多媒体，见 779428 11:30:50），
         // 不存在「除数错 10 倍」问题。
-        if (currentSpeedKmH > 5) return true;   // 车速大于 5km/h 是行驶的绝对证据，与挡位/发动机报文无关
-        return false; // 其余情况（含通电未点火、无发动机报文且车速为 0 的原地怠速）一律不认发动机在转
+        if (currentSpeedKmH > 0) {             // 车速大于 0 = 车在动，必然已点火（通电时恒为 0）
+            latchIgnition(2, "车速=" + currentSpeedKmH + "km/h 车在动");
+            return true;
+        }
+        // 【2026-12-09 实车日志 398233 新增】锁存保持：服务重启错过点火报文后，
+        // 只要此前已确认过点火就继续认在转，直到收到明确熄火证据才解除。
+        // 这正是「手动按一下 P 档再挂挡就有声」要的效果 —— 一旦确认过点火，语音锁全解除。
+        return ignitionLatched;
+    }
+
+    /**
+     * 【2026-12-09 实车日志 398233 新增】点火确认锁存：拿到硬证据后保持，直到明确熄火才解除。
+     *
+     * <p>等级 2 = 硬证据（车速>0 或 engineState=3），挡位与模式语音全部放行；
+     * 等级 1 = 仅挡位旁证（非 P 挡），只放行挡位语音，模式语音仍静默 —— 车主拍板加的保险，
+     * 防止万一挡位信号在熄火期误报时满车乱播。
+     *
+     * @param level  证据等级，2=硬证据 1=挡位旁证
+     * @param reason 触发原因，写进诊断日志
+     */
+    private void latchIgnition(int level, String reason) {
+        if (!ignitionLatched || level > ignitionLatchLevel) {
+            boolean wasLatched = ignitionLatched;
+            ignitionLatched = true;
+            ignitionLatchLevel = level;
+            AppLogger.diag("挡位与模式", "【点火锁存】" + (wasLatched ? "等级提升" : "确认点火")
+                    + " | 等级=" + level + (level >= 2 ? "(硬证据·挡位与模式全放行)" : "(仅挡位旁证·模式仍静默)")
+                    + " | 原因=" + reason);
+        }
+    }
+
+    /** 收到明确熄火证据时解除锁存，回到静默。 */
+    private void clearIgnitionLatch(String reason) {
+        if (ignitionLatched) {
+            ignitionLatched = false;
+            ignitionLatchLevel = 0;
+            AppLogger.diag("挡位与模式", "【点火锁存解除】原因=" + reason);
+        }
     }
 
     /**
@@ -2040,6 +2088,15 @@ public class VehicleAutomationService extends Service {
         // 原判据「lastPowerMode == 0 或 引擎已关闭且车速为0」在通电未点火时会漏判：
         // 通电时 lastPowerMode 可能不是 0，且原 isEngineRunning 把钥匙档位 2 当成发动机在转。
         // 现改为按点火四态直接把关：只有怠速/行驶才放行换挡处理。
+        // 【2026-12-09 实车日志 398233 新增】挡位解锁证据必须在点火关之前生效。
+        // 车主给的三条判据里实测站得住的两条：车速>0（通电恒为 0）、收到非 P 挡（熄火/通电期零出现）。
+        // 四份 12-07 完整点火日志里，熄火与通电期间挡位全程只有 P 挡、非 P 挡零出现 ——
+        // 车只有点火后才挂得上非 P 挡，所以非 P 挡本身就是点火证据。
+        // 这样「怠速 P 挡更新后没声」不需要手动按 P 档解锁：挂上 D 挡那一刻就确认点火并播报。
+        if (gear != 5 && gear != 21) {
+            latchIgnition(1, "收到非P挡位=" + gearName(gear) + "（熄火/通电期挂不上非P挡）");
+        }
+
         int ign = getIgnitionState();
         if (ign == IGN_OFF || ign == IGN_ACC) {
             // 熄火或仅通电：底盘挡位报文全部是轮询心跳或占位值，严禁触发任何换挡动作与语音。
@@ -2049,7 +2106,7 @@ public class VehicleAutomationService extends Service {
             // 11:30:04.823 两条 D 挡报文解析成功却被丢弃时，日志里查不到任何拒绝原因，
             // 整轮排查只能靠时间线推断。现在把每次拒绝的完整判据写进 diag（不受模块开关过滤），
             // 下次实车日志可直接读出答案：到底是熄火、通电，还是车速/发动机旁证未到。
-            if (gear == 5) {
+            if (gear == 5 || gear == 21) {
                 gearStateMachine.syncBaselineSilently(5);
                 AppLogger.diag("挡位与模式", "【挡位静默同步】非点火态收到 P 挡，基准已同步"
                         + " | 点火态=" + ignitionStateName(ign) + " | 车速=" + currentSpeedKmH
@@ -2124,6 +2181,17 @@ public class VehicleAutomationService extends Service {
         // 现改为只认发动机真源：只有发动机确实在转（怠速或行驶）才允许切换驾驶模式。
         int ign = getIgnitionState();
         if (ign == IGN_IDLE || ign == IGN_DRIVE) return true; // 怠速或行驶：发动机在转，旋钮可用
+        // 【2026-12-09 实车日志 398233 新增 · 车主拍板的保险】模式信号绝不能当点火证据：
+        // 12-07 日志 114268 实测，熄火与通电期间 DM_FUNC_DRIVE_MODE_SELECT 照发 40 多次且值恒为 6，
+        // 那是原厂轮询心跳，不是真实切换；setDriveModeEnable 的 true/false 也只是通电/熄火翻转。
+        // 因此仅凭挡位旁证（锁存等级 1）解锁时，模式语音仍保持静默，
+        // 必须拿到硬证据（车速>0 或 engineState=3，等级 2）才放行 —— 防止挡位信号万一误报时满车乱播。
+        if (ignitionLatched && ignitionLatchLevel >= 2) {
+            AppLogger.diag("挡位与模式", "【模式放行】点火锁存硬证据生效"
+                    + " | 等级=" + ignitionLatchLevel + " | 车速=" + currentSpeedKmH
+                    + " | 发动机报文=" + lastEngineState);
+            return true;
+        }
         // 熄火或仅通电：旋钮被底层锁定，一律静默
         return false;
     }
@@ -2363,6 +2431,9 @@ public class VehicleAutomationService extends Service {
                     // 车速与挡位仅用于排除行车中误收 OFF 释放报文。
                     if (currentSpeedKmH == 0 || (gearStateMachine != null && gearStateMachine.getGear() == 5)) {
                         lastPowerMode = 0;
+                        // 【2026-12-09 新增】明确熄火必须解除点火锁存，否则熄火后语音锁仍是开的，
+                        // 通电/熄火期间会误播。锁存只该在「确认点火 -> 明确熄火」之间保持。
+                        clearIgnitionLatch("钥匙OFF 确认熄火");
                         AppLogger.i("电源与系统", "检测到钥匙 OFF (iNewCanKey=0)，确认下电熄火");
                         resetAllStateMachines();
                     }

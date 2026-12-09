@@ -54,7 +54,11 @@ CONTRACTS = [
  # 因此钥匙档位必须彻底退出「发动机是否运转」判定，它只用于区分熄火/通电。
  # 严禁再出现 lastKeyState == 2 即判发动机在转，也严禁 lastPowerMode 凭空置 1。
  ('engine-state', JAVA+'services/VehicleAutomationService.java', 'public boolean isEngineRunning()',
-  [r'lastEngineState == 3', r'lastEngineState == 0', r'currentSpeedKmH > 5'],
+  # 【2026-12-09 实车日志 398233 变更】车速阈值从 >5 放宽为 >0：
+  # 398233 证明覆盖安装重启后钥匙/发动机报文全为 -1，旧阈值把已点火判成通电，挡位与模式语音全哑。
+  # 通电时车速恒为 0，所以 >0 即可作为「车在动=已点火」的硬证据。
+  # 同时新增点火锁存：确认点火后保持，直到收到明确熄火证据才解除。
+  [r'lastEngineState == 3', r'lastEngineState == 0', r'currentSpeedKmH > 0', r'ignitionLatched'],
   [r'latestBatteryVoltage', r'P_KEY_STATE', r'peps_powermode',
    r'if\s*\(lastKeyState == 2\) return true',
    r'if\s*\(lastKeyState == 1\) return false']),

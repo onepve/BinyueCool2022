@@ -190,14 +190,23 @@ public class WebServer {
      * 一个局域网 IP 都挑不到时绝不降级绑全网卡——宁可不服务，也不外泄。
      */
     private void bindAndServe() {
+        // 【2026-12-09 实车日志 398233/849288 车主反馈】原先每 3 秒重试都打一条 warn，
+        // 实测间隔稳定 3005~3055ms，两份日志各刷了 30 条与 24 条，全是无关紧要的重复内容，
+        // 把换挡、模式、语音仲裁这些真正要查的行淹掉了。
+        // 现改为「状态变化时才记」：首次记一条，之后只有从有 IP 变成无 IP（或反过来）才再记。
+        boolean loggedNoIp = false;
         while (isRunning) {
             String ip = RuntimeEnv.pickBindableLanIp();
             if (ip == null) {
                 boundIp = null;
-                AppLogger.w(MODULE, "未检测到可用局域网 IP，暂不绑定端口（不降级绑全网卡）");
+                if (!loggedNoIp) {
+                    loggedNoIp = true;
+                    AppLogger.w(MODULE, "未检测到可用局域网 IP，暂不绑定端口（不降级绑全网卡）");
+                }
                 awaitRebindOrTimeout(3000);
                 continue;   // 继续轮询，等车主连上热点
             }
+            loggedNoIp = false;   // 拿到 IP 了，下次再落空时重新记一条
             ServerSocket socket = null;
             try {
                 socket = new ServerSocket();

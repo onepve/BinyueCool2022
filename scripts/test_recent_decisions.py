@@ -31,6 +31,9 @@ static class TextUtils {static boolean isEmpty(String s){return s==null||s.isEmp
 static class Log {static void i(String t,String m){}}
 static String TAG="test";
 int lastPowerMode=1; int currentSpeedKmH=0; int lastKeyState=0; int lastEngineState=-1; int lastGearPos=5;
+boolean ignitionLatched=false; int ignitionLatchLevel=0;
+void latchIgnition(int level,String reason){if(!ignitionLatched||level>ignitionLatchLevel){ignitionLatched=true;ignitionLatchLevel=level;}}
+void clearIgnitionLatch(String reason){if(ignitionLatched){ignitionLatched=false;ignitionLatchLevel=0;}}
 %s
 boolean isEngineRunning(){%s}
 static void eq(Object want,Object got){if(!want.equals(got))throw new AssertionError(want+" != "+got);}
@@ -65,16 +68,36 @@ public static void main(String[] args)throws Exception{
  // 熄火瞬间车速仍可能残留非零值，若被车速推翻会把熄火判成行驶，导致换挡/模式继续乱报。
  // 只有发动机信号缺失(-1) 时才用车速作行驶旁证。
  t.lastEngineState=0;t.currentSpeedKmH=10;t.lastKeyState=0;t.lastGearPos=5;eq(false,t.isEngineRunning());// 发动机明确停转 → 以真源为准，车速不推翻
+ t.clearIgnitionLatch("测试复位");
  // 【2026-12-09 实测更正】挡位不能当「在动」的证据：日志 722815 实测车速全程为 0 时挡位仍有 N×13/D×12/R×9（原地拨挡把）。
  // isEngineRunning() 现只认两个真源：发动机报文 + 车速。挡位旁证已彻底移除。
  t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=0;t.lastGearPos=2;eq(false,t.isEngineRunning()); // 车速0+无发动机报文：挂在D挡也不认在转（原地拨挡把）
  t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=0;t.lastGearPos=3;eq(false,t.isEngineRunning()); // 同理 N 挡也不认
- t.lastEngineState=-1;t.currentSpeedKmH=13;t.lastKeyState=0;t.lastGearPos=-1;eq(true,t.isEngineRunning()); // 【779428】车速>5 独立硬证据，不依赖 lastGearPos
- t.lastEngineState=-1;t.currentSpeedKmH=5;t.lastKeyState=0;t.lastGearPos=-1;eq(false,t.isEngineRunning()); // 阈值边界：恰好 5 不算行驶
- t.lastEngineState=-1;t.currentSpeedKmH=6;t.lastKeyState=0;t.lastGearPos=-1;eq(true,t.isEngineRunning()); // 阈值边界：6 即行驶
+ t.lastEngineState=-1;t.currentSpeedKmH=13;t.lastKeyState=0;t.lastGearPos=-1;eq(true,t.isEngineRunning()); // 【779428】车速>0 独立硬证据，不依赖 lastGearPos
+ // 【2026-12-09 实车日志 398233 变更】车速阈值从 >5 放宽为 >0：通电时车速恒为 0，
+ // 398233 证明覆盖安装重启后钥匙/发动机报文全为 -1，旧阈值把已点火判成通电，挡位与模式语音全哑。
+ // 注意：上一条车速 13 已把点火锁存置位（锁存按设计保持），测阈值前必须先解除，
+ // 否则「车速 0 不算行驶」会被锁存保持推翻 —— 那正是锁存的预期行为，不是 bug。
+ t.clearIgnitionLatch("测试复位");
+ t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=0;t.lastGearPos=-1;eq(false,t.isEngineRunning()); // 阈值边界：恰好 0 不算行驶
+ t.clearIgnitionLatch("测试复位");
+ t.lastEngineState=-1;t.currentSpeedKmH=1;t.lastKeyState=0;t.lastGearPos=-1;eq(true,t.isEngineRunning()); // 阈值边界：1 即行驶
+ t.clearIgnitionLatch("测试复位");
  t.lastEngineState=3;t.currentSpeedKmH=0;t.lastKeyState=0;t.lastGearPos=5;eq(true,t.isEngineRunning()); // 发动机报文=3 明确运转（原地怠速）→ 在转
+ t.clearIgnitionLatch("测试复位");
  t.lastEngineState=0;t.currentSpeedKmH=20;t.lastKeyState=0;t.lastGearPos=2;eq(false,t.isEngineRunning()); // 发动机明确停转优先于车速异常值，绝不误放行
+ t.clearIgnitionLatch("测试复位");
  t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=-1;t.lastGearPos=-1;eq(false,t.isEngineRunning());// 全无信号 → fail-closed，绝不凭空判点火
+ // 【2026-12-09 实车日志 398233 新增】点火锁存：确认点火后保持，直到明确熄火才解除。
+ t.ignitionLatched=false;t.ignitionLatchLevel=0;
+ // 【398233 现场】覆盖安装重启后钥匙/发动机报文全为 -1、车速 0、挡位 P → 旧版判通电，语音全哑
+ t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=-1;t.lastGearPos=5;eq(false,t.isEngineRunning());
+ t.latchIgnition(1,"收到非P挡位");eq(true,t.ignitionLatched);eq(1,t.ignitionLatchLevel);// 挂上非P挡 → 解锁（等级1仅挡位）
+ t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=-1;t.lastGearPos=2;eq(true,t.isEngineRunning());// 锁存保持 → 后续挂挡有声音
+ t.latchIgnition(2,"车速>0");eq(2,t.ignitionLatchLevel);// 拿到硬证据 → 等级提升，模式语音也放行
+ t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=-1;t.lastGearPos=2;eq(true,t.isEngineRunning());// 等级2保持
+ t.clearIgnitionLatch("钥匙OFF 确认熄火");eq(false,t.ignitionLatched);eq(0,t.ignitionLatchLevel);// 明确熄火 → 锁存解除
+ t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=0;t.lastGearPos=5;eq(false,t.isEngineRunning());// 熄火后回到静默，绝不误播
  // 点火四态：必须能区分「通电」与「怠速」
  eq(0,IGN_OFF);eq(1,IGN_ACC);eq(2,IGN_IDLE);eq(3,IGN_DRIVE);
  System.out.println("PASS production Java: idle formats/clamp, ignition 4-state (通电≠点火), engine truth-source only");
