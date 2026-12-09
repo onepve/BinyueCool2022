@@ -188,10 +188,13 @@ jobs:
               fail.append(f'混入 {kt} 个 kotlin 类，检查 android.builtInKotlin=false 是否生效')
 
           # 4. 语音资产必须完整
+          # 【2026-12-09 车主决策】原「未挂P挡开门」提醒已整体删除，其音频 gear_park_alarm.mp3
+          # 随之从仓库移除，语音资产由 25 个变为 24 个。此处同步为 24，防止门禁误报。
+          # 若日后新增语音，请同时更新本数值与 assets/audio/voice_version.json。
           mp3 = [i for i in z.infolist() if i.filename.endswith('.mp3')]
-          print(f"  语音 mp3: {len(mp3)} 个（应 25）")
-          if len(mp3) != 25:
-              fail.append(f'语音数量异常: {len(mp3)} != 25')
+          print(f"  语音 mp3: {len(mp3)} 个（应 24）")
+          if len(mp3) != 24:
+              fail.append(f'语音数量异常: {len(mp3)} != 24')
 
           # 5. 前端资源必须在
           if 'assets/toolbox_ui.html' not in z.namelist():
