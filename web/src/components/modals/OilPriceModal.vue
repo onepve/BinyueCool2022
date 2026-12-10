@@ -4,6 +4,8 @@
     title="全国实时油价与调价日历"
     badge="国家发改委最高零售限价"
     maxWidthClass="max-w-[880px]"
+    maxHeightClass="max-h-[94vh]"
+    bodyClass="px-8 pt-4 pb-4"
     @close="closeModal('oilPrice')"
   >
     <div class="flex flex-col space-y-4">
