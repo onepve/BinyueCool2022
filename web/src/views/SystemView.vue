@@ -217,7 +217,7 @@
       </FeatureCard>
     </div>
 
-    <!-- Tab 2: 桌面车标与启动项 (车标定制 + 启动首屏默认视图) -->
+    <!-- Tab: 启动项与关于 (启动首屏默认视图 + 版本与关于) -->
     <div v-if="activeTab === 'icon'" class="flex flex-col space-y-4 pb-28">
       <!-- 启动首屏默认视图 (移至此处，充分利用空间免多余滚动) -->
       <FeatureCard 
@@ -255,6 +255,43 @@
           </div>
         </div>
       </FeatureCard>
+
+      <!-- 版本与关于（原「关于与更新」TAB 的两张卡片合并而来：入口重复，合并后只留一个关于入口） -->
+      <FeatureCard
+        title="版本与关于"
+        :desc="`当前版本 v${appVersion}。助手由 OnePve 独立开发维护，自动检测更新的开关在「关于」里。`"
+      >
+        <!-- 专用车型说明：本版只服务缤越 COOL 2022 -->
+        <div class="w-full rounded-2xl border-2 border-car-border bg-car-card px-5 py-4 mb-3 flex items-start">
+          <div class="flex flex-col space-y-1.5 min-w-0">
+            <span class="text-[15.5px] font-black text-car-text leading-snug">
+              专用车型：吉利缤越 COOL (2022款)
+            </span>
+            <span class="text-[14px] font-bold text-car-sub leading-relaxed whitespace-pre-line">本版为缤越 COOL 2022 款专用精简版，只在该车型上开发与实测。
+如遇问题，请点击下方【抓取车机日志】把日志发给作者排查。</span>
+          </div>
+        </div>
+        <div class="w-full flex flex-wrap items-center -m-1.5">
+          <button
+            @click="doCheckUpdate"
+            class="m-1.5 min-h-[54px] px-6 bg-car-item border-2 border-car-accent rounded-xl text-car-text font-black text-[16.5px] cursor-pointer hover:border-car-accent shadow-md"
+          >
+            检查版本更新
+          </button>
+          <button
+            @click="doOpenAbout"
+            class="m-1.5 min-h-[54px] px-5 bg-car-item border-2 border-car-border rounded-xl text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light shadow-sm"
+          >
+            关于助手与赞赏 ➔
+          </button>
+          <button
+            @click="doOpenLog"
+            class="m-1.5 min-h-[54px] px-5 bg-car-item border-2 border-car-border rounded-xl text-car-sub hover:text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light shadow-sm"
+          >
+            抓取车机日志
+          </button>
+        </div>
+      </FeatureCard>
     </div>
 
     <!-- Tab 3: 外观主题风格 (新版自绘高质感车规皮肤) -->
@@ -272,58 +309,6 @@
     </div>
 
 
-    <!-- Tab: 关于与更新（原「关于助手」弹窗的常驻入口，兑现更新弹窗里「设置 ➔ 关于」的承诺） -->
-    <div v-if="activeTab === 'about'" class="flex flex-col space-y-4">
-      <FeatureCard
-        title="版本与更新"
-        :desc="`当前版本 v${appVersion}。可在此手动检查最新版本，自动检测开关在「关于」内。`"
-      >
-        <div class="w-full flex flex-wrap items-center -m-1.5">
-          <button
-            @click="doCheckUpdate"
-            class="m-1.5 min-h-[54px] px-6 bg-car-item border-2 border-car-accent rounded-xl text-car-text font-black text-[16.5px] cursor-pointer hover:border-car-accent shadow-md"
-          >
-            检查版本更新
-          </button>
-          <button
-            @click="doOpenAbout"
-            class="m-1.5 min-h-[54px] px-5 bg-car-item border-2 border-car-border rounded-xl text-car-sub hover:text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light shadow-sm"
-          >
-            完整关于信息 ➔
-          </button>
-        </div>
-      </FeatureCard>
-
-      <FeatureCard
-        title="致谢与反馈"
-        desc="助手由 OnePve 独立开发维护。遇到问题可一键抓取车机日志协助适配。"
-      >
-        <!-- 专用版车型说明：本版只服务缤越 COOL 2022 -->
-        <div class="w-full rounded-2xl border-2 border-car-border bg-car-card px-5 py-4 mb-3 flex items-start">
-          <div class="flex flex-col space-y-1.5 min-w-0">
-            <span class="text-[15.5px] font-black text-car-text leading-snug">
-              专用车型：吉利缤越 COOL (2022款)
-            </span>
-            <span class="text-[14px] font-bold text-car-sub leading-relaxed whitespace-pre-line">本版为缤越 COOL 2022 款专用精简版，只在该车型上开发与实测。
-如遇问题，请点击下方【抓取车机日志】把日志发给作者排查。</span>
-          </div>
-        </div>
-        <div class="w-full flex flex-wrap items-center -m-1.5">
-          <button
-            @click="doOpenAbout"
-            class="m-1.5 min-h-[54px] px-5 bg-car-item border-2 border-car-border rounded-xl text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light shadow-sm"
-          >
-            赞助作者 ➔
-          </button>
-          <button
-            @click="doOpenLog"
-            class="m-1.5 min-h-[54px] px-5 bg-car-item border-2 border-car-border rounded-xl text-car-sub hover:text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light shadow-sm"
-          >
-            抓取车机日志
-          </button>
-        </div>
-      </FeatureCard>
-    </div>
   </div>
 </template>
 
@@ -343,8 +328,7 @@ const systemTabs = [
   { id: 'desktop', name: '桌面与系统运维', tag: '悬浮/屏保/日志' },
   { id: 'capsules', name: '顶栏状态胶囊', tag: '显隐控制' },
   { id: 'theme', name: '外观主题风格', tag: '双模高质感' },
-  { id: 'icon', name: '车标与启动项', tag: '图标/首屏' },
-  { id: 'about', name: '关于与更新', tag: '版本/致谢' }
+  { id: 'icon', name: '启动项与关于', tag: '首屏/关于' }
 ];
 
 function toggleCapsuleVisibility(key) {
