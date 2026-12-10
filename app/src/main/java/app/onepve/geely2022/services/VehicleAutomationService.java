@@ -565,7 +565,7 @@ public class VehicleAutomationService extends Service {
      *
      * 为什么不在 onCreate 里直接同步：
      *   上车最初这几十秒，迎宾播报、首次换挡播报都要求「开口即响」。
-     *   此刻去读 assets、写私有目录（25 个文件 404KB），纯属跟第一声抢 CPU 与磁盘。
+     *   此刻去读 assets、写私有目录（24 个 mp3，约 388KB），纯属跟第一声抢 CPU 与磁盘。
      *
      * 触发条件（三者同时满足才动手）：
      *   1. 距服务启动已过 IDLE_VOICE_MIN_UPTIME_MS（120 秒），覆盖迎宾+首次换挡+起步；
@@ -931,10 +931,10 @@ public class VehicleAutomationService extends Service {
 
         // 组闸门：组开关只做拦截，绝不回写子项 —— 车主关掉整组后，
         // 每个子项各自的设置值必须原封不动保留，重新打开即恢复原样。
+        // 引擎盖闸门（voice_gate_hood）由 HoodStateManager 自己读取，不在此处消费。
         boolean gateGear = prefs.getBoolean("voice_gate_gear", true);
         boolean gateMode = prefs.getBoolean("voice_gate_mode", true);
         boolean gateTrunk = prefs.getBoolean("voice_gate_trunk", true);
-        boolean gateHood = prefs.getBoolean("voice_gate_hood", true);
         boolean gateDoorUni = prefs.getBoolean("voice_gate_door_universal", true);
 
         enableDoorFl = PrefUtils.getBoolean(prefs, "voice_enable_door_fl", true);

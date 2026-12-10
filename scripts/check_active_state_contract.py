@@ -9,7 +9,7 @@
 |---|---|---|
 | 1 可选卡片 | 功能开关卡、皮肤卡、四宫格磁贴、引脚分段 | `bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md`（左侧竖条） |
 | 2 分段/页签/小选项 | 播放模式双按钮、油品、三档策略、输出通道 | `bg-car-accent-bg text-car-accent border-2 border-transparent`（淡底填充，**不画边框**） |
-| 3 按钮/动作/状态开关 | 开启↔关闭、试听、确认绑定、导出、屏保测试 | 整圈 `border-2 border-car-accent`（可点语言，允许） |
+| 3 按钮/动作/状态开关 | 开启↔关闭、确认绑定、导出 | 整圈 `border-2 border-car-accent`（可点语言，允许） |
 
 ## 为什么轨 2 也不许整圈
 

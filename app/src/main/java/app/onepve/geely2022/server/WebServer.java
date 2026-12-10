@@ -902,7 +902,7 @@ public class WebServer {
 
         // 【2026-12-07 M3】原实现完全信任客户端的 x-name-resolved 开关：
         //   声明 nameResolved=true 就能跳过同名检测，直接 new RandomAccessFile(targetFile,"rw")
-        //   覆盖车主即将安装的同名 APK / 语音包；chunkOffset 也由客户端任意指定，可在文件内任意位置写。
+        //   覆盖车主即将安装的同名 APK；chunkOffset 也由客户端任意指定，可在文件内任意位置写。
         // 现改为服务端会话表：写入目标只可能是本服务自己新建的 .part 临时文件，
         // 永远碰不到任何已存在的正式文件；偏移量必须严格等于 .part 当前长度（只允许顺序追加）。
         sweepExpiredUploadSessions();
@@ -1105,7 +1105,7 @@ public class WebServer {
 
     // 【2026-12-07 M9】/api/get_tts 与 /api/save_tts 已整条删除。
     // 理由：grep 全工程（assets/、web/、java）确认零调用者 —— 手机端页面与车机界面都不调这两个端点，
-    // 自定义台词本身走的是车机本地设置（toolbox_ui.html + PrefUtils），不经过 8888 端口。
+    // 自定义台词已随语音主题/自定义音频一并下线，8888 端口不再承载任何语音配置。
     // 而这两个端点未鉴权、客户端可控 key 数量、可无限膨胀 SharedPreferences XML，
     // 属于纯粹的攻击面。车主要求「保持代码无冗余」，故直接删掉，不加白名单续命。
 

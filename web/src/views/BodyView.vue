@@ -64,7 +64,7 @@
       />
     </div>
 
-    <!-- Tab 3: 车门语音 — 模式卡(二选一) + 门卡 -->
+    <!-- Tab 2: 车门语音 — 模式卡(二选一) + 门卡 -->
     <div v-if="mountedTabs.door" v-show="activeTab === 'door'" class="flex flex-col space-y-[24px]">
       <!-- 第一层：选播报方式，二选一，不套娃 -->
       <VoiceGroupCard
@@ -103,7 +103,7 @@
       </div>
     </div>
 
-    <!-- Tab: 尾门与引擎盖（v1.8.33.12 合并）——两张卡上下排列，报文观察收成引擎盖卡内小按钮 -->
+    <!-- Tab 3: 尾门与引擎盖（v1.8.33.12 合并）——两张卡上下排列，报文观察收成引擎盖卡内小按钮 -->
     <div v-if="mountedTabs.body" v-show="activeTab === 'body'" class="flex flex-col space-y-4">
       <VoiceGroupCard
         title="电动尾门"
@@ -142,19 +142,18 @@
       </VoiceGroupCard>
     </div>
 
-    <!-- Tab 6: 音乐音源优先级与回退调度 -->
+    <!-- Tab 4: 音乐音源优先级与回退调度 -->
     <div v-if="mountedTabs.media" v-show="activeTab === 'media'" class="flex flex-col space-y-4">
       <AudioView :active="activeTab === 'media'" />
     </div>
 
-    <!-- 二级向导弹窗挂载（保持向后兼容与 CI 完整性） -->
   </div>
 </template>
 
 <script setup>
 // ============================================================================
 // BodyView — 车载声音与智能播报控制中枢
-// 架构全景压平：换挡 / 模式 / 车门合并 / 车门分门 / 尾门 独立 Tab 直达，首屏卡片整卡即开关
+// 架构全景压平：四个页签（换挡与驾驶模式 / 车门 / 尾门与引擎盖 / 音源），首屏卡片整卡即开关
 // ============================================================================
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { store, bridge, showToast, openModal } from '../store';
@@ -191,7 +190,7 @@ function setDoorMode(isUniversal) {
 }
 
 
-// 四个批量开关统一走组闸门（toggleGearAll / toggleModeAll / toggleDoorAll / toggleTrunkAll），
+// 六个组闸门开关统一走 setGroupAll（换挡 / 驾驶模式 / 车门合并 / 车门分门 / 尾门 / 引擎盖），
 // 只翻闸门、不回写子项。旧的实现把组内每个键逐个写成同一个值，会把车主调好的
 // 「只播 D 挡、不播 N 挡」一键抹成全开/全关 —— 已随本次清理彻底移除。
 function toggleVoiceMasterSwitch() {

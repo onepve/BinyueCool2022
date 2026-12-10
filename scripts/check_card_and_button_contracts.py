@@ -332,7 +332,7 @@ CARD_BUTTON_CONTRACTS = [
     # 8. 【语音播报卡片】
     # ==========================================
     (
-        "语音包定制卡片", "车载蓝牙活跃免打断硬件混音锁死 (防 Ducking 忽大忽小与 AVRCP 掐断)",
+        "语音播报播放器", "车载蓝牙活跃免打断硬件混音锁死 (防 Ducking 忽大忽小与 AVRCP 掐断)",
         os.path.join(JAVA_BASE, "utils/VehicleVoicePlayer.java"),
         "private void requestAudioFocus",
         [r"isBluetoothChannelActive", r"bypassing requestAudioFocus"],

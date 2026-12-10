@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 吉利智驾 全场景 HMI 界面与全量弹窗向导端到端自动化视觉巡检与错位审计
-遍历 8 大主功能视图 + 17 大二级/三级弹窗向导，检测：
+遍历 8 大主功能视图 + 11 个二级/三级弹窗向导，检测：
 1. 左右双列网格等高对齐（高度差 <= 2px）
 2. 底部操作按钮基线绝对对齐（Y 坐标差 <= 2px）
 3. 纵向元素间距安全防线（分割线与大按钮间距 >= 16px）
@@ -132,7 +132,7 @@ async def run_audit():
     total_violations = []
 
     async with websockets.connect(ws_url, max_size=32 * 1024 * 1024, ping_interval=None) as _first_ws:
-        # CDP 长连接在连续截图 17+ 个弹窗后会被内核断掉（ConnectionClosedError: no close frame）。
+        # CDP 长连接在连续截图 11 个弹窗后会被内核断掉（ConnectionClosedError: no close frame）。
         # 这里统一走 _rpc：断线自动重连并对同一请求重投递，请求 id 自增避免串回复。
         _st = {"ws": _first_ws, "id": 0}
 
@@ -279,7 +279,6 @@ async def run_audit():
             ("rabbitInstall", "免卡兔子向导"),
             ("update", "版本更新提示"),
             ("log", "运行日志查看"),
-            ("otaCapture", "抓OTA固件向导"),
             ("cleanDownload", "清理下载目录")
         ]
 
@@ -303,7 +302,6 @@ async def run_audit():
                 else if ('{m_key}' === 'dialer') store.modals.dialer = true;
                 else if ('{m_key}' === 'rabbitInstall') store.modals.rabbitInstall = true;
                 else if ('{m_key}' === 'log') store.modals.log = true;
-                else if ('{m_key}' === 'otaCapture') store.modals.otaCapture = true;
                 else if ('{m_key}' === 'cleanDownload') store.modals.cleanDownload = true;
                 else if ('{m_key}' === 'update') {{
                     if (window.forceShowUpdateModal) {{
@@ -379,7 +377,7 @@ async def run_audit():
                 print(f"  - {v[0]}: {v[1]}")
             sys.exit(1)
         else:
-            print(f"[SUCCESS] 8 大主视图 + 17 大二级/三级弹窗向导全量审计 100% PASS！零错位、零越界、零贴脸！")
+            print(f"[SUCCESS] 8 大主视图 + 11 个二级/三级弹窗向导全量审计 100% PASS！零错位、零越界、零贴脸！")
             sys.exit(0)
 
 if __name__ == "__main__":

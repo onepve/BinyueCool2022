@@ -5,7 +5,7 @@
 
 背景（实测教训）：
   过去 VehicleVoicePlayer 构造时就 extractAssetsAsync()，
-  等于「点火开机第一刻」就去读 assets、写私有目录（25 个文件 404KB）。
+  等于「点火开机第一刻」就去读 assets、写私有目录（24 个 mp3，约 388KB）。
   而刚上车那几十秒正是迎宾播报、首次换挡播报要求「开口即响」的时刻，
   此时抢 CPU 与磁盘 IO，直接把第一声播报拖慢（实测首次 D 挡播报迟 4 秒以上）。
 
@@ -109,7 +109,7 @@ def check_version_shortcircuit():
             FAILS.append(
                 f"versionChanged 的判据不成立：versionChanged = {expr.strip()}\n"
                 "  必须使用 「code != lastCode」 这类真实版本号比对。\n"
-                "  写成 true 或写成不含 lastCode 的表达式，等于每次启动都全量覆盖 25 个语音文件。"
+                "  写成 true 或写成不含 lastCode 的表达式，等于每次启动都全量覆盖全部语音文件。"
             )
         if not re.search(r"targetVoiceVer\s*!=\s*lastVoiceVer|lastVoiceVer\s*!=\s*targetVoiceVer", expr):
             FAILS.append(

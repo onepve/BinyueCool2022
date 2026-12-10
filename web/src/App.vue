@@ -24,7 +24,7 @@
         <!-- 1. 行车联动 (集成方向盘按键 + 360联动 + 车速大灯 + 网络外设) -->
         <LinkView v-if="mountedViews.link" ref="elLink" :class="pageClass(['link', 'wheel'])" />
 
-        <!-- 2. 车载声音 (集成换挡/模式播报 + 车门/尾门开闭 + 音源优先级 + 语音包) -->
+        <!-- 2. 车载声音 (换挡与驾驶模式播报 + 车门/尾门开闭 + 音源优先级) -->
         <BodyView v-if="mountedViews.body" ref="elBody" :class="pageClass(['body', 'audio'])" />
 
         <!-- 3. 行程油耗 (实时油价日历 + 单次行程油耗 + 智能加油账本) -->
@@ -502,7 +502,7 @@ html.light {
 
 /* 换肤瞬间的过渡暂停（由 theme/themes.js 的 applyTheme 加上、下一帧摘掉）。
    只在这一瞬间关闭过渡，平时卡片/按钮的 hover、active 手感完全不受影响。
- 必须用 !important：Tailwind 工具类（/ ）优先级高于普通选择器。 */
+   必须用 !important：Tailwind 工具类选择器优先级高于普通选择器。 */
 .tb-no-transition,
 .tb-no-transition *,
 .tb-no-transition *::before,
@@ -578,7 +578,8 @@ html.light .bg-car-card {
 
 /* 夜间：卡片必须比背景亮才有浮起感。
    纯黑底压纯深卡会糊成一片平，实测需要卡面比背景高 +10~15 的亮度。
-   再补一层近距离硬影（老内核多层 box-shadow 正常叠加），让卡片真正“离地”。 */
+   三层阴影：主投影 + 顶部内高光 + 底部内暗角（老内核多层 box-shadow 正常叠加）。
+   1.0.21 起由五层减到三层，原「近距离硬影」那一层已删，此处不再提及。 */
 html:not(.light) .bg-car-card {
   background-image:
     linear-gradient(180deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, .05) 44%, rgba(255, 255, 255, 0) 72%);
@@ -684,7 +685,7 @@ html:not(.light) .bg-car-card::after {
    - 三轨都不做环绕流光/跑马灯/亮爆快闪 —— 全站同时跑 = 光污染。
    - 老内核 Chrome 66 约束：禁用 conic-gradient / @property / filter:blur。
    反馈只用 transition 不用 keyframes —— 动画会在元素挂载时自播一次，
-   切 Tab 整页卡片重挂载就会全页闪，这是必须避免的回归。
+   新挂载的卡片一出现就自播一遍就会闪，这是必须避免的回归。
    门禁：scripts/check_active_state_contract.py（可选卡片整圈 = FAIL）。 */
 
 /* ---- 卡片本体：只负责边框色，不挂动画（保护正文可读性）----

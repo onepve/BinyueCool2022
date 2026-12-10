@@ -558,7 +558,7 @@ function startPolling() {
   // 车机铁律：bridge.call 是同步的 @JavascriptInterface，JS 线程会被它整段阻塞。
   // 打开瞬间同步连读（模块开关 + WiFi + 诊断包元数据 + 300 行日志）会让弹窗卡半秒才出来，
   // 实测 1.0.17 出现 426ms / 首帧 513ms。所以这里先让画面出来，重活延后一拍，
-  // 做法与「换声音」错开扫描一致。轮询间隔不变。
+  // 做法与二维码、应用选择三个弹窗的延后扫描一致。轮询间隔不变（3 秒）。
   openDeferTimer = setTimeout(() => {
     openDeferTimer = null;
     loadModuleSwitches();

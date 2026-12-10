@@ -82,7 +82,8 @@ public class StorageOps {
                     String lower = file.getName().toLowerCase();
                     boolean isVoiceProtected = file.isDirectory() && (lower.contains("语音") || lower.contains("voice") || lower.contains("audio") || lower.contains("sound"));
                     if (isVoiceProtected) {
-                        // 语音素材专属保护白名单，清理下载目录时永久跳过，防止误删用户自定义音频源素材
+                        // 音频素材保护白名单：目录名带 语音/voice/audio/sound 的一律跳过清理，
+                        // 防止误删车主自己放进下载目录的音频文件（自定义音频功能已下线，此保护仍保留）
                         continue;
                     }
                     if (mode == 1) {

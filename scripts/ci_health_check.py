@@ -4,17 +4,26 @@
 CI Health Gate for Geely2022 (Geely2022)
 Architecture: Vite + Vue 3 + Tailwind CSS + Android Java Native JSBridge
 
-10 Comprehensive Gates:
-1. Java Static Symbol & Log Integrity Gate (TAG, imports, helper methods)
-2. Mobile Fast-Transfer Web AST & Syntax Gate (mobile_web.html parsed via Node.js AST)
-3. Android 9 Chromium 68 Full-Spectrum Layout Gate (Zero flex gap, zero bare inset-0)
-4. Modal Layering & z-index Gate (ConfirmModal z-[9999] elevation)
-5. Cockpit Color, Contrast & Tombstone Aesthetics Gate (Zero tombstone buttons, adaptive inputs)
-6. Vehicle Touch Touchpoint & Button Text Overflow Gate (Minimum touch height, single-line protection)
-7. Voice Audio Asset Completeness Gate (100% referenced mp3s physically exist in assets/audio/)
-8. Steering Wheel Action Full-Chain Closure Gate (WheelView actions handled in SteeringWheelKeyManager)
-9. Full-Stack State & JSBridge Contract Gate (Store keys, Bridge methods, Modal imports)
-10. Cloud CDN Assets & Dual-Track Version Gate (HEAD link verification, build.gradle consistency)
+门禁分两类，共 36 项（以 log_step 实际调用数为准）：
+
+一、通用健康检查（早期 10 项，沿用原有编号 1~10）：
+1. Java 静态符号与日志完整性（TAG、import、helper 方法）
+2. 前端产物的 Web AST 与语法检查
+3. 老内核全屏布局（零 flex gap、零裸 inset-0）
+4. 弹窗层级与 z-index
+5. 座舱配色、对比度与墓碑按钮
+6. 车规触控热区与按钮文字溢出
+7. 语音音频资产完整性（引用的 mp3 必须真实存在于 assets/audio/）
+8. 方控动作全链路闭合（WheelView 动作必须在 SteeringWheelKeyManager 有处理）
+9. 全栈状态与 JSBridge 契约（store 键、bridge 方法、弹窗 import）
+10. 版本号与云端商店资产
+
+二、下线功能防回潮检查（编号 11 起，持续追加）：
+凡已按车主决策下线的功能，都在这里设反向断言——
+出现即 FAIL，防止有人「看着代码没用」又加回来。
+
+此处刻意不逐条罗列：新增门禁时清单会立刻过期。
+要准确清单直接数 log_step( 调用。
 """
 
 import json
@@ -251,9 +260,8 @@ for root, _, files in os.walk(WEB_SRC_DIR):
                 # 排除状态栏顶部 TopBar 小药丸按钮
                 if "TopBar" in fn:
                     continue
-                # 排除蓝牙全声道调试探针微型胶囊试听按钮
-                if "AudioChannelDebugModal" in fn and ("playChannel" in b or "switchSource" in b or "testVoice" in b or "forceActivate" in b):
-                    continue
+                # （原「排除蓝牙全声道调试探针 AudioChannelDebugModal 试听按钮」的分支已删：
+                #   该调试弹窗早已随音频调试能力下线，文件不存在，这个排除永远命中不了。）
                 # 主视图页面（views/）中的操作按钮，严禁缺少显式车规高度 (>=50px)
                 if os.path.basename(root) == "views":
                     # 排除方控滑块等微型胶囊预设
@@ -461,9 +469,10 @@ else:
 
 
 # ----------------------------------------------------------------------
-# 10. Cloud CDN Assets & Dual-Track Version Gate
+# 10. 版本号与云端商店资产门禁
 # ----------------------------------------------------------------------
-log_step("10. Checking Cloud CDN Assets & Dual-Track Version Gate")
+# （原名 Dual-Track 双轨版本门禁；测试版 beta 通道已整体删除，现在只剩正式版一条轨道。）
+log_step("10. Checking Version & Cloud Store Assets")
 with open(BUILD_GRADLE_PATH, "r", encoding="utf-8") as f:
     gradle_content = f.read()
 v_code = re.search(r'versionCode\s+([0-9]+)', gradle_content)
@@ -783,7 +792,8 @@ if "g in gestureList" in wv_code:
 if "applyRecommendedPreset" in wv_code or "方控按键一键快速配置" in wv_code:
     reg_violations.append("WheelView.vue 仍残留已下线的「方控按键一键快速配置」卡片！")
 
-# 16.3 检查车身监控引擎（HAL 实验通道已下线）与倒车音量滑块
+# 16.3 检查车身监控引擎（HAL 实验通道已下线）
+# （此处只做 HAL 双轨实验的反向校验；本节不涉及倒车音量滑块，那一项早已随功能下线删除。）
 # （车身「原厂 HAL / CarService 直通」双轨实验通道已按车主指令下线：
 #   该车机固件未授予平台签名，CarService 无法连接，只会产出失败日志；
 #   档位统一以 MCU 串口报文为唯一权威源，故此处改为反向校验，防被误加回来）
@@ -834,7 +844,7 @@ if "countdownLeft" not in cm_code or "请仔细阅读" not in cm_code:
 with open(body_view_path, "r", encoding="utf-8") as f:
     bv_full_code = f.read()
 
-# 四大场景语音计划已收敛为固定常驻卡片（无动态「添加」按钮），断言改为校验独立开关函数与二级向导弹窗挂载
+# 四大场景语音计划已收敛为固定常驻卡片（无动态「添加」按钮）。
 # 四个二级向导（Gear/Mode/Door/Trunk ConfigModal）自 1.0.19 起 v-if 恒为 false、
 # 没有任何打开入口，属死代码；本轮随语音主题/自定义音频能力一并物理删除。
 for dead_modal in ["GearConfigModal", "ModeConfigModal", "DoorConfigModal", "TrunkConfigModal",
@@ -1096,7 +1106,7 @@ if os.path.exists(audit_script):
             if res.returncode != 0:
                 hmi_violations.append(f"自动化视觉巡检失败:\n{res.stdout}\n{res.stderr}")
             else:
-                print("[PASS] 自动化视觉巡检探针：8 大主视图 + 17 大二级/三级弹窗向导 100% 几何对齐与视口合规！")
+                print("[PASS] 自动化视觉巡检探针：8 大主视图 + 11 个二级/三级弹窗向导 100% 几何对齐与视口合规！")
         except Exception as e:
             hmi_violations.append(f"自动化视觉巡检探针执行异常: {e}")
     else:

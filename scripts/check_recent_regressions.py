@@ -226,7 +226,7 @@ def ui_border_density_contract(files):
     if 'w-[4px] bg-car-accent' not in feat:
         out.append('ui-featurecard-no-gold-frame')
 
-    # 5.5) 「车载声音」页二级 Tab 只许 5 个且名称固定（v1.8.33.12 合并后锁死）。
+    # 5.5) 「车载声音」页二级 Tab 只许 4 个且名称固定（v1.8.33.12 合并后锁死）。
     #      换挡与驾驶模式合并、尾门与引擎盖合并、报文观察收进卡脚，是车主明确确认的拓扑。
     #      有人凭「看起来挤」把 Tab 拆回去，就是又要把车门卡挤到屏幕外，必须拦。
     body = of('web/src/views/BodyView.vue')
@@ -319,7 +319,7 @@ def evaluate(files):
     # 2026-12-09 车主决定：弹窗过渡动画全部去掉。
     # 全屏遮罩 1920×720 做 0.2s 透明度渐变，每帧整屏重新混合，车机掉帧。
     # 视频逐帧实测开合只用 1~2 帧、中间无过渡帧，说明动画被压成硬切却仍付掉帧代价。
-    # 遮罩渐变与卡片缩放动画一律禁止回归（全部 23 个弹窗共用这一个组件）。
+    # 遮罩渐变与卡片缩放动画一律禁止回归（现有 20 个弹窗共用这一个组件）。
     mw = clean(files.get('web/src/components/modals/ModalWrapper.vue', ''))
     if re.search(r'modal-backdrop-fade|modalCardIn|modalCardOut|@keyframes\s+modalCard', mw):
         failures.append('modal-transition-banned')
@@ -362,8 +362,9 @@ def evaluate(files):
         if path.startswith('web/src/') and path.endswith('.vue'):
             if re.search(r'<transition\b', text):
                 failures.append(f'ui-transition-wrapper-banned:{path}')
-    # 换肤瞬间必须闸住逐属性过渡：102 张卡片同时补间 box-shadow/border-color，
+    # 换肤瞬间必须闸住逐属性过渡：上百张卡片与按钮底座同时补间 box-shadow/border-color，
     # 中间那几帧就是车主说的「很虚的框框，然后突然又消失」。
+    # （卡片本体的 .18s 过渡已于 1.0.21 删除，此闸现在守的是按钮底座等处将来新增的过渡。）
     if not re.search(r'NO_TRANSITION_CLASS|tb-no-transition', themes_js):
         failures.append('theme-switch-no-transition-gate-missing')
     app_vue = files.get('web/src/App.vue', '')

@@ -52,8 +52,7 @@ _m2[JAVA+'services/VehicleAutomationService.java']=(
     +_src2[_o2+1:])
 results.append({'id':'screen-no-reset',
                 'caught':'screen-no-reset' in evaluate(_m2)})
-# 换肤/切页签流畅度：把三条修复分别回退，必须被拦下
-# 亮度调节已彻底拔除：把三种回归写法分别塞回去，必须全部被拦下
+# 亮度调节已彻底拔除：把四种回归写法分别塞回去，必须全部被拦下
 _m=dict(files); _m['web/src/theme/themes.js']=files['web/src/theme/themes.js'].replace(
     'function loadSaved()','function loadSaved(){document.documentElement.style.filter="brightness(0.88)";')
 results.append({'id':'theme-root-filter-banned','caught':'theme-root-filter-banned' in evaluate(_m)})

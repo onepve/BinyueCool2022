@@ -405,7 +405,7 @@ if re.search(r"\.bg-car-(?:card|item)\.border-car-accent\s*,\s*\n"
              app_src):
     fail(
         "卡片激活态挂了 animation —— CSS 动画在元素挂载时自动播一次，"
-        "切 Tab 整页卡片重挂载会全页闪一下（用户明确否决的光污染）。"
+        "新挂载的卡片一出现就自播一遍会闪一下（用户明确否决的光污染）。"
         "反馈只能用 transition。"
     )
 
