@@ -129,6 +129,22 @@ mutated=dict(files);mutated['scripts/ci_health_check.py']=files['scripts/ci_heal
     'failures.append((url, str(err)))\n    if failures:\n        passed = False'
 )
 results.append({'id':'ci-store-probe-non-blocking','caught':'ci-store-probe-non-blocking' in evaluate(mutated)})
+
+# 11 连击隐藏入口与方控双击/长按、屏保测试按钮均已被车主定案删除：把任一处改回去必须被拦下。
+_m=dict(files); _m['web/src/components/modals/AboutModal.vue']=files['web/src/components/modals/AboutModal.vue'].replace(
+ 'const displayVersion = computed(',
+ 'function handleVersionClick(){ localStorage.setItem("geely_tester_unlocked","true"); }\nconst displayVersion = computed(',1)
+results.append({'id':'about-hidden-unlock-removed',
+                'caught':any(f.startswith('about-hidden-unlock-removed') for f in evaluate(_m))})
+_m=dict(files); _m['web/src/composables/useWheelGesture.js']=files['web/src/composables/useWheelGesture.js'].replace(
+ 'function isCustomApp(',
+ "const gestureList = [{id:'single'},{id:'double'},{id:'long'}];\nfunction isCustomApp(",1)
+results.append({'id':'wheel-gesture-single-only',
+                'caught':any(f.startswith('wheel-gesture-single-only') for f in evaluate(_m))})
+_m=dict(files); _m['web/src/views/FloatingView.vue']=files['web/src/views/FloatingView.vue'].replace(
+ 'grid-cols-3">','grid-cols-3"><button><span>屏保测试</span></button>',1)
+results.append({'id':'screensaver-test-button-removed',
+                'caught':'screensaver-test-button-removed' in evaluate(_m)})
 print(json.dumps(results,ensure_ascii=False,indent=2))
 assert all(r['caught'] for r in results), 'Some mutations escaped'
 print(f'PASS {len(results)}/{len(results)} targeted mutations rejected')

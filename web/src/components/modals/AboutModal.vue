@@ -17,14 +17,11 @@
     </template>
 
     <div class="flex flex-col space-y-3.5">
-      <!-- 品牌、版本与 5 连击彩蛋区域 (极简精致，高度缩减，释放视口空间) -->
+      <!-- 品牌与版本区域 (极简精致，高度缩减，释放视口空间) -->
       <div class="py-3.5 px-5 rounded-2xl bg-car-item border-2 border-car-border flex flex-col items-center justify-center text-center shadow-md relative">
         <div class="flex items-center space-x-3 mb-1">
           <span class="text-[25px] font-black text-car-text">缤越COOL (BinyueCool2022)</span>
-          <span 
-            @click="handleVersionClick"
-class="text-[14px] px-3 py-1 rounded-full bg-car-card text-car-text font-black border border-car-border cursor-pointer hover:border-car-border-light shadow-sm select-none"
-          >
+          <span class="text-[14px] px-3 py-1 rounded-full bg-car-card text-car-text font-black border border-car-border shadow-sm select-none">
             v{{ displayVersion }}
           </span>
         </div>
@@ -33,10 +30,6 @@ class="text-[14px] px-3 py-1 rounded-full bg-car-card text-car-text font-black b
           吉利缤越 COOL 2022 款专车打造，只在本车型开发与实测
         </span>
       </div>
-
-      <!-- 【2026-12-10 已删除】内测特权卡片（通道切换大按钮 + 测试通道说明 + 检查测试通道更新按钮）
-           车主定案：自用软件不需要测试发版通道，一律正式版。11 连击隐藏解锁本身保留，
-           它现在只解锁「高级定制手势」，不再牵连任何发版通道。 -->
 
       <!-- 永久免费承诺与安全免责底线 (原开屏说明完整常驻收纳) -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -132,10 +125,6 @@ import rewardQrImg from '../../assets/img_reward_code.webp';
 import { store, bridge, closeModal, showToast } from '../../store';
 
 const autoCheckUpdateEnabled = ref(localStorage.getItem('geely_auto_check_update') !== 'false');
-const isTester = ref(localStorage.getItem('geely_tester_unlocked') === 'true');
-
-let versionClickCount = 0;
-let lastVersionClickTime = 0;
 
 const displayVersion = computed(() => store.deviceInfo.version || __APP_VERSION__);
 
@@ -183,28 +172,6 @@ watch(
   () => [store.deviceInfo.screen_size, store.deviceInfo.screen_real_size, store.deviceInfo.screen_density, store.deviceInfo.screen_app_bounds],
   () => { applyScreenInfo(store.deviceInfo || {}); }
 );
-
-function handleVersionClick() {
-  const now = Date.now();
-  if (now - lastVersionClickTime > 2000) {
-    versionClickCount = 0;
-  }
-  lastVersionClickTime = now;
-  versionClickCount++;
-
-  const REMAIN_THRESHOLD = 5;
-  const NEED_TOTAL = 11;
-  if (versionClickCount >= NEED_TOTAL) {
-    versionClickCount = 0;
-    isTester.value = true;
-    store.isTester = true;
-    localStorage.setItem('geely_tester_unlocked', 'true');
-    showToast('👑 恭喜解锁内测特权！已开启高级定制手势', 'success');
-  } else if (versionClickCount >= NEED_TOTAL - REMAIN_THRESHOLD) {
-    const left = NEED_TOTAL - versionClickCount;
-    showToast(`再点击 ${left} 次解锁内测特权`);
-  }
-}
 
 function checkUpdate() {
   window._manualCheckUpdateActive = true;

@@ -1,4 +1,3 @@
-import { computed } from 'vue';
 import { store, bridge, showToast, openModal } from '../store';
 
 // 方控按键手势映射共享逻辑（WheelView 与 WheelGestureCard 共用，单一真源）
@@ -54,22 +53,8 @@ function getActionOptions(keyName) {
 }
 
 export function useWheelGesture() {
-  // 仅当在「关于」连续点击版本号 11 次解锁内测特权后才展示双击/长按。
-  // 【2026-12-10】原先还并联了「测试发版通道开启」这一个条件，通道已整体删除，
-  // 现在只看内测特权一项；功能本身一个不少。
-  const isTesterUnlocked = computed(() => localStorage.getItem('geely_tester_unlocked') === 'true');
-
-  const gestureList = computed(() => {
-    const list = [
-      { id: 'single', name: '单击', shortName: '单击' }
-    ];
-    if (isTesterUnlocked.value) {
-      list.push({ id: 'double', name: '双击', shortName: '双击' });
-      const sec = parseFloat(((store.vehicleAuto.wheel_long_press_ms || 1500) / 1000).toFixed(1));
-      list.push({ id: 'long', name: `长按 (${sec}s)`, shortName: `长按${sec}s` });
-    }
-    return list;
-  });
+  // 【2026-12-10】方控只保留单击：原「双击 / 长按」手势选项随 11 连击隐藏入口一并删除
+  //（底层从未实现双击/长按判定，按键按下即执行单击动作，界面配了也不会生效）。
 
   function isCustomApp(actionVal) {
     return typeof actionVal === 'string' && actionVal.startsWith('app:');
@@ -120,11 +105,10 @@ export function useWheelGesture() {
       store.vehicleAuto[`wheel_action_${key}`] = act;
     }
     bridge.call('setWheelGestureAction', key, gesture, act);
-    showToast(`已映射 [${gesture === 'single' ? '单击' : (gesture === 'double' ? '双击' : '长按')}] -> ${getActionName(act)}`);
+    showToast(`已映射 [单击] -> ${getActionName(act)}`);
   }
 
   return {
-    gestureList,
     isCustomApp,
     getCustomAppName,
     openAppSelectModal,

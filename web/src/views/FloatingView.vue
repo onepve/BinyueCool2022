@@ -134,8 +134,8 @@
             </div>
           </div>
 
-          <!-- 3 档触发策略单选 + 测试屏保 -->
-          <div :class="['grid gap-2 w-full pt-1', isTesterUnlocked ? 'grid-cols-4' : 'grid-cols-3']">
+          <!-- 3 档触发策略单选 -->
+          <div class="grid gap-2 w-full pt-1 grid-cols-3">
             <button
               v-for="p in ssPolicyOptions"
               :key="p.value"
@@ -151,14 +151,6 @@
               <span>{{ p.label }}</span>
             </button>
 
-            <!-- 独立测试屏保动作按钮 -->
-            <button
-              v-if="isTesterUnlocked"
-              @click="testScreensaver"
- class="h-[50px] px-1 rounded-xl border-2 border-car-accent bg-car-item text-car-accent hover:border-car-accent active:scale-[0.99] font-black text-[14px] cursor-pointer shadow-md flex items-center justify-center whitespace-nowrap"
-            >
-              <span>屏保测试</span>
-            </button>
           </div>
         </div>
 
@@ -224,10 +216,6 @@ const ssPolicyOptions = [
   { value: 'avoid_navi', label: '避让导航' }
 ];
 
-// 【2026-12-10】原为「版本号含 beta 或测试通道开启」才露出「屏保测试」按钮。
-// 测试发版通道已整体删除，改由「关于」连点版本号 11 次解锁的内测特权单独控制，
-// 功能本身一个不少，只是入口不再与发版通道绑定。
-const isTesterUnlocked = computed(() => localStorage.getItem('geely_tester_unlocked') === 'true');
 const ssUsageAccess = ref(false);
 const ssChannel = ref('未启动');
 const ssFailReason = ref('');
@@ -299,11 +287,6 @@ function toggleHomeOnly() {
 function openUsageAccess() {
   bridge.call('openUsageAccessSettings');
   showToast('正在打开权限设置...');
-}
-
-function testScreensaver() {
-  bridge.call('triggerScreenSaverNow');
-  showToast('正在启动屏幕保护...');
 }
 
 function fetchScreensaverState() {

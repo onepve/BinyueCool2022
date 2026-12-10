@@ -117,14 +117,6 @@ export const store = reactive({
     themeCenterLaunched: false
   },
   
-  // 顶栏状态
-  isTester: (() => {
-    try {
-      return localStorage.getItem('geely_tester_unlocked') === 'true';
-    } catch (e) {
-      return false;
-    }
-  })(),
   deviceInfo: {
     whitelist: true,
     multimedia_frozen: false,

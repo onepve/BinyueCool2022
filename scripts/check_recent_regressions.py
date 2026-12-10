@@ -409,8 +409,10 @@ def evaluate(files):
         failures.append('helpdot-no-click-stop')
     if not re.search(r'<HelpDot\s+@click="openFloatingHelp"', floating_vue) or not re.search(r'<HelpDot\s+@click="openScreensaverHelp"', floating_vue):
         failures.append('helpdot-click-bound')
-    if re.search(r'立即测试屏保效果', floating_vue) or not re.search(r'<span>屏保测试</span>', floating_vue):
-        failures.append('screensaver-test-button-clean')
+    # 车主 2026-12-10 定案：「屏保测试」按钮随 11 连击隐藏入口一并删除（屏保本身有开关与延时设置，
+    # 闲置到点自己会启动）。本门禁随之反转为「按钮不得复现」，防止以后又被加回来。
+    if re.search(r'屏保测试|立即测试屏保效果|testScreensaver|isTesterUnlocked', floating_vue):
+        failures.append('screensaver-test-button-removed')
     mweb = files.get('app/src/main/assets/mobile_web.html', '')
     if re.search(r'accept=[\'"][^\'"]*apk[^\'"]*[\'"]', mweb):
         failures.append('mobile-web-unrestricted-transfer')
@@ -462,6 +464,16 @@ def evaluate(files):
     failures.extend(log_slice_contract(utils_src))
     failures.extend(ui_border_density_contract(files))
     failures.extend(dropdown_mutex_contract(files))
+    # 车主 2026-12-10 定案：「关于」页 11 连击隐藏入口及其解锁的两个功能整体删除
+    #（方控双击/长按是从未实现的空壳、屏保测试按钮另有开关与延时设置）。禁止任何形式复现。
+    about_vue = files.get('web/src/components/modals/AboutModal.vue', '')
+    gesture_js = files.get('web/src/composables/useWheelGesture.js', '')
+    for pat in (r'handleVersionClick', r'geely_tester_unlocked', r'内测特权', r'versionClickCount'):
+        if re.search(pat, about_vue):
+            failures.append('about-hidden-unlock-removed:' + pat)
+    for pat in (r'gestureList', r"id: 'double'", r"id: 'long'", r'isTesterUnlocked'):
+        if re.search(pat, gesture_js):
+            failures.append('wheel-gesture-single-only:' + pat)
     return failures
 
 
