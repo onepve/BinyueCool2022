@@ -31,6 +31,7 @@
                 <span>{{ prov }}</span>
               </button>
             </div>
+            <span v-if="!store.oilPrice.favProvinces || store.oilPrice.favProvinces.length === 0" class="text-[13.5px] text-car-sub font-bold whitespace-nowrap">未收藏 · 选好省份后点右侧「收藏当前」</span>
           </div>
 
           <!-- 右侧动作：收藏当前 / 展开更多 / 刷新 -->

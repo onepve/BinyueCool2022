@@ -315,7 +315,7 @@ export const store = reactive({
           }
         }
       } catch (e) {}
-      return ['北京'];
+      return [];
     })(),
     nextAdjustment: (() => {
       try {
@@ -441,10 +441,6 @@ export function toggleOilFavProvince(prov) {
   const list = [...store.oilPrice.favProvinces];
   const idx = list.indexOf(prov);
   if (idx >= 0) {
-    if (list.length <= 1) {
-      showToast('至少保留 1 个常用省份', 'warn');
-      return;
-    }
     list.splice(idx, 1);
     showToast(`已将 ${prov} 移出常用省份`, 'info');
     // 取消收藏项若为当前预览地区，则自动切至剩余常用省份第一位
