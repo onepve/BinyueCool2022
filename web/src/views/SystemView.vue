@@ -16,14 +16,14 @@
           <div class="flex flex-col space-y-3">
             <div class="flex items-center justify-between pb-3 border-b border-car-border">
               <div class="flex items-center space-x-2.5">
- <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">运行与守护日志</span>
+ <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">运行记录与问题排查</span>
                 <HelpDot @click="openModal('confirm', {
-                  title: '【功能指南】运行与守护日志',
+                  title: '【功能指南】运行记录与问题排查',
                   desc: '1. 运行记录：\n自动记录车门、挡位、方向盘按键等状态，遇到功能异常时可一键导出给作者排查。\n\n2. 隐私安全保护：\n日志导出时会自动抹除车牌、手机号、行车轨迹等敏感信息，充分保护车主隐私。\n\n3. 不占存储：\n平时仅保存在临时运行内存中，不占车机存储空间，重启后自动释放。',
                   tip: '日常无需理会，只有在排查问题时按需导出即可。',
                   showCancel: false,
                   confirmText: '我知道了'
-                })" title="查看运行与守护日志说明" />
+                })" title="查看运行记录说明" />
               </div>
               <span class="text-[12.5px] font-extrabold px-3 py-1 rounded-xl bg-car-item border border-car-border text-car-accent flex items-center space-x-1.5">
                 <span>点击查看</span>
@@ -31,17 +31,17 @@
               </span>
             </div>
             <div class="text-[13.5px] text-car-sub font-bold leading-relaxed">
-              实时采集挡位、方控按键与车身底盘信号，自动脱敏保护车主隐私；遇到功能异常时支持一键导出排查。
+              助手在后台记下车门、挡位、方向盘按键的状态，功能不正常时导出给作者排查；车架号、手机号这些隐私会自动抹掉。
             </div>
           </div>
 
           <div class="mt-3 pt-4 border-t border-car-border flex items-center justify-between">
             <div class="flex items-center text-[13.5px] text-emerald-400 font-extrabold">
               <StatusDot class="mr-2" size="sm" color="ok" :glow-px="6" />
-              <span>内存循环缓存 · 重启自动清空</span>
+              <span>不占车机存储 · 重启自动清空</span>
             </div>
             <span class="text-[14px] font-black text-car-accent group-hover:underline">
-              进入守护日志 ➔
+              查看运行记录 ➔
             </span>
           </div>
         </div>
@@ -60,24 +60,24 @@
           <div class="flex flex-col space-y-3">
             <div class="flex items-center justify-between pb-3 border-b border-car-border">
               <div class="flex items-center space-x-2.5">
- <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">开机自启静默守护</span>
+ <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">打火自动启动助手</span>
                 <HelpDot @click="openModal('confirm', {
-                  title: '【功能指南】工具箱开机自启动与后台守护',
+                  title: '【功能指南】打火自动启动助手',
                   desc: '1. 开机后台自启：\n车辆打火通电后，工具箱自动在后台安静启动，让各项自动化联动功能上车就能直接用。\n\n2. 关闭说明：\n关闭后车辆通电将不再自启工具箱，完全不占用后台资源；仅在您桌面主动打开时运行。\n\n3. 推荐常开：\n默认保持常开，确保上车后一切功能运转顺畅。',
                   tip: '这是自动化功能的基础开关，可按需开启或关闭。',
                   showCancel: false,
                   confirmText: '我知道了'
-                })" title="查看开机自启守护说明" />
+                })" title="查看自动启动说明" />
               </div>
               <div class="flex items-center space-x-2">
                 <StatusDot size="sm" :color="store.deviceInfo.autostart ? 'ok' : 'off'" :glow="store.deviceInfo.autostart" :glow-px="store.deviceInfo.autostart ? 6 : 0" />
                 <span :class="['font-black text-[13.5px]', store.deviceInfo.autostart ? 'text-car-text' : 'text-car-sub']">
-                  {{ store.deviceInfo.autostart ? '已开启守护' : '已关闭守护' }}
+                  {{ store.deviceInfo.autostart ? '已开启' : '已关闭' }}
                 </span>
               </div>
             </div>
             <div class="text-[13.5px] text-car-sub font-bold leading-relaxed">
-              打火通电静默运行，各项车身自动化联动与方控映射上车即用；关闭后完全不占用后台资源。
+              车一通电，助手自己在后台启动，车门、挡位、方向盘按键这些自动功能上车就能用。关掉后这些功能全部停摆。
             </div>
           </div>
 
@@ -86,7 +86,7 @@
               点卡片任意位置切换
             </span>
             <span class="text-[14px] font-black text-car-accent group-hover:underline">
-              {{ store.deviceInfo.autostart ? '守护运行中 ➔' : '点击开启守护 ➔' }}
+              {{ store.deviceInfo.autostart ? '自动启动已开启 ➔' : '点击开启 ➔' }}
             </span>
           </div>
         </div>

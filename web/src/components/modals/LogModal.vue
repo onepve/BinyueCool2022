@@ -1,7 +1,7 @@
 <template>
   <ModalWrapper 
     :show="store.modals.log" 
-    title="运行与守护日志" 
+    title="运行记录与问题排查"
     :badge="autoScroll ? '● 最新置顶轮转 (1.5s)' : '○ 自动置顶已暂停'"
     maxWidthClass="max-w-[1080px]"
     maxHeightClass="h-[88vh]"
@@ -907,7 +907,7 @@ function clearLogs() {
     onConfirm: () => {
       bridge.call('clearRunLog');
       logContent.value = '[日志已清空]';
-      showToast('运行与守护日志已清空');
+      showToast('运行记录已清空');
     }
   });
 }
