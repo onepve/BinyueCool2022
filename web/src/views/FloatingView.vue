@@ -42,27 +42,27 @@
           </div>
 
           <div class="grid grid-cols-2 gap-2.5">
-            <button 
+            <button
               @click="setFloatingMode('code')"
               :class="[
- 'h-[52px] p-2 rounded-xl font-black text-[15px] border border-car-border cursor-pointer shadow-sm flex items-center justify-center text-center whitespace-nowrap',
+ 'w-full min-h-[64px] p-2 rounded-2xl border-2 cursor-pointer flex items-center justify-center shadow-sm',
                 store.deviceInfo.floating_display_mode === 'code'
-                  ? 'bg-car-accent-bg text-car-accent border-2 border-transparent shadow-sm' 
-                  : 'bg-car-item border-car-border text-car-sub hover:text-car-text'
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md font-black'
+                  : 'bg-car-card border-car-border text-car-text hover:border-car-border-light font-bold'
               ]"
             >
-              显示动态暗码
+              <span class="text-[16.5px] font-black leading-none">显示动态暗码</span>
             </button>
-            <button 
+            <button
               @click="setFloatingMode('name')"
               :class="[
- 'h-[52px] p-2 rounded-xl font-black text-[15px] border border-car-border cursor-pointer shadow-sm flex items-center justify-center text-center whitespace-nowrap',
+ 'w-full min-h-[64px] p-2 rounded-2xl border-2 cursor-pointer flex items-center justify-center shadow-sm',
                 store.deviceInfo.floating_display_mode === 'name'
-                  ? 'bg-car-accent-bg text-car-accent border-2 border-transparent shadow-sm' 
-                  : 'bg-car-item border-car-border text-car-sub hover:text-car-text'
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md font-black'
+                  : 'bg-car-card border-car-border text-car-text hover:border-car-border-light font-bold'
               ]"
             >
-              显示当前应用名
+              <span class="text-[16.5px] font-black leading-none">显示当前应用名</span>
             </button>
           </div>
         </div>
@@ -141,14 +141,13 @@
               :key="p.value"
               @click="setPolicy(p.value)"
               :class="[
- 'h-[50px] px-1 rounded-xl border border-car-border font-black text-[13.5px] cursor-pointer whitespace-nowrap shadow-sm flex items-center justify-center space-x-1.5',
+ 'w-full min-h-[64px] p-2 rounded-2xl border-2 cursor-pointer flex items-center justify-center shadow-sm',
                 ssPolicy === p.value
-                  ? 'bg-car-accent-bg text-car-accent border-2 border-transparent'
-                  : 'bg-car-item text-car-sub border-2 border-transparent hover:text-car-text'
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md font-black'
+                  : 'bg-car-card border-car-border text-car-text hover:border-car-border-light font-bold'
               ]"
             >
-              <StatusDot size="sm" :color="ssPolicy === p.value ? 'okBright' : 'offDim'" :glow="false" />
-              <span>{{ p.label }}</span>
+              <span class="text-[16.5px] font-black leading-none">{{ p.label }}</span>
             </button>
 
           </div>
