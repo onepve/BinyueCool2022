@@ -122,6 +122,32 @@ public class LogArchive {
 
     private static final java.util.regex.Pattern PATTERN_XDSN = java.util.regex.Pattern.compile("(?i)(getXDSN|deviceID|XDSN)\\s*[:=]\\s*([A-Za-z0-9_]{4})[A-Za-z0-9_]{4,}([A-Za-z0-9_]{4})");
 
+    // ⑤ 亿咖通硬件唯一码 IHUID（2026-12-10 本车日志实测 57 处裸奔：getIHUID: … 50 处 / ihuId=… 2 处 /
+    //    MQTT 广播名与 X-CLIENT-ID 里的裸值 5 处），能直接定位到具体一台车机，与 VIN 同级敏感；
+    //    旧版脱敏只覆盖 VIN 与埋点设备号，完全没管它。注意不能加 \b 锚点：getIHUID 前接字母会被吃掉
+    private static final java.util.regex.Pattern PATTERN_IHUID = java.util.regex.Pattern.compile(
+            "(?i)(ihu_?id\\s*[:=]\\s*['\"]?)([A-Za-z0-9_\\-]{8,})");
+
+    // IHUID 真实值惰性缓存：裸值没有任何关键字可抓，只能按值全文抹除
+    private static volatile String CACHED_IHUID;
+    private static volatile boolean IHUID_LOADED;
+
+    private static String cachedIhuId() {
+        if (!IHUID_LOADED) {
+            synchronized (LogArchive.class) {
+                if (!IHUID_LOADED) {
+                    String v = "";
+                    try {
+                        v = VehicleIdentity.getIhuId();
+                    } catch (Throwable ignored) {}
+                    CACHED_IHUID = v != null ? v : "";
+                    IHUID_LOADED = true;
+                }
+            }
+        }
+        return CACHED_IHUID != null ? CACHED_IHUID : "";
+    }
+
     // 噪音特征过滤：排除 Wi-Fi 扫描、蓝牙 BLE 嗅探、360 逐帧渲染、声卡 20ms 死循环轮询、UI 掉帧、GC、系统压制等纯噪音
     private static final String[] NOISE_PATTERNS = {
         // 1. 无线 Wi-Fi 扫描与驱动心跳
@@ -288,6 +314,15 @@ public class LogArchive {
                 || clean.contains("XDSN") || clean.contains("xdsn")) {
             clean = PATTERN_DEVICE_FINGERPRINT.matcher(clean).replaceAll("$1[REDACTED_DEVICE_ID]");
             clean = PATTERN_XDSN.matcher(clean).replaceAll("$1:$2****$3");
+        }
+        // 硬件唯一码 IHUID 脱敏（能定位到具体一台车机，与 VIN 同级敏感）
+        if (clean.contains("ihu") || clean.contains("IHU") || clean.contains("Ihu")) {
+            clean = PATTERN_IHUID.matcher(clean).replaceAll("$1[REDACTED_IHUID]");
+        }
+        // 裸值兜底：MQTT 广播名 / X-CLIENT-ID 这类写法没有 ihuId 关键字，只能按真实值全文抹除
+        String ihuid = cachedIhuId();
+        if (!ihuid.isEmpty() && clean.contains(ihuid)) {
+            clean = clean.replace(ihuid, "[REDACTED_IHUID]");
         }
         // MAC 物理地址脱敏（蓝牙/Wi-Fi 网卡地址可用于设备定位）
         if (clean.contains(":")) {

@@ -187,6 +187,17 @@ public class VehicleIdentity {
         return reportsNonDefaultVehicle() ? "UNKNOWN_CHIP" : DEFAULT_CHIP_CODE;
     }
 
+    /** 亿咖通硬件唯一码 IHUID；读不到或为出厂占位符时返回空串（调用方据此决定是否值级脱敏） */
+    public static String getIhuId() {
+        String ihuid = getSystemProp("ro.ecarx.ihuid", "");
+        if (ihuid.isEmpty() || isDummyVinOrSn(ihuid)) {
+            ihuid = getSystemProp("persist.sys.ecarx.ihuid", "");
+        }
+        if (ihuid.isEmpty() || isDummyVinOrSn(ihuid)) return "";
+        String clean = ihuid.replaceAll("[^a-zA-Z0-9_\\-]", "");
+        return clean.length() >= 8 ? clean : "";
+    }
+
     public static String getVinLast6() {
         return getVinLast6(null);
     }
