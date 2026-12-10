@@ -455,6 +455,7 @@ const logInfo = ref({ path: '/sdcard/Download/geely2022.log', size: '0 KB' });
 const logContainer = ref(null);
 const autoScroll = ref(true);
 let pollTimer = null;
+let openDeferTimer = null;
 
 const MODULE_LABELS = {
   '车身联动': '车身联动',
@@ -554,10 +555,17 @@ function fetchLogs(isManual = false) {
 
 function startPolling() {
   stopPolling();
-  loadModuleSwitches();
-  checkWifiState();
-  checkExistingLog();
-  fetchLogs();
+  // 车机铁律：bridge.call 是同步的 @JavascriptInterface，JS 线程会被它整段阻塞。
+  // 打开瞬间同步连读（模块开关 + WiFi + 诊断包元数据 + 300 行日志）会让弹窗卡半秒才出来，
+  // 实测 1.0.17 出现 426ms / 首帧 513ms。所以这里先让画面出来，重活延后一拍，
+  // 做法与「换声音」错开扫描一致。轮询间隔不变。
+  openDeferTimer = setTimeout(() => {
+    openDeferTimer = null;
+    loadModuleSwitches();
+    checkWifiState();
+    checkExistingLog();
+    fetchLogs();
+  }, 80);
   pollTimer = setInterval(() => {
     fetchLogs();
   }, 3000); // 车机铁律：日志读取要走 JSBridge 同步读文件，1.5 秒一次在弱机上会持续抢主线程；
@@ -565,6 +573,10 @@ function startPolling() {
 }
 
 function stopPolling() {
+  if (openDeferTimer) {
+    clearTimeout(openDeferTimer);
+    openDeferTimer = null;
+  }
   if (pollTimer) {
     clearInterval(pollTimer);
     pollTimer = null;
@@ -875,7 +887,7 @@ function toggleWifiState() {
 
 watch(() => store.modals.log, (show) => {
   if (show) {
-    checkWifiState();
+    // WiFi 状态已在 startPolling 的延后批次里读，这里不再单独读一遍（原来一次打开读两遍）
     startPolling();
   } else {
     stopPolling();
