@@ -114,7 +114,6 @@ SLOW_BRIDGE = r"""
 (function(){
   var slow = { getTtsEngineInfo: '{"connected":true,"name":"模拟引擎","status":"ok"}',
                getConnectivityStatus: '{"bluetooth_enabled":false,"wifi_connected":false}',
-               getVoiceThemesJson: '[]',
                getDeviceInfo: '{}' };
   var _b = window.ToolboxBridge || {};
   window.ToolboxBridge = new Proxy(_b, {

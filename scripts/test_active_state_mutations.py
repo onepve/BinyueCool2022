@@ -58,12 +58,6 @@ MUTATIONS = [
         "bg-car-accent-light border-car-accent",
     ),
     (
-        "门开关状态按钮改回整圈",
-        "web/src/components/DoorConfigModal.vue",
-        SEG_ON + " shadow-sm",
-        "bg-car-card border-car-accent text-car-accent shadow-md",
-    ),
-    (
         "油品四列卡改回整圈",
         "web/src/components/modals/OilPriceModal.vue",
         "bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md",
@@ -80,12 +74,6 @@ MUTATIONS = [
         "web/src/components/modals/AppSelectModal.vue",
         "'border-l-[5px] border-l-car-accent': isCurrentSelected(app.pkg)",
         "'border-car-accent bg-car-card': isCurrentSelected(app.pkg)",
-    ),
-    (
-        "对象式选中态改回整圈（BodyView 语音主题包）",
-        "web/src/views/BodyView.vue",
-        "'bg-car-item border-car-border border-l-[5px] border-l-car-accent'",
-        "'bg-car-item border-car-accent'",
     ),
 ]
 

@@ -1,15 +1,9 @@
 package app.onepve.geely2022.utils;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
-import java.security.MessageDigest;
-import java.util.Locale;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import android.content.Context;
@@ -24,12 +18,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
-import app.onepve.geely2022.utils.StorageOps;
 
 /**
- * 车辆语音播报器 (纯净原生短音频与用户主题包播放)
+ * 车辆语音播报器（只播车机内置原声短音频）
  *
- * 仲裁架构 (v2)：对外公开 API (play/speakText/playCustomFile/stopCurrentVoice) 全部
+ * 仲裁架构 (v2)：对外公开 API (play / stopCurrentVoice) 全部
  * 收敛进 VoiceArbiter 单线程仲裁状态机，彻底修复以下历史缺陷：
  *  - 低优先级 else 分支会打断 P0 (旧代码无差别 stopCurrentVoice)
  *  - isPlaying() 在 prepare 阶段抛 IllegalStateException (不再参与仲裁判断)
@@ -42,16 +35,27 @@ import app.onepve.geely2022.utils.StorageOps;
  *  - 通话/VoIP/HFP：ExternalAudioDetector 检测，非 P0 全部闭嘴，P0 仅 best-effort。
  *  - 蓝牙 A2DP 活跃时免申请焦点 (防 AVRCP 反向下发暂停手机播放)。
  *
- * 音频解析顺序保持不变：自定义台词 TTS > 自定义音频文件 > 主题包 > 外部目录 >
- * 内置 assets (版本号驱动强制覆盖) > 系统 TTS 兜底。
+ * 音频解析：语音主题包与自定义音频已整体下线，直接读内置 assets；
+ * 未命中任何内置音频时静默收场，绝不回落系统 TTS。（内置原声按版本号覆盖更新）
  */
 public class VehicleVoicePlayer {
 
-    private static String resolveConfigKeyFallback(SharedPreferences prefs, String key, String prefix) {
-        if (prefs == null || key == null || key.isEmpty()) return key;
-        // 移除所有硬编码强制收敛逻辑，完全交由用户在前端自主选择的独立声道配置管控
-        if (prefs.contains(prefix + key)) return key;
-        return key;
+    /**
+     * 归一化声效键：播放侧传文件名（gear_r.mp3），配置端存裸 key（gear_r）。
+     * 不归一化就会查找错位、每声效的输出通道选择永远不生效。
+     * 仅剥离已知音频后缀（与 aaptOptions noCompress 的 mp3/wav/ogg 对齐）；null / 空串 / 未知后缀原样返回。
+     */
+    private static String normalizeVoiceKey(String voiceType) {
+        if (voiceType == null || voiceType.isEmpty()) {
+            return voiceType;
+        }
+        String lower = voiceType.toLowerCase();
+        for (String ext : new String[]{".mp3", ".wav", ".ogg", ".m4a"}) {
+            if (lower.endsWith(ext)) {
+                return voiceType.substring(0, voiceType.length() - ext.length());
+            }
+        }
+        return voiceType;
     }
 
     public static AudioAttributes getVoiceAudioAttributes(Context context, String voiceType) {
@@ -60,18 +64,11 @@ public class VehicleVoicePlayer {
             SharedPreferences prefs = PrefUtils.getAppPreferences(context);
             // 每声效独立声道（voice_item_channel_<key>）优先；未设置则跟随全局语音通道
             // 归一化：voiceType 可能是文件名（gear_r.mp3），配置端存裸 key（gear_r），需先归一化才能命中。
-            String key = VoiceGainResolver.normalizeVoiceKey(voiceType);
-            if (key != null && !key.isEmpty()) {
-                String lookupKey = resolveConfigKeyFallback(prefs, key, "voice_item_channel_");
-                String per = prefs.getString("voice_item_channel_" + lookupKey, null);
-                if (per != null && !per.isEmpty()) {
-                    channel = per;
-                } else {
-                    channel = prefs.getString("voice_audio_channel", "music");
-                }
-            } else {
-                channel = prefs.getString("voice_audio_channel", "music");
-            }
+            String key = normalizeVoiceKey(voiceType);
+            String per = (key == null || key.isEmpty())
+                    ? null : prefs.getString("voice_item_channel_" + key, null);
+            channel = (per != null && !per.isEmpty())
+                    ? per : prefs.getString("voice_audio_channel", "music");
         } catch (Exception ignored) {}
 
         AudioAttributes.Builder builder = new AudioAttributes.Builder()
@@ -220,12 +217,12 @@ public class VehicleVoicePlayer {
         @Override
         public void enginePlay(final String voiceFileName, final String fallbackText) {
             if (Looper.myLooper() == Looper.getMainLooper()) {
-                resolveAndPlay(voiceFileName, fallbackText);
+                executeActualPlay(voiceFileName, fallbackText);
             } else {
                 mainHandler.post(new Runnable() {
                     @Override
                     public void run() {
-                        resolveAndPlay(voiceFileName, fallbackText);
+                        executeActualPlay(voiceFileName, fallbackText);
                     }
                 });
             }
@@ -265,196 +262,6 @@ public class VehicleVoicePlayer {
         return a;
     }
 
-    /**
-     * 智能解析并探测物理存在的音频文件：
-     * 1. 容错 /sdcard 与 /storage/emulated/0 挂载路径差异
-     * 2. 容错 Linux ext4 大小写敏感（如 Door_FL.mp3 vs door_fl.mp3）
-     * 3. 容错常见音频格式后缀（.mp3, .wav, .ogg, .m4a, .aac 及大写变体）
-     */
-    public static File resolveExistingAudioFile(String path) {
-        if (path == null || path.trim().isEmpty()) return null;
-        String cleanPath = path.trim();
-        File direct = new File(cleanPath);
-        if (direct.exists() && direct.isFile() && direct.length() > 0) return direct;
-
-        String altPath = null;
-        if (cleanPath.startsWith("/sdcard/")) {
-            altPath = Environment.getExternalStorageDirectory().getAbsolutePath() + cleanPath.substring(7);
-        } else if (cleanPath.startsWith("/storage/emulated/0/")) {
-            altPath = "/sdcard" + cleanPath.substring(19);
-        }
-        if (altPath != null) {
-            File altFile = new File(altPath);
-            if (altFile.exists() && altFile.isFile() && altFile.length() > 0) return altFile;
-        }
-
-        File parentDir = direct.getParentFile();
-        if (parentDir == null || !parentDir.exists() || !parentDir.isDirectory()) {
-            if (altPath != null) {
-                parentDir = new File(altPath).getParentFile();
-            }
-        }
-        if (parentDir != null && parentDir.exists() && parentDir.isDirectory()) {
-            String targetName = direct.getName();
-            String baseName = targetName.contains(".") ? targetName.substring(0, targetName.lastIndexOf('.')) : targetName;
-            File[] files = parentDir.listFiles();
-            if (files != null) {
-                for (File f : files) {
-                    if (f.isFile() && f.length() > 0) {
-                        String fn = f.getName();
-                        String fBase = fn.contains(".") ? fn.substring(0, fn.lastIndexOf('.')) : fn;
-                        if (fBase.equalsIgnoreCase(baseName)) {
-                            return f;
-                        }
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    /** 在指定目录下模糊查找匹配的音频文件（支持同名不同后缀、大小写不敏感及中文别名） */
-    private static File findAudioInDir(File dir, String voiceFileName) {
-        if (dir == null || !dir.exists() || !dir.isDirectory()) return null;
-
-        String baseName = voiceFileName.contains(".") ? voiceFileName.substring(0, voiceFileName.lastIndexOf('.')) : voiceFileName;
-
-        // 1. 直连精确命中原始文件名 (如 .mp3)
-        File exact = new File(dir, voiceFileName);
-        if (exact.exists() && exact.isFile() && exact.length() > 0) return exact;
-
-        // 2. 尝试 .mp3 精确命中
-        File mp3Exact = new File(dir, baseName + ".mp3");
-        if (mp3Exact.exists() && mp3Exact.isFile() && mp3Exact.length() > 0) return mp3Exact;
-
-        File[] files = dir.listFiles();
-        if (files == null) return null;
-
-        // 3. 大小写不敏感及多后缀命中 (优先返回 .mp3)
-        for (File f : files) {
-            if (f.isFile() && f.length() > 0) {
-                String fn = f.getName();
-                String fBase = fn.contains(".") ? fn.substring(0, fn.lastIndexOf('.')) : fn;
-                if (fBase.equalsIgnoreCase(baseName) && fn.toLowerCase().endsWith(".mp3")) {
-                    return f;
-                }
-            }
-        }
-        for (File f : files) {
-            if (f.isFile() && f.length() > 0) {
-                String fn = f.getName();
-                String fBase = fn.contains(".") ? fn.substring(0, fn.lastIndexOf('.')) : fn;
-                if (fBase.equalsIgnoreCase(baseName)) {
-                    return f;
-                }
-            }
-        }
-
-        // 3. 常见中文别名匹配：先全字精准命中，未命中再尝试包含匹配
-        String[] aliases = getChineseAliases(baseName);
-        if (aliases != null) {
-            for (String alias : aliases) {
-                for (File f : files) {
-                    if (f.isFile() && f.length() > 0) {
-                        String fn = f.getName();
-                        String fBase = fn.contains(".") ? fn.substring(0, fn.lastIndexOf('.')) : fn;
-                        if (fBase.equalsIgnoreCase(alias)) {
-                            return f;
-                        }
-                    }
-                }
-            }
-            for (String alias : aliases) {
-                for (File f : files) {
-                    if (f.isFile() && f.length() > 0) {
-                        String fn = f.getName();
-                        String fBase = fn.contains(".") ? fn.substring(0, fn.lastIndexOf('.')) : fn;
-                        if (fBase.contains(alias) || alias.contains(fBase)) {
-                            return f;
-                        }
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    private static String[] getChineseAliases(String baseName) {
-        if ("door_fl_enter".equalsIgnoreCase(baseName)) {
-            return new String[]{"车主您好欢迎回来", "车主您好", "欢迎回来", "主驾上车迎宾", "主驾登车迎宾", "车主上车", "主驾上车", "主驾迎宾", "主驾开门", "主驾车门开启", "迎宾"};
-        } else if ("door_fl_ready".equalsIgnoreCase(baseName)) {
-            return new String[]{"准备启程", "主驾就绪", "主驾准备启程", "主驾系好安全带", "主驾安全带", "系好安全带"};
-        } else if ("door_fl_exit".equalsIgnoreCase(baseName)) {
-            return new String[]{"主驾下车安全提示", "主驾下车提示", "主驾开门注意后方", "主驾离车提示", "主驾离车", "主驾下车"};
-        } else if ("door_fl_leave".equalsIgnoreCase(baseName)) {
-            return new String[]{"主驾离车锁车", "主驾车门已关好请锁车", "主驾关门", "主驾车门关闭", "主驾离车关门", "主驾下车关门"};
-
-        } else if ("door_fr_enter".equalsIgnoreCase(baseName)) {
-            return new String[]{"副驾欢迎乘车女声", "副驾欢迎乘车", "副驾上车女声", "欢迎乘车女声", "副驾车门开启", "副驾开门", "副驾驶开门"};
-        } else if ("door_fr_ready".equalsIgnoreCase(baseName)) {
-            return new String[]{"副驾关门系好安全带女声", "副驾关门系好安全带", "副驾系好安全带", "副驾安全带"};
-        } else if ("door_fr_exit".equalsIgnoreCase(baseName)) {
-            return new String[]{"开门请注意后方来车请带好随身物品", "副驾下车注意来车女声", "副驾开门注意来车", "副驾下车注意来车", "副驾下车提示"};
-        } else if ("door_fr_leave".equalsIgnoreCase(baseName)) {
-            return new String[]{"副驾车门已关好再见祝您一路顺风", "副驾车门已关好", "副驾离车关门", "副驾下车关门", "副驾关门"};
-        } else if ("door_fl".equalsIgnoreCase(baseName)) {
-            return new String[]{"主驾车门开启", "主驾开门", "主驾驶开门", "主驾门开", "通用开门", "开门", "车门开启"};
-        } else if ("door_fl_close".equalsIgnoreCase(baseName)) {
-            return new String[]{"主驾开门关闭", "主驾车门关闭", "主驾关门", "主驾驶关门", "关门", "车门关闭"};
-        } else if ("door_fr".equalsIgnoreCase(baseName)) {
-            return new String[]{"副驾车门开启", "副驾开门", "副驾驶开门", "副驾门开"};
-        } else if ("door_fr_close".equalsIgnoreCase(baseName)) {
-            return new String[]{"副驾车门关闭", "副驾关门", "副驾驶关门"};
-        } else if ("door_rl".equalsIgnoreCase(baseName)) {
-            return new String[]{"左后车门开启", "左后开门", "左后门开"};
-        } else if ("door_rl_close".equalsIgnoreCase(baseName)) {
-            return new String[]{"左后车门关闭", "左后关门"};
-        } else if ("door_rr".equalsIgnoreCase(baseName)) {
-            return new String[]{"右后车门开启", "右后开门", "右后门开"};
-        } else if ("door_rr_close".equalsIgnoreCase(baseName)) {
-            return new String[]{"右后车门关闭", "右后关门"};
-        } else if ("door_open".equalsIgnoreCase(baseName)) {
-            return new String[]{"开门", "车门开启", "车门打开", "主驾车门开启", "主驾开门", "迎宾"};
-        } else if ("door_close".equalsIgnoreCase(baseName)) {
-            return new String[]{"关门", "车门关闭", "车门已关好", "车门关好", "主驾车门关闭", "主驾开门关闭"};
-        } else if ("trunk_open".equalsIgnoreCase(baseName)) {
-            return new String[]{"后备箱开启", "打开后备箱", "后备箱打开", "尾门开启", "尾门打开"};
-        } else if ("trunk_close".equalsIgnoreCase(baseName)) {
-            return new String[]{"后备箱关闭", "关闭后备箱", "后备箱已关好", "尾门关闭", "尾门已关好"};
-        } else if ("hood_open".equalsIgnoreCase(baseName)) {
-            return new String[]{"引擎盖已打开", "引擎盖打开", "前盖打开", "前引擎盖打开", "机盖打开", "引擎盖开启", "前盖开启", "机盖开启"};
-        } else if ("hood_close".equalsIgnoreCase(baseName)) {
-            return new String[]{"引擎盖已关闭", "引擎盖关闭", "前盖关闭", "前引擎盖关闭", "机盖关闭", "引擎盖已关好", "机盖已关闭"};
-        } else if ("gear_p".equalsIgnoreCase(baseName)) {
-            return new String[]{"P挡", "动力已锁止【P】", "挂入P挡", "驻车挡", "驻车"};
-        } else if ("gear_d".equalsIgnoreCase(baseName)) {
-            return new String[]{"D挡", "前进挡【D】", "挂入D挡", "前进挡", "前进"};
-        } else if ("gear_r".equalsIgnoreCase(baseName)) {
-            return new String[]{"R挡", "倒车挡注意安全【R】", "挂入R挡", "倒车挡", "倒车", "倒挡"};
-        } else if ("gear_n".equalsIgnoreCase(baseName)) {
-            return new String[]{"N挡", "当前空挡，注意溜车【N】", "挂入N挡", "空挡"};
-        } else if ("gear_s".equalsIgnoreCase(baseName)) {
-            return new String[]{"S挡", "运动挡", "挂入S挡", "运动模式挡"};
-        } else if ("drive_mode_sport".equalsIgnoreCase(baseName) || "mode_sport".equalsIgnoreCase(baseName)) {
-            return new String[]{"运动模式", "运动", "sport"};
-        } else if ("drive_mode_comfort".equalsIgnoreCase(baseName) || "mode_comfort".equalsIgnoreCase(baseName)) {
-            return new String[]{"舒适模式", "舒适", "comfort"};
-        } else if ("drive_mode_eco".equalsIgnoreCase(baseName) || "mode_eco".equalsIgnoreCase(baseName)) {
-            return new String[]{"经济模式", "经济", "eco"};
-        } else if ("drive_mode_smart".equalsIgnoreCase(baseName) || "mode_smart".equalsIgnoreCase(baseName)) {
-            return new String[]{"智能模式", "智能", "smart"};
-        } else if ("engine_start".equalsIgnoreCase(baseName) || "start".equalsIgnoreCase(baseName)) {
-            return new String[]{"车辆已启动系统自检正常【启动】", "启动", "点火", "启动"};
-        } else if ("engine_stop".equalsIgnoreCase(baseName) || "stop".equalsIgnoreCase(baseName)) {
-            return new String[]{"车辆已熄火下次再见【熄火】", "熄火", "下电"};
-        } else if ("handbrake_on".equalsIgnoreCase(baseName)) {
-            return new String[]{"拉起手刹", "手刹拉起"};
-        } else if ("handbrake_off".equalsIgnoreCase(baseName)) {
-            return new String[]{"松开手刹", "手刹松开"};
-        }
-        return null;
-    }
-
     // ------------------------------------------------------------------
     // 底层物理控制 (与仲裁状态解耦)
     // ------------------------------------------------------------------
@@ -487,21 +294,6 @@ public class VehicleVoicePlayer {
         }
         Mp3SoftAudioPlayer.stopCurrent();
         abandonAudioFocus();
-    }
-
-    private synchronized void applyVolumeOffsetBeforePlay(String voiceType) {
-        if (voiceType == null || voiceType.isEmpty()) return;
-        try {
-            // v1.7.51: 全量内置音频已完成车规级满电平压限重采样 (-13 LUFS, TP -0.8dBFS)，
-            // 彻底下线动态篡改系统音量逻辑，杜绝听歌混音忽大忽小与系统策略抽搐。
-            String key = VoiceGainResolver.normalizeVoiceKey(voiceType);
-            SharedPreferences prefs = PrefUtils.getAppPreferences(context);
-            String channelLookupKey = resolveConfigKeyFallback(prefs, key, "voice_item_channel_");
-            String channel = prefs.getString("voice_item_channel_" + channelLookupKey, "music");
-            int stream = VoiceGainResolver.resolveStreamForChannel(channel);
-            Log.d(TAG, "Native full-scale voice output: item=" + voiceType + ", stream=" + stream + ", key=" + key);
-        } catch (Exception ignored) {
-        }
     }
 
     private VehicleVoicePlayer(Context context) {
@@ -734,43 +526,6 @@ public class VehicleVoicePlayer {
         }
     }
 
-    /**
-     * 手动强制恢复官方原声：清掉车机上旧的原声缓存文件，
-     * 用当前版本内置的新原声全量覆盖重装，并切回出厂原声（取消当前生效的语音主题）。
-     * 自定义语音包目录在外部存储，不受影响、不会被删除。
-     *
-     * @return 重新写入的音频文件数；-1 表示失败
-     */
-    public static int forceRestoreFactoryVoice(Context context) {
-        if (context == null) return -1;
-        try {
-            File voiceDir = getSafeVoiceDir(context);
-            if (voiceDir.exists()) {
-                File[] olds = voiceDir.listFiles();
-                if (olds != null) {
-                    for (File f : olds) {
-                        if (f.isFile()) {
-                            // 只删内置原声文件，不动任何子目录
-                            f.delete();
-                        }
-                    }
-                }
-            } else {
-                voiceDir.mkdirs();
-            }
-            // 版本戳归零 + 切回出厂原声，随后强制全量重装
-            SharedPreferences sp = PrefUtils.getAppPreferences(context);
-            if (sp != null) {
-                sp.edit().putInt("last_asset_extracted_code", 0)
-                   .putString("active_voice_theme", "").commit();
-            }
-            return syncBuiltinAssets(context, true);
-        } catch (Exception e) {
-            Log.w(TAG, "forceRestoreFactoryVoice error: " + e.getMessage());
-            return -1;
-        }
-    }
-
     private void notifyArbiterStarted(final long gen) {
         mainHandler.post(new Runnable() {
             @Override
@@ -866,50 +621,9 @@ public class VehicleVoicePlayer {
         }
     }
 
-    public void playCustomFile(final String path) {
-        if (path == null || path.trim().isEmpty()) return;
-        // 试听/自定义文件按 P1 即时反馈处理 (用户主动操作，最高即时响应)
-        final String clean = path.trim();
-        final String name = new File(clean).getName();
-        play("[[" + clean + "]]", name, PRIORITY_P1_ACTION);
-    }
-
-    public void speakText(final String text) {
-        speakText(text, null);
-    }
-
-    public void speakText(final String text, final String voiceType) {
-        if (text == null || text.trim().isEmpty()) return;
-        Log.i(TAG, "Pure MP3 mode: TTS stripped, ignoring text: " + text);
-    }
-
     // ------------------------------------------------------------------
     // 仲裁引擎回调：解析并真实播放 (主线程)
     // ------------------------------------------------------------------
-
-    private void resolveAndPlay(String voiceFileName, String fallbackText) {
-        if (voiceFileName != null && voiceFileName.startsWith("[[") && voiceFileName.endsWith("]]")) {
-            // playCustomFile 的显式文件路径直达分支
-            String path = voiceFileName.substring(2, voiceFileName.length() - 2);
-            File f = resolveExistingAudioFile(path);
-            if (f != null && f.exists() && f.length() > 0) {
-                Log.i(TAG, "Playing explicit custom audio file: " + f.getAbsolutePath());
-                AppLogger.i("专车语音", "试听用户指定文件: " + f.getAbsolutePath());
-                playAudioFile(f, f.getName());
-                return;
-            }
-            Log.w(TAG, "Custom audio file missing: " + path);
-            AppLogger.w("专车语音", "用户指定试听文件不存在: " + path);
-            return;
-        }
-
-        if (voiceFileName != null && voiceFileName.startsWith("tts:")) {
-            // 纯 TTS 文本播报 -> 纯净 MP3 模式直接忽略
-            return;
-        }
-
-        executeActualPlay(voiceFileName, fallbackText);
-    }
 
     private long arbiterCurrentGeneration() {
         VoiceArbiter a = arbiter;
@@ -917,107 +631,7 @@ public class VehicleVoicePlayer {
     }
 
     private void executeActualPlay(String voiceFileName, final String fallbackText) {
-        // 1. 用户指定自定义音频文件路径 (深度智能解析与车门模式兜底继承)
-        try {
-            SharedPreferences prefs = PrefUtils.getAppPreferences(context);
-            String rawName = voiceFileName.endsWith(".mp3") ? voiceFileName.substring(0, voiceFileName.length() - 4) : voiceFileName;
-            String customPath = prefs.getString("custom_voice_" + voiceFileName, "");
-            if (customPath == null || customPath.trim().isEmpty()) {
-                customPath = prefs.getString("custom_voice_" + rawName, "");
-            }
-            // 核心互通: 通用开门与主驾开门相互继承兜底
-            if ((customPath == null || customPath.trim().isEmpty())) {
-                if ("door_open.mp3".equals(voiceFileName) || "door_open".equals(rawName)) {
-                    customPath = prefs.getString("custom_voice_door_fl.mp3", "");
-                    if (customPath == null || customPath.trim().isEmpty()) {
-                        customPath = prefs.getString("custom_voice_door_fl", "");
-                    }
-                } else if ("door_fl.mp3".equals(voiceFileName) || "door_fl".equals(rawName)) {
-                    customPath = prefs.getString("custom_voice_door_open.mp3", "");
-                    if (customPath == null || customPath.trim().isEmpty()) {
-                        customPath = prefs.getString("custom_voice_door_open", "");
-                    }
-                } else if ("door_close.mp3".equals(voiceFileName) || "door_close".equals(rawName)) {
-                    customPath = prefs.getString("custom_voice_door_fl_close.mp3", "");
-                    if (customPath == null || customPath.trim().isEmpty()) {
-                        customPath = prefs.getString("custom_voice_door_fl_close", "");
-                    }
-                } else if ("door_fl_close.mp3".equals(voiceFileName) || "door_fl_close".equals(rawName)) {
-                    customPath = prefs.getString("custom_voice_door_close.mp3", "");
-                    if (customPath == null || customPath.trim().isEmpty()) {
-                        customPath = prefs.getString("custom_voice_door_close", "");
-                    }
-                }
-            }
-
-            if (customPath != null && !customPath.trim().isEmpty()) {
-                File customPrefFile = resolveExistingAudioFile(customPath);
-                if (customPrefFile != null && customPrefFile.exists() && customPrefFile.length() > 0) {
-                    Log.i(TAG, "Playing resolved custom user audio file: " + customPrefFile.getAbsolutePath());
-                    AppLogger.i("专车语音", "触发播放[自定义绑定]: " + customPrefFile.getName() + " (" + fallbackText + ")");
-                    playAudioFile(customPrefFile, voiceFileName);
-                    return;
-                } else {
-                    AppLogger.w("专车语音", "用户绑定的自定义音频物理文件未找到: " + customPath);
-                }
-            }
-        } catch (Exception e) {
-            AppLogger.w("专车语音", "解析用户自定义音频异常: " + e.getMessage());
-        }
-
-        // 2. 外部独立专属座舱语音目录优先 (/sdcard/GeelyPilot/voices/ 物理隔离，永不受 Download 清空影响)
-        File pilotVoicesDir = new File(Environment.getExternalStorageDirectory(), "GeelyPilot/voices");
-        if (!pilotVoicesDir.exists()) {
-            try { pilotVoicesDir.mkdirs(); } catch (Exception ignored) {}
-        }
-        String activeTheme = "";
-        try {
-            SharedPreferences sp = PrefUtils.getAppPreferences(context);
-            activeTheme = sp.getString("active_voice_theme", "");
-        } catch (Exception ignored) {}
-
-        File targetFile = null;
-        if (!activeTheme.isEmpty()) {
-            File themeDir = new File(pilotVoicesDir, activeTheme);
-            targetFile = findAudioInDir(new File(themeDir, "audio"), voiceFileName);
-            if (targetFile == null) {
-                targetFile = findAudioInDir(themeDir, voiceFileName);
-            }
-            // 核心互通: 通用开门与主驾开门在主题包内回退互认
-            if (targetFile == null) {
-                if ("door_open.mp3".equalsIgnoreCase(voiceFileName) || "door_open".equalsIgnoreCase(voiceFileName)) {
-                    targetFile = findAudioInDir(themeDir, "door_fl.mp3");
-                } else if ("door_fl.mp3".equalsIgnoreCase(voiceFileName) || "door_fl".equalsIgnoreCase(voiceFileName)) {
-                    targetFile = findAudioInDir(themeDir, "door_open.mp3");
-                } else if ("door_close.mp3".equalsIgnoreCase(voiceFileName) || "door_close".equalsIgnoreCase(voiceFileName)) {
-                    targetFile = findAudioInDir(themeDir, "door_fl_close.mp3");
-                } else if ("door_fl_close.mp3".equalsIgnoreCase(voiceFileName) || "door_fl_close".equalsIgnoreCase(voiceFileName)) {
-                    targetFile = findAudioInDir(themeDir, "door_close.mp3");
-                }
-            }
-        }
-
-        if (targetFile == null) {
-            targetFile = findAudioInDir(pilotVoicesDir, voiceFileName);
-        }
-        if (targetFile == null) {
-            targetFile = findAudioInDir(new File(StorageOps.getAppDownloadDir(), "语音主题包"), voiceFileName);
-        }
-        if (targetFile == null) {
-            targetFile = findAudioInDir(StorageOps.getAppDownloadDir(), voiceFileName);
-        }
-        if (targetFile == null) {
-            targetFile = findAudioInDir(new File("/sdcard/Music"), voiceFileName);
-        }
-
-        if (targetFile != null && targetFile.length() > 0) {
-            Log.i(TAG, "Playing external audio file: " + targetFile.getAbsolutePath());
-            AppLogger.i("专车语音", "触发播放[主题音频]: " + targetFile.getName() + " (" + fallbackText + ")");
-            playAudioFile(targetFile, voiceFileName);
-            return;
-        }
-
-        // 3. 内置音频资产播放（解压至应用专有目录播放，100% 免疫 FD 异常）
+        // 1. 内置音频资产播放（解压至应用专有目录播放，100% 免疫 FD 异常）
         File localAssetFile = getLocalAssetFile(voiceFileName);
         if (localAssetFile != null && localAssetFile.exists() && localAssetFile.length() > 0) {
             Log.i(TAG, "Playing local asset audio: " + localAssetFile.getAbsolutePath());
@@ -1026,7 +640,7 @@ public class VehicleVoicePlayer {
             return;
         }
 
-        // 4. 纯净 MP3 模式：未匹配到指定音频时安全静默，杜绝调用怪异系统 TTS 破坏座舱体验
+        // 2. 纯净 MP3 模式：未匹配到指定音频时安全静默，杜绝调用怪异系统 TTS 破坏座舱体验
         Log.i(TAG, "Pure MP3 mode: No audio file found for " + voiceFileName + ", quiet finish.");
     }
 
@@ -1080,7 +694,6 @@ public class VehicleVoicePlayer {
                 MediaPlayer mp = null;
                 try {
                     requestAudioFocus(voiceType);
-                    applyVolumeOffsetBeforePlay(voiceType);
                     mp = new MediaPlayer();
                     synchronized (playerLock) {
                         if (playSessionId.get() != sessionId) {
@@ -1206,7 +819,6 @@ public class VehicleVoicePlayer {
     private void playViaSoftDecode(final File file, final String voiceType, final int sessionId, final long arbiterGen) {
         try {
             requestAudioFocus(voiceType);
-            applyVolumeOffsetBeforePlay(voiceType);
             AudioAttributes attrs = null;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 attrs = getVoiceAudioAttributes(context, voiceType);
@@ -1277,263 +889,5 @@ public class VehicleVoicePlayer {
                 activeFocusRequest = null;
             }
         } catch (Exception ignored) {}
-    }
-
-    public static File getVoicesRootDir() {
-        File dir = new File(Environment.getExternalStorageDirectory(), "GeelyPilot/voices");
-        if (!dir.exists()) {
-            try { dir.mkdirs(); } catch (Exception ignored) {}
-        }
-        return dir;
-    }
-
-    public static boolean isVoicePackZip(File zipFile) {
-        if (zipFile == null || !zipFile.exists() || !zipFile.getName().toLowerCase().endsWith(".zip")) {
-            return false;
-        }
-        ZipInputStream zis = null;
-        try {
-            zis = new ZipInputStream(new FileInputStream(zipFile));
-            ZipEntry entry;
-            int audioCount = 0;
-            boolean hasReadme = false;
-            while ((entry = zis.getNextEntry()) != null) {
-                String name = entry.getName().toLowerCase();
-                if (name.endsWith(".mp3") || name.endsWith(".wav")) {
-                    audioCount++;
-                    if (name.contains("gear_") || name.contains("door_") || name.contains("mode_") || name.contains("trunk_")) {
-                        zis.close();
-                        return true;
-                    }
-                } else if (name.endsWith("readme.txt") || name.endsWith("manifest.json")) {
-                    hasReadme = true;
-                }
-                zis.closeEntry();
-            }
-            return (audioCount >= 2) || (audioCount >= 1 && hasReadme);
-        } catch (Exception ignored) {
-            return false;
-        } finally {
-            if (zis != null) {
-                try { zis.close(); } catch (Exception ignored) {}
-            }
-        }
-    }
-
-    public static String sanitizeThemeName(String themeName) {
-        if (themeName == null) {
-            return "custom_voice_" + (System.currentTimeMillis() % 100000);
-        }
-        // 支持中文、英文、数字、中划线、下划线，剥除路径穿越符 ../ 与特殊敏感符号
-        String clean = themeName.replaceAll("[\\\\/:*?\"<>|\\$`&'#!@%^~;.]+", "_").trim();
-        clean = clean.replaceAll("[\\p{Cntrl}]", "").trim();
-        if (clean.isEmpty()) {
-            clean = "custom_voice_" + (System.currentTimeMillis() % 100000);
-        }
-        if (clean.length() > 32) {
-            clean = clean.substring(0, 32).trim();
-        }
-        return clean;
-    }
-
-    public static String resolveStandardAudioName(String fileName) {
-        if (fileName == null) return "";
-        String lower = fileName.toLowerCase().trim();
-        int dot = lower.lastIndexOf('.');
-        String baseName = (dot > 0) ? lower.substring(0, dot) : lower;
-        String ext = (dot > 0) ? lower.substring(dot) : "";
-        if (!ext.equals(".mp3") && !ext.equals(".wav")) {
-            return fileName;
-        }
-
-        // 已经符合标准命名的英文直接放行
-        if (baseName.startsWith("gear_") || baseName.startsWith("mode_")
-                || baseName.startsWith("door_") || baseName.startsWith("trunk_")
-                || baseName.equals("start") || baseName.equals("stop")) {
-            return fileName;
-        }
-
-        // 常见中文别名智能自愈映射
-        if (baseName.contains("前进") || baseName.equals("d挡") || baseName.equals("d")) return "gear_d" + ext;
-        if (baseName.contains("倒车") || baseName.contains("倒挡") || baseName.equals("r挡") || baseName.equals("r")) return "gear_r" + ext;
-        if (baseName.contains("驻车") || baseName.equals("p挡") || baseName.equals("p")) return "gear_p" + ext;
-        if (baseName.contains("空挡") || baseName.equals("n挡") || baseName.equals("n")) return "gear_n" + ext;
-        if (baseName.contains("经济")) return "mode_eco" + ext;
-        if (baseName.contains("运动")) return "mode_sport" + ext;
-        if (baseName.contains("舒适")) return "mode_comfort" + ext;
-        if (baseName.contains("智能")) return "mode_smart" + ext;
-        if ((baseName.contains("尾门") || baseName.contains("后备箱")) && baseName.contains("关")) return "trunk_close" + ext;
-        if (baseName.contains("尾门") || baseName.contains("后备箱")) return "trunk_open" + ext;
-        if (baseName.contains("主驾") && baseName.contains("关")) return "door_fl_close" + ext;
-        if (baseName.contains("主驾")) return "door_fl" + ext;
-        if (baseName.contains("副驾") && baseName.contains("关")) return "door_fr_close" + ext;
-        if (baseName.contains("副驾")) return "door_fr" + ext;
-        if (baseName.contains("左后") && baseName.contains("关")) return "door_rl_close" + ext;
-        if (baseName.contains("左后")) return "door_rl" + ext;
-        if (baseName.contains("右后") && baseName.contains("关")) return "door_rr_close" + ext;
-        if (baseName.contains("右后")) return "door_rr" + ext;
-        if (baseName.contains("开门")) return "door_open" + ext;
-        if (baseName.contains("关门")) return "door_close" + ext;
-
-        return fileName;
-    }
-
-    public static int extractVoiceZip(File zipFile, String themeName) {
-        if (zipFile == null || !zipFile.exists()) return -1;
-        if (themeName == null || themeName.trim().isEmpty()) {
-            String fName = zipFile.getName();
-            int dot = fName.lastIndexOf('.');
-            themeName = (dot > 0) ? fName.substring(0, dot) : fName;
-        }
-        themeName = sanitizeThemeName(themeName);
-        File targetDir = new File(getVoicesRootDir(), themeName);
-        if (!targetDir.exists()) {
-            targetDir.mkdirs();
-        }
-
-        ZipInputStream zis = null;
-        int count = 0;
-        try {
-            zis = new ZipInputStream(new FileInputStream(zipFile));
-            ZipEntry entry;
-            byte[] buffer = new byte[8192];
-            while ((entry = zis.getNextEntry()) != null) {
-                if (entry.isDirectory()) {
-                    zis.closeEntry();
-                    continue;
-                }
-                String fullPath = entry.getName();
-                // 过滤 Mac 影子文件与不可见隐藏文件
-                if (fullPath.contains("__MACOSX") || fullPath.contains("/.") || fullPath.startsWith(".")) {
-                    zis.closeEntry();
-                    continue;
-                }
-                String rawFileName = new File(fullPath).getName();
-                if (rawFileName.startsWith(".")) {
-                    zis.closeEntry();
-                    continue;
-                }
-                // 中文别名自愈与标准命名纠错
-                String standardFileName = resolveStandardAudioName(rawFileName);
-                String lower = standardFileName.toLowerCase();
-
-                // 强安全后缀白名单放行（拒绝 .sh, .apk, .exe, .dex 等可执行脚本）
-                if (lower.endsWith(".mp3") || lower.endsWith(".wav") || lower.endsWith(".txt") || lower.endsWith(".json") || lower.endsWith(".png") || lower.endsWith(".jpg")) {
-                    File outFile = new File(targetDir, standardFileName);
-                    // 严格验证目标路径在 targetDir 内部，彻底防御 ZipSlip 逃逸
-                    if (!outFile.getCanonicalPath().startsWith(targetDir.getCanonicalPath())) {
-                        zis.closeEntry();
-                        continue;
-                    }
-                    FileOutputStream fos = new FileOutputStream(outFile);
-                    int len;
-                    while ((len = zis.read(buffer)) > 0) {
-                        fos.write(buffer, 0, len);
-                    }
-                    fos.close();
-                    if (lower.endsWith(".mp3") || lower.endsWith(".wav")) {
-                        if (outFile.length() > 0) {
-                            count++;
-                        } else {
-                            // 0 字节空占位模板文件，自动丢弃防污染，绝不覆盖已有单项配置与出厂原声
-                            try { outFile.delete(); } catch (Exception ignored) {}
-                        }
-                    }
-                }
-                zis.closeEntry();
-            }
-            return count;
-        } catch (Exception e) {
-            Log.e(TAG, "extractVoiceZip error: " + e.getMessage(), e);
-            return -1;
-        } finally {
-            if (zis != null) {
-                try { zis.close(); } catch (Exception ignored) {}
-            }
-        }
-    }
-
-    public static String listInstalledThemesJson(Context context) {
-        try {
-            File root = getVoicesRootDir();
-            File[] files = root.listFiles();
-            JSONObject result = new JSONObject();
-            SharedPreferences sp = PrefUtils.getAppPreferences(context);
-            String active = sp.getString("active_voice_theme", "");
-            result.put("activeTheme", active);
-
-            JSONArray list = new JSONArray();
-            if (files != null) {
-                for (File f : files) {
-                    if (f.isDirectory() && !f.getName().startsWith(".")) {
-                        JSONObject t = new JSONObject();
-                        t.put("id", f.getName());
-                        t.put("name", f.getName());
-                        t.put("path", f.getAbsolutePath());
-                        File[] audios = f.listFiles();
-                        int audioCount = 0;
-                        boolean hasPreview = false;
-                        JSONArray audioNames = new JSONArray();
-                        if (audios != null) {
-                            for (File af : audios) {
-                                String n = af.getName().toLowerCase();
-                                if ((n.endsWith(".mp3") || n.endsWith(".wav")) && af.length() > 0) {
-                                    audioCount++;
-                                    audioNames.put(af.getName());
-                                    if (n.equals("preview" + ".mp3") || n.equals("sample" + ".mp3")) {
-                                        hasPreview = true;
-                                    }
-                                }
-                            }
-                        }
-                        t.put("count", audioCount);
-                        t.put("hasPreview", hasPreview);
-                        t.put("audioFiles", audioNames);
-                        list.put(t);
-                    }
-                }
-            }
-            result.put("themes", list);
-            return result.toString();
-        } catch (Exception e) {
-            return "{\"activeTheme\":\"\",\"themes\":[]}";
-        }
-    }
-
-    public static boolean setActiveTheme(Context context, String themeName) {
-        try {
-            SharedPreferences sp = PrefUtils.getAppPreferences(context);
-            return sp.edit().putString("active_voice_theme", themeName == null ? "" : themeName.trim()).commit();
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    public static boolean deleteTheme(Context context, String themeName) {
-        if (themeName == null || themeName.trim().isEmpty()) return false;
-        try {
-            SharedPreferences sp = PrefUtils.getAppPreferences(context);
-            String active = sp.getString("active_voice_theme", "");
-            if (themeName.trim().equals(active)) {
-                sp.edit().putString("active_voice_theme", "").commit();
-            }
-            File dir = new File(getVoicesRootDir(), themeName.trim());
-            return deleteRecursive(dir);
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private static boolean deleteRecursive(File f) {
-        if (f == null || !f.exists()) return false;
-        if (f.isDirectory()) {
-            File[] subs = f.listFiles();
-            if (subs != null) {
-                for (File s : subs) {
-                    deleteRecursive(s);
-                }
-            }
-        }
-        return f.delete();
     }
 }

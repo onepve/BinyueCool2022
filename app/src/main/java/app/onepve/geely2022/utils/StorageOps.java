@@ -80,7 +80,7 @@ public class StorageOps {
             if (list != null) {
                 for (File file : list) {
                     String lower = file.getName().toLowerCase();
-                    boolean isVoiceProtected = file.isDirectory() && (lower.contains("车载语音自定义") || lower.contains("语音") || lower.contains("voice") || lower.contains("audio") || lower.contains("sound"));
+                    boolean isVoiceProtected = file.isDirectory() && (lower.contains("语音") || lower.contains("voice") || lower.contains("audio") || lower.contains("sound"));
                     if (isVoiceProtected) {
                         // 语音素材专属保护白名单，清理下载目录时永久跳过，防止误删用户自定义音频源素材
                         continue;
@@ -132,9 +132,6 @@ public class StorageOps {
         try {
             File dir = getAppDownloadDir();
             if (!dir.exists()) dir.mkdirs();
-            File customPoolDir = new File(dir, "车载语音自定义");
-            if (!customPoolDir.exists()) customPoolDir.mkdirs();
-
             // 自动平滑迁移历史旧目录 00_车机应用/ 下的文件到 Download/，老版本无缝过渡（纯 Java 极速迁移，不触碰 ADB）
             //
             // 【2026-12-07 修复】原实现完全不检查 renameTo 返回值，迁移循环结束后
@@ -149,37 +146,14 @@ public class StorageOps {
                     File[] oldFiles = oldDedicatedDir.listFiles();
                     if (oldFiles != null) {
                         for (File of : oldFiles) {
-                            if (of.isDirectory() && "语音主题包".equals(of.getName())) {
-                                // 历史遗留语音主题包迁移至 GeelyPilot/voices/ 物理隔离目录
-                                File targetVoiceRoot = new File(Environment.getExternalStorageDirectory(), "GeelyPilot/voices");
-                                if (!targetVoiceRoot.exists()) targetVoiceRoot.mkdirs();
-                                File[] vfs = of.listFiles();
-                                boolean voiceAllMoved = true;
-                                if (vfs != null) {
-                                    for (File vf : vfs) {
-                                        File voiceTarget = new File(targetVoiceRoot, vf.getName());
-                                        if (!voiceTarget.exists() && !vf.renameTo(voiceTarget)) {
-                                            voiceAllMoved = false;
-                                        }
-                                    }
-                                }
-                                // 只有语音包整体搬空才删源目录
-                                if (voiceAllMoved) {
-                                    of.delete();
-                                } else {
-                                    allMoved = false;
-                                    AppLogger.w("专车语音", "部分文件未能迁移，已保留旧目录：" + of.getAbsolutePath());
-                                }
-                            } else {
-                                File target = new File(dir, of.getName());
-                                if (target.exists()) {
-                                    // 目标已存在：视为已迁移过，源文件不再重复搬运
-                                    continue;
-                                }
-                                if (!of.renameTo(target)) {
-                                    allMoved = false;
-                                    AppLogger.w("屏保与主题", "迁移失败已保留源文件：" + of.getAbsolutePath());
-                                }
+                            File target = new File(dir, of.getName());
+                            if (target.exists()) {
+                                // 目标已存在：视为已迁移过，源文件不再重复搬运
+                                continue;
+                            }
+                            if (!of.renameTo(target)) {
+                                allMoved = false;
+                                AppLogger.w("屏保与主题", "迁移失败已保留源文件：" + of.getAbsolutePath());
                             }
                         }
                     }

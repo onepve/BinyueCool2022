@@ -486,10 +486,6 @@ public class WebServer {
             handleApiAction(in, contentLength, out);
         } else if ("/api/push_cmd".equals(path) && "POST".equalsIgnoreCase(method)) {
             handleApiPushCmd(in, contentLength, out);
-        } else if ("/api/voice_template".equals(path) && "GET".equalsIgnoreCase(method)) {
-            handleApiVoiceTemplate(out);
-        } else if ("/api/voice_readme".equals(path) && "GET".equalsIgnoreCase(method)) {
-            handleApiVoiceReadme(out);
         } else if (path.startsWith("/api/")) {
             // 【2026-12-07 修复静默吞请求】原实现把一切未匹配请求都丢给
             //   handleWebPage，也就是任何打错的 API 路径都会拿到一整页 HTML（200）。
@@ -883,13 +879,6 @@ public class WebServer {
         boolean isLastChunk = "true".equalsIgnoreCase(lastChunkStr);
 
         File downloadDir = StorageOps.getAppDownloadDir();
-        String targetSubDir = headers.get("x-target-dir");
-        if (targetSubDir == null || targetSubDir.isEmpty()) {
-            targetSubDir = queryParams.get("targetDir");
-        }
-        if ("custom_voice".equalsIgnoreCase(targetSubDir)) {
-            downloadDir = new File(downloadDir, "车载语音自定义");
-        }
 
         // 选文件夹上传：前端会带上 webkitRelativePath（形如「主题包/图片/a.jpg」）。
         // 逐段清洗后把子目录建出来，实现「连文件夹本身一起传、保持原目录格式」。
@@ -1119,51 +1108,6 @@ public class WebServer {
     // 自定义台词本身走的是车机本地设置（toolbox_ui.html + PrefUtils），不经过 8888 端口。
     // 而这两个端点未鉴权、客户端可控 key 数量、可无限膨胀 SharedPreferences XML，
     // 属于纯粹的攻击面。车主要求「保持代码无冗余」，故直接删掉，不加白名单续命。
-
-    private void handleApiVoiceTemplate(OutputStream out) throws IOException {
-        try {
-            InputStream in = context.getAssets().open("voice_template.zip");
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) != -1) {
-                baos.write(buf, 0, n);
-            }
-            in.close();
-            byte[] bytes = baos.toByteArray();
-            String header = "HTTP/1.1 200 OK\r\n" +
-                    "Content-Type: application/zip\r\n" +
-                    "Content-Disposition: attachment; filename=\"voice_template.zip\"\r\n" +
-                    "Content-Length: " + bytes.length + "\r\n" +
-                    "Connection: close\r\n\r\n";
-            out.write(header.getBytes(StandardCharsets.UTF_8));
-            out.write(bytes);
-        } catch (Exception e) {
-            sendJsonResponse(out, "{\"error\":\"" + e.getMessage() + "\"}");
-        }
-    }
-
-    private void handleApiVoiceReadme(OutputStream out) throws IOException {
-        try {
-            InputStream in = context.getAssets().open("voice_readme.txt");
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            int n;
-            while ((n = in.read(buf)) != -1) {
-                baos.write(buf, 0, n);
-            }
-            in.close();
-            byte[] bytes = baos.toByteArray();
-            String header = "HTTP/1.1 200 OK\r\n" +
-                    "Content-Type: text/plain; charset=UTF-8\r\n" +
-                    "Content-Length: " + bytes.length + "\r\n" +
-                    "Connection: close\r\n\r\n";
-            out.write(header.getBytes(StandardCharsets.UTF_8));
-            out.write(bytes);
-        } catch (Exception e) {
-            sendJsonResponse(out, "{\"error\":\"" + e.getMessage() + "\"}");
-        }
-    }
 
     private void handleApiCleanDownload(InputStream in, int length, OutputStream out) throws IOException {
         byte[] body = readExactBytes(in, length);

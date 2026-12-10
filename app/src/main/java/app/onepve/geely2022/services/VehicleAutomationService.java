@@ -75,7 +75,6 @@ public class VehicleAutomationService extends Service {
     public static volatile boolean isRunning = false;
     public static volatile boolean voiceMasterSwitch = true;
     public static volatile boolean wheelMasterSwitch = true;
-    private float lastSavedBatteryVoltage = -1.0f;
     private String lastReportedDspVol = "";
     private boolean lastReportedDspMute = true;
 
@@ -1186,8 +1185,8 @@ public class VehicleAutomationService extends Service {
         "parsecandata",
         // 8. 转向灯360与画面感知
         "turnlight=", "camera_state:",
-        // 9. 原车音频 DSP 监控与电瓶电压、油箱油位、仪表总里程
-        "a2dp_player_", "mmodelbatteryvolt", "mmodelfuel", "fuel_level", "fuellevel", "0x11600407",
+        // 9. 原车音频 DSP 监控与油箱油位、仪表总里程
+        "a2dp_player_", "mmodelfuel", "fuel_level", "fuellevel", "0x11600407",
         "ipkinfo_total_odo", "total_odo", "totalodo", "remaining_oil", "ipkinfo", "mmodeltotalodo", "0x002011"
     };
 

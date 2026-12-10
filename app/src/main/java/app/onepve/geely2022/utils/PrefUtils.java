@@ -78,7 +78,7 @@ public class PrefUtils {
      */
     public static void sanitizeDoorPreferences(SharedPreferences prefs) {
         if (prefs == null) return;
-        // 1. 物理清理所有历史旧版残留的幽灵配置键 (如旧版衍生音效独立 offset/channel)
+        // 1. 物理清理所有历史旧版残留的幽灵配置键 (旧版衍生音效独立通道的 _enter 后缀旧键)
         cleanupStaleVoicePreferences(prefs);
 
         // 2. 批量纠偏布尔配置项类型冲突
@@ -105,17 +105,14 @@ public class PrefUtils {
     }
 
     /**
-     * 物理清理历史残留旧版键，消除幽灵增益与声道异常
+     * 物理清理历史残留的旧版语音声道键（老版本遗留的 _enter 后缀命名，现已统一为 voice_item_channel_<key>）
      */
     public static void cleanupStaleVoicePreferences(SharedPreferences prefs) {
         if (prefs == null) return;
         try {
             SharedPreferences.Editor editor = prefs.edit();
             String[] staleKeys = {
-                "voice_item_offset_door_fr_enter",
                 "voice_item_channel_door_fr_enter",
-                "voice_item_offset_door_fl_enter",
-                "voice_item_offset_door_fl_close_enter",
                 "voice_item_channel_door_fl_enter"
             };
             boolean changed = false;
@@ -127,7 +124,7 @@ public class PrefUtils {
             }
             if (changed) {
                 editor.apply();
-                AppLogger.i("电源与系统", "【自愈防护】已成功物理清除历史残留旧版语音增益/声道键，恢复权威主项管控");
+                AppLogger.i("电源与系统", "【自愈防护】已物理清除历史残留旧版语音声道键，恢复权威主项管控");
             }
         } catch (Exception ignored) {}
     }

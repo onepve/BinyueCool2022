@@ -248,7 +248,7 @@ public class DownloadManager {
      * 【2026-12-07 M12】净化下载文件名。
      * 原实现只判空和「是否含点」，没有 getName()、没有 .. 检查：
      * MainActivity 的 downloadApp(appId, downloadUrl, filename) 里 filename 是 WebView 传进来的任意字符串，
-     * 传一个 "../../GeelyPilot/voices/x.mp3" 就能写到 Download 目录之外。
+     * 传一个 "../../任意目录/x.mp3" 就能写到 Download 目录之外。
      * 现在：先剥掉全部目录部分，再拒收含控制字符/分隔符的名字，最后由调用方做规范路径复核。
      */
     private static String sanitizeFileName(String fileUrl, String customFileName) {

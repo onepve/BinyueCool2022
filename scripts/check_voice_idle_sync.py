@@ -46,7 +46,7 @@ def check_ctor_not_blocking():
         return
 
     body = m.group(1)
-    for banned in ("extractAssetsAsync", "syncBuiltinAssets", "forceRestoreFactoryVoice"):
+    for banned in ("extractAssetsAsync", "syncBuiltinAssets"):
         if banned in body:
             FAILS.append(
                 f"VehicleVoicePlayer 构造函数里调用了 {banned}()：\n"

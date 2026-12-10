@@ -279,10 +279,6 @@ async def run_audit():
             ("rabbitInstall", "免卡兔子向导"),
             ("update", "版本更新提示"),
             ("log", "运行日志查看"),
-            ("voiceItem_gear", "挡位细分配置"),
-            ("voiceItem_mode", "模式细分配置"),
-            ("voiceItem_door", "车门细分配置"),
-            ("voiceItem_trunk", "尾门细分配置"),
             ("otaCapture", "抓OTA固件向导"),
             ("cleanDownload", "清理下载目录")
         ]
@@ -334,30 +330,6 @@ async def run_audit():
                         tip: '切出 D 挡离开后才会重新武装待命。',
                         showCancel: false,
                         confirmText: '我知道了'
-                    }};
-                }} else if ('{m_key}' === 'voiceItem_gear') {{
-                    store.modals.voiceItemSettings = {{
-                        id: 'gear_voice',
-                        name: '前进 D 挡起步语音播报',
-                        code: 'gear_d'
-                    }};
-                }} else if ('{m_key}' === 'voiceItem_mode') {{
-                    store.modals.voiceItemSettings = {{
-                        id: 'mode_voice',
-                        name: '运动模式切换语音播报',
-                        code: 'mode_sport'
-                    }};
-                }} else if ('{m_key}' === 'voiceItem_door') {{
-                    store.modals.voiceItemSettings = {{
-                        id: 'door_voice',
-                        name: '主驾车门开启迎宾播报',
-                        code: 'door_fl'
-                    }};
-                }} else if ('{m_key}' === 'voiceItem_trunk') {{
-                    store.modals.voiceItemSettings = {{
-                        id: 'trunk_voice',
-                        name: '电动尾门升起防刮蹭安全语音',
-                        code: 'trunk_open'
                     }};
                 }}
 

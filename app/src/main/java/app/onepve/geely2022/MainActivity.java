@@ -127,9 +127,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
     private static final String TAG = "MainActivity";
     private static final int REQ_CODE_STORAGE = 1001;
     private static final int REQ_CODE_SELECT_APK = 2001;
-    private static final int REQ_CODE_SELECT_VOICE = 2002;
     private static final int REQ_CODE_EXPORT_THEME = 2003;
-    private String currentSelectingVoiceKey = null;
 
     private WebView webView;
     private View splashView;
@@ -1069,56 +1067,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             if (uri != null) {
                 handleSelectedApkForExport(uri);
             }
-        } else if (requestCode == REQ_CODE_SELECT_VOICE && resultCode == RESULT_OK && data != null) {
-            Uri uri = data.getData();
-            if (uri != null && currentSelectingVoiceKey != null) {
-                handleSelectedVoiceAudio(uri, currentSelectingVoiceKey);
-            }
         }
-    }
-
-    private void handleSelectedVoiceAudio(final Uri uri, final String voiceKey) {
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    File voiceDir = new File(getFilesDir(), "custom_voices");
-                    if (!voiceDir.exists()) voiceDir.mkdirs();
-                    File dest = new File(voiceDir, voiceKey);
-                    InputStream is = getContentResolver().openInputStream(uri);
-                    if (is != null) {
-                        FileOutputStream fos = new FileOutputStream(dest);
-                        byte[] buf = new byte[32 * 1024];
-                        int r;
-                        while ((r = is.read(buf)) != -1) {
-                            fos.write(buf, 0, r);
-                        }
-                        is.close();
-                        fos.close();
-                    }
-
-                    android.content.SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
-                    prefs.edit().putString("custom_voice_" + voiceKey, dest.getAbsolutePath()).apply();
-
-                    mainHandler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            Toast.makeText(MainActivity.this, "自定义语音已成功替换！", Toast.LENGTH_SHORT).show();
-                            if (webView != null) {
-                                webView.loadUrl("javascript:refreshVehicleAutoUI()");
-                            }
-                        }
-                    });
-                } catch (final Exception e) {
-                    mainHandler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            Toast.makeText(MainActivity.this, "读取自定义语音失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                        }
-                    });
-                }
-            }
-        }).start();
     }
 
     private void handleSelectedApkForRabbit(final Uri uri) {
@@ -1348,31 +1297,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
-                if (file.getName().toLowerCase().endsWith(".zip")) {
-                    new Thread(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (VehicleVoicePlayer.isVoicePackZip(file)) {
-                                String fName = file.getName();
-                                int dot = fName.lastIndexOf('.');
-                                final String themeName = (dot > 0) ? fName.substring(0, dot) : fName;
-                                final int count = VehicleVoicePlayer.extractVoiceZip(file, themeName);
-                                mainHandler.post(new Runnable() {
-                                    @Override
-                                    public void run() {
-                                        if (count > 0) {
-                                            Toast.makeText(MainActivity.this, "🎉 成功导入语音包【" + themeName + "】(" + count + "个音频)，已就绪！", Toast.LENGTH_LONG).show();
-                                            callJs("if(window.refreshVoiceThemes) window.refreshVoiceThemes();");
-                                        }
-                                        // count == 0：不是语音包，通用到达提示由悬浮横幅负责，这里不再重复弹
-                                    }
-                                });
-                            } else {
-                                // 普通 zip 不是语音包：到达提示由悬浮横幅统一负责，避免连弹两条
-                            }
-                        }
-                    }).start();
-                } else if (file.getName().toLowerCase().endsWith(".apk")) {
+                if (file.getName().toLowerCase().endsWith(".apk")) {
                     // 通用「已收到」提示已由 UploadNoticeOverlay 悬浮横幅统一负责（前台/后台都能看到），
                     // 这里只补一条安装包专属指引，避免同一批文件连弹两次重复提示。
                     Toast.makeText(MainActivity.this, "安装包已存到 Download，可去「车载原生文件管理」点选安装", Toast.LENGTH_LONG).show();
@@ -2326,94 +2251,12 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         }
 
         // ==========================================================================
-        // 专车语音（13 个方法，413 行）
-        // 自定义语音导入、语音主题管理、试听与恢复原厂语音。
+        // 专车语音（2 个方法）：每声效输出通道 + 试听。
+        // 语音主题包与自定义音频已整体下线，只播车机内置原声。
         // ==========================================================================
 
-        @JavascriptInterface
-        public void resetCustomVoice(final String voiceKey) {
-            mainHandler.post(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        String cleanKey = voiceKey != null ? voiceKey.trim().replaceAll("[^a-zA-Z0-9_]", "") : "";
-                        SharedPreferences prefs = PrefUtils.getAppPreferences(MainActivity.this);
-                        prefs.edit()
-                                .remove("custom_voice_" + cleanKey)
-                                .remove("custom_voice_" + cleanKey + ".mp3")
-                                .remove("custom_voice_name_" + cleanKey)
-                                .apply();
-                        if ("door_fl".equals(cleanKey) || "door_open".equals(cleanKey)) {
-                            prefs.edit()
-                                    .remove("custom_voice_door_fl")
-                                    .remove("custom_voice_door_fl.mp3")
-                                    .remove("custom_voice_door_open")
-                                    .remove("custom_voice_door_open.mp3")
-                                    .remove("custom_voice_name_door_fl")
-                                    .remove("custom_voice_name_door_open")
-                                    .apply();
-                        }
-                        // 物理删除 /sdcard/GeelyPilot/voices/custom/ 下的实体文件，杜绝孤儿垃圾
-                        File customDir = new File("/sdcard/GeelyPilot/voices/custom");
-                        File customFile = new File(customDir, cleanKey + ".mp3");
-                        if (customFile.exists()) {
-                            customFile.delete();
-                        }
-                        if ("door_fl".equals(cleanKey) || "door_open".equals(cleanKey)) {
-                            File fl = new File(customDir, "door_fl.mp3");
-                            File open = new File(customDir, "door_open.mp3");
-                            if (fl.exists()) fl.delete();
-                            if (open.exists()) open.delete();
-                        }
-                        // 兼容清理旧历史目录
-                        File voiceDir = new File(getFilesDir(), "custom_voices");
-                        File dest = new File(voiceDir, cleanKey);
-                        if (dest.exists()) dest.delete();
-
-                        Toast.makeText(MainActivity.this, "已恢复出厂原声并释放存储", Toast.LENGTH_SHORT).show();
-                        if (webView != null) {
-                            webView.loadUrl("javascript:refreshVehicleAutoUI()");
-                        }
-                    } catch (Exception ignored) {}
-                }
-            });
-        }
-        @JavascriptInterface
-        public boolean clearAllCustomVoices() {
-            try {
-                File customDir = new File("/sdcard/GeelyPilot/voices/custom");
-                if (customDir.exists() && customDir.isDirectory()) {
-                    File[] files = customDir.listFiles();
-                    if (files != null) {
-                        for (File f : files) {
-                            if (f.isFile()) {
-                                f.delete();
-                            }
-                        }
-                    }
-                }
-                SharedPreferences prefs = PrefUtils.getAppPreferences(MainActivity.this);
-                SharedPreferences.Editor editor = prefs.edit();
-                for (String k : prefs.getAll().keySet()) {
-                    if (k.startsWith("custom_voice_")) {
-                        editor.remove(k);
-                    }
-                }
-                editor.apply();
-                mainHandler.post(() -> {
-                    Toast.makeText(MainActivity.this, "已清空所有自定义音频并恢复官方原声", Toast.LENGTH_SHORT).show();
-                    if (webView != null) {
-                        webView.loadUrl("javascript:refreshVehicleAutoUI()");
-                    }
-                });
-                return true;
-            } catch (Exception e) {
-                return false;
-            }
-        }
-        // ═══ 每声效独立声道/增益（音量增益专题定案：单项接管，0=不接管） ═══
-        // 契约：voice_item_channel_<key>（music/nav/notification，缺省=music）、voice_item_offset_<key>（-15~15，缺省=0=不接管）
-        // 语义：offset≠0 → 单项完全接管（音量=当前流音量+N，倒车防衰减补偿与70%地板停用）；offset=0 → 完全跟随原厂行为
+        // ═══ 每声效独立输出通道 ═══
+        // 契约：voice_item_channel_<key>（music / nav / notification），缺省跟随全局 voice_audio_channel
         @JavascriptInterface
         public boolean setVoiceItemChannel(final String key, final String channel) {
             mainHandler.post(() -> {
@@ -2428,253 +2271,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 }
             });
             return true;
-        }
-        @JavascriptInterface
-        public void playCustomAudioPath(final String filePath) {
-            mainHandler.post(new Runnable() {
-                @Override
-                public void run() {
-                    VehicleVoicePlayer.getInstance(MainActivity.this).playCustomFile(filePath);
-                }
-            });
-        }
-        @JavascriptInterface
-        public String getVoiceThemesJson() {
-            return VehicleVoicePlayer.listInstalledThemesJson(MainActivity.this);
-        }
-        @JavascriptInterface
-        public boolean setActiveVoiceTheme(final String themeName) {
-            boolean success = VehicleVoicePlayer.setActiveTheme(MainActivity.this, themeName);
-            if (success) {
-                mainHandler.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (themeName != null && !themeName.trim().isEmpty()) {
-                            showToast("已整套启用语音包【" + themeName + "】");
-                            VehicleVoicePlayer.getInstance(MainActivity.this).play("gear_d.mp3", "已启用语音主题 " + themeName);
-                        } else {
-                            showToast("已恢复出厂默认 (晓晓温婉知性原声)");
-                            VehicleVoicePlayer.getInstance(MainActivity.this).play("gear_d.mp3", "已恢复出厂默认语音");
-                        }
-                    }
-                });
-            }
-            return success;
-        }
-        @JavascriptInterface
-        public boolean deleteVoiceTheme(final String themeName) {
-            boolean success = VehicleVoicePlayer.deleteTheme(MainActivity.this, themeName);
-            if (success) {
-                mainHandler.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        showToast("已删除语音包【" + themeName + "】");
-                    }
-                });
-            }
-            return success;
-        }
-        @JavascriptInterface
-public void importVoiceZipFromDownload(final String fileName) {
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    File downloadDir = StorageOps.getAppDownloadDir();
-                    File zipFile = new File(downloadDir, fileName);
-                    if (!zipFile.exists()) {
-                        File poolZip = new File(new File(downloadDir, "车载语音自定义"), fileName);
-                        if (poolZip.exists()) {
-                            zipFile = poolZip;
-                        }
-                    }
-                    if (!zipFile.exists()) {
-                        mainHandler.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                showToast("未找到压缩包: " + fileName);
-                            }
-                        });
-                        return;
-                    }
-                    String fName = zipFile.getName();
-                    int dot = fName.lastIndexOf('.');
-                    final String themeName = (dot > 0) ? fName.substring(0, dot) : fName;
-                    final int count = VehicleVoicePlayer.extractVoiceZip(zipFile, themeName);
-                    mainHandler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (count > 0) {
-                                showToast("成功导入语音包【" + themeName + "】共 " + count + " 个音频！");
-                                callJs("if(window.refreshVoiceThemes) window.refreshVoiceThemes();");
-                            } else {
-                                showToast("解压失败或未找到有效音频文件");
-                            }
-                        }
-                    });
-                }
-            }).start();
-        }
-        @JavascriptInterface
-        public int forceRestoreFactoryVoice() {
-            final int count = VehicleVoicePlayer.forceRestoreFactoryVoice(MainActivity.this);
-            mainHandler.post(new Runnable() {
-                @Override
-                public void run() {
-                    if (count >= 0) {
-                        showToast("已强制重装官方原声，共更新 " + count + " 个音频文件");
-                        VehicleVoicePlayer.getInstance(MainActivity.this).play("gear_d.mp3", "官方原声已强制重装完成");
-                    } else {
-                        showToast("原声重装失败，请稍后重试");
-                    }
-                    callJs("if(window.refreshVoiceThemes) window.refreshVoiceThemes();");
-                }
-            });
-            return count;
-        }
-        @JavascriptInterface
-        public String scanVoiceZipsInDownload() {
-            return safeCall("[]", () -> {
-                File downloadDir = StorageOps.getAppDownloadDir();
-                File[] files = downloadDir.listFiles();
-                JSONArray arr = new JSONArray();
-                java.util.HashSet<String> seen = new java.util.HashSet<>();
-                if (files != null) {
-                    for (File f : files) {
-                        if (f.isFile() && f.getName().toLowerCase().endsWith(".zip")) {
-                            if (VehicleVoicePlayer.isVoicePackZip(f)) {
-                                JSONObject obj = new JSONObject();
-                                obj.put("name", f.getName());
-                                obj.put("size", StorageOps.formatFileSize(f.length()));
-                                obj.put("time", new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(f.lastModified())));
-                                arr.put(obj);
-                                seen.add(f.getName());
-                            }
-                        }
-                    }
-                }
-                File poolDir = new File(downloadDir, "车载语音自定义");
-                if (poolDir.exists()) {
-                    File[] poolFiles = poolDir.listFiles();
-                    if (poolFiles != null) {
-                        for (File f : poolFiles) {
-                            if (f.isFile() && f.getName().toLowerCase().endsWith(".zip") && !seen.contains(f.getName())) {
-                                if (VehicleVoicePlayer.isVoicePackZip(f)) {
-                                    JSONObject obj = new JSONObject();
-                                    obj.put("name", f.getName());
-                                    obj.put("size", StorageOps.formatFileSize(f.length()));
-                                    obj.put("time", new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(f.lastModified())));
-                                    arr.put(obj);
-                                }
-                            }
-                        }
-                    }
-                }
-                return arr.toString();
-            });
-        }
-        @JavascriptInterface
-        public String scanAudioFilesInDownload() {
-            return safeCall("[]", () -> {
-                File downloadDir = StorageOps.getAppDownloadDir();
-                File poolDir = new File(downloadDir, "车载语音自定义");
-                if (!poolDir.exists()) poolDir.mkdirs();
-
-                JSONArray arr = new JSONArray();
-                java.util.HashSet<String> seenNames = new java.util.HashSet<>();
-
-                // 1. 优先扫描专属受保护目录 /sdcard/Download/车载语音自定义/
-                File[] poolFiles = poolDir.listFiles();
-                if (poolFiles != null) {
-                    for (File f : poolFiles) {
-                        if (f.isFile()) {
-                            String nameLower = f.getName().toLowerCase();
-                            if (nameLower.endsWith(".mp3") || nameLower.endsWith(".wav") || nameLower.endsWith(".ogg")) {
-                                JSONObject obj = new JSONObject();
-                                obj.put("name", f.getName());
-                                obj.put("path", f.getAbsolutePath());
-                                obj.put("dir", "车载语音自定义");
-                                obj.put("size", StorageOps.formatFileSize(f.length()));
-                                obj.put("time", new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(f.lastModified())));
-                                arr.put(obj);
-                                seenNames.add(f.getName());
-                            }
-                        }
-                    }
-                }
-
-                // 2. 兼容扫描 /sdcard/Download/ 根目录
-                File[] rootFiles = downloadDir.listFiles();
-                if (rootFiles != null) {
-                    for (File f : rootFiles) {
-                        if (f.isFile() && !seenNames.contains(f.getName())) {
-                            String nameLower = f.getName().toLowerCase();
-                            if (nameLower.endsWith(".mp3") || nameLower.endsWith(".wav") || nameLower.endsWith(".ogg")) {
-                                JSONObject obj = new JSONObject();
-                                obj.put("name", f.getName());
-                                obj.put("path", f.getAbsolutePath());
-                                obj.put("dir", "Download");
-                                obj.put("size", StorageOps.formatFileSize(f.length()));
-                                obj.put("time", new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(f.lastModified())));
-                                arr.put(obj);
-                            }
-                        }
-                    }
-                }
-                return arr.toString();
-            });
-        }
-        @JavascriptInterface
-        public String importCustomVoiceFile(final String itemKey, final String downloadFileName) {
-            return safeCall("{\"success\":false,\"error\":\"unknown\"}", () -> {
-                if (itemKey == null || itemKey.trim().isEmpty() || downloadFileName == null || downloadFileName.trim().isEmpty()) {
-                    return "{\"success\":false,\"error\":\"参数为空\"}";
-                }
-                String cleanKey = itemKey.trim().replaceAll("[^a-zA-Z0-9_]", "");
-                if (downloadFileName.contains("..") || downloadFileName.contains("/") || downloadFileName.contains("\\")) {
-                    return "{\"success\":false,\"error\":\"非法文件名\"}";
-                }
-                File poolDir = new File(StorageOps.getAppDownloadDir(), "车载语音自定义");
-                File src = new File(poolDir, downloadFileName);
-                if (!src.exists() || !src.isFile() || src.length() == 0) {
-                    src = new File(StorageOps.getAppDownloadDir(), downloadFileName);
-                }
-                if (!src.exists() || !src.isFile() || src.length() == 0) {
-                    return "{\"success\":false,\"error\":\"源音频文件不存在\"}";
-                }
-                File customDir = new File("/sdcard/GeelyPilot/voices/custom");
-                if (!customDir.exists()) {
-                    customDir.mkdirs();
-                }
-                File dest = new File(customDir, cleanKey + ".mp3");
-                boolean copied = FileScan.copyFile(src, dest);
-                if (!copied) {
-                    return "{\"success\":false,\"error\":\"文件复制失败\"}";
-                }
-                SharedPreferences prefs = PrefUtils.getAppPreferences(MainActivity.this);
-                prefs.edit()
-                        .putString("custom_voice_" + cleanKey, dest.getAbsolutePath())
-                        .putString("custom_voice_" + cleanKey + ".mp3", dest.getAbsolutePath())
-                        .putString("custom_voice_name_" + cleanKey, downloadFileName)
-                        .apply();
-                if ("door_fl".equals(cleanKey)) {
-                    prefs.edit()
-                            .putString("custom_voice_door_open", dest.getAbsolutePath())
-                            .putString("custom_voice_door_open.mp3", dest.getAbsolutePath())
-                            .putString("custom_voice_name_door_open", downloadFileName)
-                            .apply();
-                } else if ("door_open".equals(cleanKey)) {
-                    prefs.edit()
-                            .putString("custom_voice_door_fl", dest.getAbsolutePath())
-                            .putString("custom_voice_door_fl.mp3", dest.getAbsolutePath())
-                            .putString("custom_voice_name_door_fl", downloadFileName)
-                            .apply();
-                }
-                JSONObject res = new JSONObject();
-                res.put("success", true);
-                res.put("path", dest.getAbsolutePath());
-                res.put("originalName", downloadFileName);
-                return res.toString();
-            });
         }
         @JavascriptInterface
         public void testVehicleVoice(final String type) {
@@ -3281,30 +2877,6 @@ public void importVoiceZipFromDownload(final String fileName) {
                         Toast.makeText(context, "未检测到原生文件管理入口", Toast.LENGTH_SHORT).show();
                     }
                 }
-            });
-        }
-        @JavascriptInterface
-        public String getDownloadDirStats() {
-            return safeCall("{\"count\":0,\"size_mb\":\"0.00\",\"path\":\"/sdcard/Download/\"}", () -> {
-                File downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-                if (downloadDir == null || !downloadDir.exists()) {
-                    return "{\"count\":0,\"size_mb\":\"0.00\",\"path\":\"/sdcard/Download/\"}";
-                }
-                File[] files = downloadDir.listFiles();
-                int count = 0;
-                long totalBytes = 0;
-                if (files != null) {
-                    for (File f : files) {
-                        count++;
-                        if (f.isFile()) {
-                            totalBytes += f.length();
-                        } else if (f.isDirectory()) {
-                            totalBytes += getDirSizeBytes(f);
-                        }
-                    }
-                }
-                double mb = (double) totalBytes / (1024 * 1024);
-                return String.format(Locale.US, "{\"count\":%d,\"size_mb\":\"%.2f\",\"path\":\"/sdcard/Download/\"}", count, mb);
             });
         }
         @JavascriptInterface

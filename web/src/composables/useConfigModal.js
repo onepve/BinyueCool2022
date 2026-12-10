@@ -1,9 +1,9 @@
 // ============================================================================
 // useConfigModal — 车辆自动化配置弹窗共用逻辑（Door/Gear/Mode/Trunk 四弹窗统一入口）
-// 抽取自四份 100% 克隆的 script 段：开关切换 / 语音试听 / 自定义声效 / 直设参数。
+// 抽取自四份 100% 克隆的 script 段：开关切换 / 语音试听 / 直设参数。
 // 模板层 @click 调用形态保持不变，仅 script 收敛到本文件。
 // ============================================================================
-import { store, bridge, showToast, openModal } from '../store';
+import { store, bridge, showToast } from '../store';
 
 export function useConfigModal() {
 
@@ -48,14 +48,5 @@ export function useConfigModal() {
     bridge.call('testVehicleVoice', type);
   }
 
-  /** 打开单项声效设置弹窗（未显式给音频文件时默认 key.mp3） */
-  function openCustomVoice(key, title, soundFile) {
-    openModal('voiceItemSettings', {
-      key,
-      title,
-      soundFile: soundFile || (key + '.mp3')
-    });
-  }
-
-  return { toggleSetting, setSetting, testVoice, openCustomVoice };
+  return { toggleSetting, setSetting, testVoice };
 }

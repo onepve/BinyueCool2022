@@ -126,11 +126,23 @@ const _appListCache = { launchable: null, music: null, navi: null };
 // 分类筛选：默认只看用户自己安装的应用（列表短、刷新快）
 const appFilter = ref('user');
 
+// 老车机：首次打开要跑 queryIntentActivities 全量查询（几百毫秒级），
+// 直接压在首帧前会让弹窗「点了半天才出来」。先出第一帧，再延后一拍查。
+let openDeferTimer = null;
+
 watch(() => store.modals.appSelect, (val) => {
+  if (openDeferTimer) {
+    clearTimeout(openDeferTimer);
+    openDeferTimer = null;
+  }
   if (val) {
     appFilter.value = 'user';
     searchQuery.value = '';
-    loadApps();
+    loading.value = true;
+    openDeferTimer = setTimeout(() => {
+      openDeferTimer = null;
+      loadApps();
+    }, 80);
   }
 });
 

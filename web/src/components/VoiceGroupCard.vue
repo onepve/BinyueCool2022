@@ -110,13 +110,7 @@
           >
             试听
           </button>
-          <button
-            type="button"
-            @click.stop="emit('custom', item.voiceKey)"
- class="flex-1 h-[50px] rounded-xl bg-car-card text-car-sub hover:text-car-text font-black text-[13px] cursor-pointer active:scale-95 "
-          >
-            换声音
-          </button>
+          <VoiceChannelButton :voice-key="item.voiceKey" />
         </div>
       </div>
     </div>
@@ -138,6 +132,7 @@
 // settingKey：可选的独立开关设置名（voice_enable_gear_p …），不传则以 voiceKey 推断
 // ============================================================================
 import StatusDot from './StatusDot.vue';
+import VoiceChannelButton from './VoiceChannelButton.vue';
 import { computed } from 'vue';
 import { playTouchFeedback } from '../utils/sound';
 
@@ -154,7 +149,7 @@ const props = defineProps({
   compact: { type: Boolean, default: false }
 });
 
-const emit = defineEmits(['masterToggle', 'toggleItem', 'test', 'custom', 'pickMode']);
+const emit = defineEmits(['masterToggle', 'toggleItem', 'test', 'pickMode']);
 
 const anyActive = computed(() => props.items.some((i) => !!i.active));
 

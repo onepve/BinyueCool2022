@@ -303,7 +303,7 @@ for root, _, files in os.walk(ROOT_DIR):
             with open(fp, "r", encoding="utf-8") as f:
                 matches = re.findall(r'[\"\']([a-zA-Z0-9_]+\.mp3)[\"\']', f.read())
                 for m in matches:
-                    if not m.startswith("custom_voice_") and m != "xxx.mp3":
+                    if m != "xxx.mp3":
                         audio_refs.add(m)
 
 if not os.path.exists(AUDIO_DIR):
@@ -631,73 +631,82 @@ else:
 
 
 # ----------------------------------------------------------------------
-# 14. Voice Theme & Fast-Transfer Template Integrity Gate
+# 14. Voice Theme & Custom Audio Full Decommission Gate
 # ----------------------------------------------------------------------
-log_step("14. Checking Voice Theme & Fast-Transfer Template Integrity")
+# 语音主题包 / 自定义音频 / 通道增益三条链路已按车主指令整体下线：
+#   · 语音主题：ZIP 导入、主题目录、主题列表、激活/删除
+#   · 自定义音频：选文件、Download 目录音频扫描、单条重置/清空
+#   · 通道增益：voice_item_offset_* 与 applyVolumeOffsetBeforePlay（无消费方的空实现）
+# 仍然保留且必须锁死的是「每声效独立输出通道」与「试听」。
+# 本门禁反向校验：任何一条死灰复燃都算冗余回潮，必须拦。
+# ----------------------------------------------------------------------
+log_step("14. Checking Voice Theme & Custom Audio Full Decommission")
 voice_violations = []
 
-template_zip_path = os.path.join(ASSETS_DIR, "voice_template.zip")
-readme_path = os.path.join(ASSETS_DIR, "voice_readme.txt")
-
-if not os.path.exists(template_zip_path) or os.path.getsize(template_zip_path) == 0:
-    voice_violations.append("assets/voice_template.zip 不存在或为空！")
-elif os.path.getsize(template_zip_path) > 15 * 1024:
-    voice_violations.append(f"assets/voice_template.zip 异常膨胀（{os.path.getsize(template_zip_path)} 字节 > 15KB），必须保持 0 字节骨架轻量化！")
-else:
-    import zipfile
-    try:
-        with zipfile.ZipFile(template_zip_path, "r") as zf:
-            zip_names = set(zf.namelist())
-            req_audios = {
-                "gear_d.mp3", "gear_r.mp3", "gear_p.mp3", "gear_n.mp3",
-                "mode_smart.mp3", "mode_comfort.mp3", "mode_eco.mp3", "mode_sport.mp3",
-                "door_fl.mp3", "door_fl_close.mp3", "door_fr.mp3", "door_fr_close.mp3",
-                "door_rl.mp3", "door_rr.mp3",
-                "trunk_open.mp3", "trunk_close.mp3", "README.txt"
-            }
-            missing = req_audios - zip_names
-            if missing:
-                voice_violations.append(f"voice_template.zip 缺少关键文件: {missing}")
-    except Exception as e:
-        voice_violations.append(f"voice_template.zip 损坏无法读取: {e}")
-
-if not os.path.exists(readme_path) or os.path.getsize(readme_path) == 0:
-    voice_violations.append("assets/voice_readme.txt 不存在或为空！")
+_dead_assets = ["voice_template.zip", "voice_readme.txt"]
+for _f in _dead_assets:
+    if os.path.exists(os.path.join(ASSETS_DIR, _f)):
+        voice_violations.append(f"assets/{_f} 仍在仓库里：语音主题包能力已整体下线，不许留死资源！")
 
 with open(os.path.join(JAVA_SRC_DIR, "app/onepve/geely2022/server/WebServer.java"), "r", encoding="utf-8") as f:
     ws_code = f.read()
-
-if "/api/voice_template" not in ws_code or "/api/voice_readme" not in ws_code:
-    voice_violations.append("WebServer.java 缺少 /api/voice_template 或 /api/voice_readme 路由！")
+for _k in ["/api/voice_template", "/api/voice_readme"]:
+    if _k in ws_code:
+        voice_violations.append(f"WebServer.java 仍保留已下线的 {_k} 路由！")
 
 with open(os.path.join(JAVA_SRC_DIR, "app/onepve/geely2022/utils/VehicleVoicePlayer.java"), "r", encoding="utf-8") as f:
     vvp_code = f.read()
+for _k in ["extractVoiceZip", "isVoicePackZip", "listInstalledThemesJson", "setActiveTheme",
+           "deleteTheme", "getVoicesRootDir", "playCustomFile", "speakText",
+           "forceRestoreFactoryVoice", "custom_voice_", "active_voice_theme",
+           "applyVolumeOffsetBeforePlay", "voice_item_offset", "getChineseAliases"]:
+    if _k in vvp_code:
+        voice_violations.append(f"VehicleVoicePlayer.java 仍残留已下线的死代码：{_k}！")
 
-if "GeelyPilot/voices" not in vvp_code:
-    voice_violations.append("VehicleVoicePlayer 未确立 GeelyPilot/voices 专属物理隔离目录！")
-if "extractVoiceZip" not in vvp_code or "isVoicePackZip" not in vvp_code:
-    voice_violations.append("VehicleVoicePlayer 缺少 ZIP 自动识别与穿透解压引擎！")
-if "outFile.delete()" not in vvp_code:
-    voice_violations.append("VehicleVoicePlayer 缺少 0 字节模板音频自动丢弃防污染防覆盖机制！")
+with open(JAVA_MAIN_PATH, "r", encoding="utf-8") as f:
+    _main_for_voice = f.read()
+for _k in ["resetCustomVoice", "clearAllCustomVoices", "playCustomAudioPath", "getVoiceThemesJson",
+           "setActiveVoiceTheme", "deleteVoiceTheme", "importVoiceZipFromDownload",
+           "forceRestoreFactoryVoice", "scanVoiceZipsInDownload", "scanAudioFilesInDownload",
+           "importCustomVoiceFile", "handleSelectedVoiceAudio", "REQ_CODE_SELECT_VOICE",
+           "setVoiceItemOffset", "getDownloadDirStats"]:
+    if _k in _main_for_voice:
+        voice_violations.append(f"MainActivity.java 仍残留已下线的死桥接：{_k}！")
 
 with open(MOBILE_WEB_PATH, "r", encoding="utf-8") as f:
     mweb_code = f.read()
+for _k in ["voice_template", "voice_readme", "tab-voice", "handleVoiceZipSelect", "handleVoiceAudioSelect"]:
+    if _k in mweb_code:
+        voice_violations.append(f"mobile_web.html 仍残留已下线的语音主题上传入口：{_k}！")
 
-if "voice_template" not in mweb_code or "voice_readme" not in mweb_code:
-    voice_violations.append("mobile_web.html 缺少语音模板下载或说明文档弹窗！")
+_dead_components = ["VoiceThemeImportModal", "VoiceItemSettingsModal", "VoiceItemCard",
+                    "VoicePairCard", "GearConfigModal", "ModeConfigModal",
+                    "DoorConfigModal", "TrunkConfigModal"]
+for _c in _dead_components:
+    for _root, _dirs, _files in os.walk(WEB_SRC_DIR):
+        if _c + ".vue" in _files:
+            voice_violations.append(f"web/src 里仍存在已下线的死组件 {_c}.vue！")
+            break
+
+with open(os.path.join(WEB_SRC_DIR, "views/BodyView.vue"), "r", encoding="utf-8") as f:
+    _bv_for_voice = f.read()
+for _k in ["openCustomVoice", "voiceThemes", "loadVoiceThemes", "refreshVoiceThemes",
+           "customVoiceByKey", "scanVoiceZipsInDownload", "scanAudioFilesInDownload"]:
+    if _k in _bv_for_voice:
+        voice_violations.append(f"BodyView.vue 仍残留已下线的语音主题/自定义音频路径：{_k}！")
 
 if voice_violations:
     for v in voice_violations:
         print(f"  [FAIL] {v}")
     passed = False
 else:
-    print("[PASS] 官方轻量模板(16音频+README)、快传双API、专属目录物理隔离与解压引擎100%闭环！")
+    print("[PASS] 语音主题 / 自定义音频 / 通道增益三条死链已 100% 物理清除，无空壳无占位！")
 
 
 # ----------------------------------------------------------------------
 # 15. Download Directory 3-Tier Clean Modes & Audio Safety Gate
 # ----------------------------------------------------------------------
-log_step("15. Checking Download Clean Modes & Voice Protection Gate")
+log_step("15. Checking Download Clean Modes & Zero-Scan Popup Gate")
 clean_violations = []
 
 with open(JAVA_MAIN_PATH, "r", encoding="utf-8") as f:
@@ -717,13 +726,20 @@ else:
         cm_code = f.read()
     if "confirmClean(1)" not in cm_code or "confirmClean(2)" not in cm_code or "confirmClean(3)" not in cm_code:
         clean_violations.append("CleanDownloadModal 未完整绑定三阶清理维度！")
+    # 车主明确：清理弹窗只要「点按钮清对应的东西」，不要占用大小/文件数统计。
+    # 统计必须递归扫整个 Download 目录，老车机一点就卡；此处在源头锁死不许回潮。
+    for _k in ["getDownloadDirStats", "getDirSizeBytes", "size_mb", "dirStats", "statText"]:
+        if _k in cm_code:
+            clean_violations.append(f"CleanDownloadModal 又把占用统计搬回来了（{_k}）：弹窗打开会递归扫盘，老车机必卡！")
+    if "getDownloadDirStats" in main_code:
+        clean_violations.append("MainActivity 仍保留 getDownloadDirStats 桥接：统计链已下线，不许留死接口！")
 
 if clean_violations:
     for v in clean_violations:
         print(f"  [FAIL] {v}")
     passed = False
 else:
-    print("[PASS] 下载目录三阶清理中枢与音频素材安全避让策略100%闭环！")
+    print("[PASS] 下载目录三阶清理中枢 100% 闭环，且弹窗打开零扫盘零统计！")
 
 
 # ----------------------------------------------------------------------
@@ -777,22 +793,21 @@ with open(body_view_path, "r", encoding="utf-8") as f:
 if "vehicle_monitor_engine_mode" in bv_code:
     reg_violations.append("BodyView.vue 仍残留已下线的「车身 HAL 双轨实验」切换卡片！")
 
-voice_item_modal_path = os.path.join(WEB_SRC_DIR, "components/modals/VoiceItemSettingsModal.vue")
-with open(voice_item_modal_path, "r", encoding="utf-8") as f:
-    vism_code = f.read()
-# 倒车补偿契约已按车主指令反转（2026-09：旧全局增益+倒车防衰减+写死地板全链下线，
-# 统一为每声效独立「本声效输出」卡：声道三选一 + 增益 -15~15 默认 0，offset≠0 单项接管）：
-# required（旧防衰减滑块）→ forbidden（旧键回潮即违例），新增增益卡为 required。
-if "reverse_volume_boost" in vism_code:
-    reg_violations.append("VoiceItemSettingsModal.vue 仍残留已下线的【倒车防衰减补偿】滑块（reverse_volume_boost）！")
-if "setVoiceItemChannel" not in vism_code or "setVoiceItemOffset" not in vism_code or "本声效输出" not in vism_code:
-    reg_violations.append("VoiceItemSettingsModal.vue 缺少每声效独立【本声效输出】卡（setVoiceItemChannel / setVoiceItemOffset / 本声效输出）！")
-
-# 16.4 检查手机快传避免单行双按钮溢出
-with open(MOBILE_WEB_PATH, "r", encoding="utf-8") as f:
-    mweb_code = f.read()
-if 'style="display:flex; gap:8px;' in mweb_code and "voice_template" in mweb_code:
-    reg_violations.append("mobile_web.html 语音制作中枢仍在使用单行双按钮布局，窄屏将溢出！")
+# 16.3 每声效独立输出通道入口（整合后只剩卡片上的循环切换按钮）
+# 语音主题/自定义音频下线后，原 447 行的声音设置二级弹窗只剩「输出通道」一个功能，
+# 已按车主要求直接并进声效卡片，弹窗整体删除；通道增益那一半本就是空实现，一并清除。
+voice_channel_btn_path = os.path.join(WEB_SRC_DIR, "components/VoiceChannelButton.vue")
+if not os.path.exists(voice_channel_btn_path):
+    reg_violations.append("VoiceChannelButton.vue 缺失：每声效独立输出通道的入口被删了！")
+else:
+    with open(voice_channel_btn_path, "r", encoding="utf-8") as f:
+        vcb_code = f.read()
+    for req in ["setVoiceItemChannel", "channel_", "普通媒体", "导航引导", "系统提示"]:
+        if req not in vcb_code:
+            reg_violations.append(f"VoiceChannelButton.vue 缺少输出通道关键契约：{req}！")
+    for dead in ["setVoiceItemOffset", "voice_item_offset", "reverse_volume_boost", "增益"]:
+        if dead in vcb_code:
+            reg_violations.append(f"VoiceChannelButton.vue 残留已下线的通道增益（{dead}）：空实现一律不留！")
 
 # 16.5 检查专家模式三步确认倒计时契约 (防看都不看盲点解锁) 与状态胶囊高对比
 install_view_path = os.path.join(WEB_SRC_DIR, "views/InstallView.vue")
@@ -823,31 +838,25 @@ with open(body_view_path, "r", encoding="utf-8") as f:
 for req_voice_fn in ["toggleAllGearVoice", "toggleAllModeVoice", "toggleAllDoorVoice", "toggleAllTrunkVoice"]:
     if req_voice_fn not in bv_full_code:
         reg_violations.append(f"BodyView.vue 缺少座舱语音核心计划开关函数: {req_voice_fn}！")
-for req_voice_modal in ["GearConfigModal", "ModeConfigModal", "DoorConfigModal", "TrunkConfigModal"]:
-    if f"<{req_voice_modal} v-if" not in bv_full_code:
-        reg_violations.append(f"BodyView.vue 缺少{req_voice_modal} 二级向导弹窗挂载！")
+# 四个二级向导（Gear/Mode/Door/Trunk ConfigModal）自 1.0.19 起 v-if 恒为 false、
+# 没有任何打开入口，属死代码；本轮随语音主题/自定义音频能力一并物理删除。
+for dead_modal in ["GearConfigModal", "ModeConfigModal", "DoorConfigModal", "TrunkConfigModal",
+                   "VoiceItemSettingsModal", "VoiceThemeImportModal", "VoiceItemCard", "VoicePairCard"]:
+    if dead_modal in bv_full_code:
+        reg_violations.append(f"BodyView.vue 仍引用已下线的死组件 {dead_modal}！")
 
 if "车载语音播报计划" in bv_full_code:
     reg_violations.append("BodyView.vue 存在已废弃的【车载语音播报计划】冗余长条卡片！")
 
-# 声效设置与 VoiceItemSettingsModal 贯通已下沉至四个二级向导 ConfigModal，逐一校验其完整性与声效按钮数量
-voice_modal_contracts = {
-    "GearConfigModal.vue": 5,
-    "ModeConfigModal.vue": 5,
-    "DoorConfigModal.vue": 6,
-    "TrunkConfigModal.vue": 3,
-}
-for modal_file, min_sfx in voice_modal_contracts.items():
-    modal_path = os.path.join(WEB_SRC_DIR, "components", modal_file)
-    if not os.path.exists(modal_path):
-        reg_violations.append(f"{modal_file} 二级向导组件缺失！")
-        continue
-    with open(modal_path, "r", encoding="utf-8") as f:
-        modal_code = f.read()
-    if "voiceItemSettings" not in modal_code and "openCustomVoice" not in modal_code:
-        reg_violations.append(f"{modal_file} 未贯通 VoiceItemSettingsModal（缺少 openCustomVoice 或 voiceItemSettings）！")
-    if modal_code.count("声效设置") < min_sfx:
-        reg_violations.append(f"{modal_file} 二级向导内【声效设置】个性化配置按钮不足（当前 {modal_code.count('声效设置')} 处，须 >= {min_sfx}）！")
+# 通道切换按钮必须真挂在声效卡片上，试听入口必须留着——这两样是车主明确要求保留的
+with open(os.path.join(WEB_SRC_DIR, "components/VoiceGroupCard.vue"), "r", encoding="utf-8") as f:
+    vgc_code = f.read()
+if "<VoiceChannelButton" not in vgc_code:
+    reg_violations.append("VoiceGroupCard.vue 未挂载 VoiceChannelButton：每声效输出通道入口丢了！")
+if "试听" not in vgc_code:
+    reg_violations.append("VoiceGroupCard.vue 缺少试听入口：切语音前必须能先听一遍！")
+if "@test=" not in bv_full_code or "testVoice" not in bv_full_code:
+    reg_violations.append("BodyView.vue 未把试听事件接到卡片上！")
 
 # 16.7 车身智能联动 8 大场景计划完整性与车速微调防御 (Linkage Scene Defense)
 # ----------------------------------------------------------------------
@@ -909,7 +918,6 @@ regression_scripts = [
     "test_screen_collect_once.py",
     "test_vehicle_matrix.py",
     "test_regression_mutations.py",
-    "test_voice_gain_resolver.py",
     # 玻璃材质与配色真源：防「卡片退回实色塑料贴片」「光效层被删」「老内核 blur 溢出」
     "check_glass_material_gate.py",
     "test_glass_gate_mutations.py",

@@ -128,20 +128,22 @@ CONTRACTS = [
  ('gear-reset-quiet', JAVA+'utils/GearStateMachine.java', 'public synchronized void resetState()', [r'if\s*\(changed\)\s*\{\s*AppLogger.i\('], []),
  ('mode-reset-quiet', JAVA+'utils/DriveModeManager.java', 'public synchronized void resetState()', [r'if\s*\(changed\)\s*\{\s*AppLogger.i\('], []),
  ('door-reset-quiet', JAVA+'utils/DoorStateManager.java', 'public synchronized void resetState()', [r'if\s*\(changed\)\s*\{\s*AppLogger.i\('], []),
- ('voice-gain-key-normalize', JAVA+'utils/VoiceGainResolver.java', 'public static String normalizeVoiceKey',
+ # 【2026-12-10】原「通道增益」三契约整体作废：增益链（applyVolumeOffsetBeforePlay /
+ # VoiceGainResolver）无任何消费方，已连同空实现一并物理删除，不留空壳。
+ # 仍然有效、必须锁死的是「每声效独立输出通道」：播放侧传文件名、配置端存裸 key，
+ # 归一化一旦被改回原始的直读裸字符串，通道选择就会永久失效。
+ ('voice-item-channel-key-normalize', JAVA+'utils/VehicleVoicePlayer.java', 'private static String normalizeVoiceKey',
   [r'\.mp3', r'\.wav', r'\.ogg', r'endsWith', r'substring'], []),
- ('voice-gain-stream-map', JAVA+'utils/VoiceGainResolver.java', 'public static int resolveStreamForChannel',
-  [r'STREAM_NAVI', r'STREAM_SYSTEM', r'STREAM_MUSIC'], [r'STREAM_NOTIFICATION']),
- ('voice-gain-playback-applies-resolver', JAVA+'utils/VehicleVoicePlayer.java', 'private synchronized void applyVolumeOffsetBeforePlay',
-  [r'VoiceGainResolver\.normalizeVoiceKey', r'VoiceGainResolver\.resolveStreamForChannel'], [r'STREAM_NOTIFICATION']),
+ ('voice-item-channel-lookup', JAVA+'utils/VehicleVoicePlayer.java', 'public static AudioAttributes getVoiceAudioAttributes',
+  [r'normalizeVoiceKey\(voiceType\)', r'voice_item_channel_', r'voice_audio_channel',
+   r'USAGE_NOTIFICATION_EVENT', r'USAGE_ASSISTANCE_NAVIGATION_GUIDANCE', r'USAGE_MEDIA'],
+  [r'STREAM_NOTIFICATION']),
  ('eas-bluetooth-duck-guard', JAVA+'utils/EasMediaBridge.java', 'public synchronized void activateBluetoothChannel',
   [r'requestDuckingFocusWhenFrozen', r'sendKeepSourceBroadcastWhenFrozen', r'updateCurrentSourceType'], [r'am\.abandonAudioFocus', r'dummyListener', r'isAutoWakeSuppressed']),
  ('eas-bluetooth-anti-duck', JAVA+'utils/EasMediaBridge.java', 'public synchronized void requestDuckingFocusWhenFrozen',
   [r'AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK', r'requestAudioFocus'], [r'abandonBluetoothFocus']),
  ('eas-bluetooth-keep-source', JAVA+'utils/EasMediaBridge.java', 'public void sendKeepSourceBroadcastWhenFrozen()',
   [r'ECARX_WIDGET_BLUETOOTH_PLAY', r'com\.ecarx\.multimedia'], []),
- ('cool-drive-mode-smart-lock', JAVA+'utils/VehicleVoicePlayer.java', 'private static String[] getChineseAliases(String baseName)',
-  [r'drive_mode_smart', r'智能模式'], [r'雪地模式']),
  # 【2026-12-07】原契约锁定 SensorModule KEY_STATE 低字节 0x03=OFF。该信号已整体废弃，
  # 改为 ECarXPowerManagerService 的 iNewCanKey：0=OFF 1=ACC 2=ON 4=点火过渡。
  # 必须保证：档位解析逐字锚定字段名；未知档位明确不认；绝不把英文字母当十六进制数字。
@@ -237,12 +239,13 @@ def ui_border_density_contract(files):
         names = re.findall(r"name:\s*['\"]([^'\"]+)['\"]", block)
         statics = [n for n in names if '{' not in n and '$' not in n]
         ids = re.findall(r"id:\s*'([^']+)'", block)
-        if len(ids) != 5:
+        if len(ids) != 4:
             out.append('ui-body-voicetabs-count')
         for must in ('换挡与驾驶模式', '尾门与引擎盖'):
             if must not in block:
                 out.append('ui-body-voicetabs-merged-name')
-        for gone in ("id: 'mode'", "id: 'trunk'", "id: 'hood'"):
+        # 语音主题包 Tab 已随语音主题能力整体下线，绝不允许回潮
+        for gone in ("id: 'mode'", "id: 'trunk'", "id: 'hood'", "id: 'packs'"):
             if gone in block:
                 out.append('ui-body-voicetabs-split-back')
         # 合并后的目标页签必须有对应面板，否则点了空白

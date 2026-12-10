@@ -257,9 +257,6 @@
             <button class="main-nav-btn" id="btn-tab-ops" onclick="switchMainTab('ops')">
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>远程运维
             </button>
-            <button class="main-nav-btn" id="btn-tab-voice" onclick="switchMainTab('voice')">
-                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>车载语音
-            </button>
         </div>
 
         <!-- ==================== 场景 1: 极速快传 ==================== -->
@@ -367,72 +364,6 @@
             </div>
         </div>
 
-        <!-- ==================== 场景 3: 车载语音 ==================== -->
-        <div class="tab-content" id="tab-voice">
-            <!-- 卡片 3.1: 专属素材池快速直传 (单项 MP3) -->
-            <div class="card" style="border-left: 4px solid #059669;">
-                <div class="card-title">
-                    <span>🎵 手机音频直传车载素材池 (.mp3)</span>
-                    <span class="status-badge" style="background:#d1fae5; color:#065f46;">免插U盘</span>
-                </div>
-                <div class="card-desc">
-                    从手机相册或文件中选择单项录音、个性音效或提示音（如“公主请上车.mp3”），极速直传至车机专属素材池，随后在车机【声效设置】中即可点选绑定！
-                </div>
-                <div class="upload-drop-zone" onclick="document.getElementById('voice-audio-input').click()">
-                    <div style="font-size:26px; margin-bottom:6px;">🎶</div>
-                    <div style="font-weight:700; font-size:14.5px; color:#059669;">点此选择手机里的音频文件 (.mp3)</div>
-                    <div style="font-size:12px; color:#52525b; margin-top:4px; font-weight:500;">支持 .mp3 / .wav / .ogg / .m4a，自动存入专属素材目录</div>
-                </div>
-                <input type="file" id="voice-audio-input" style="display:none;" accept=".mp3,.wav,.ogg,.m4a" onchange="handleVoiceAudioSelect(this.files)">
-                
-                <div id="voice-audio-status" style="display:none; margin-top:10px;">
-                    <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:700; color:#27272a; margin-bottom:4px;">
-                        <span id="voice-audio-filename">正在上传...</span>
-                        <span id="voice-audio-percent" style="color:#059669;">0%</span>
-                    </div>
-                    <div class="progress-bar" id="voice-audio-pbar" style="display:block;">
-                        <div class="progress-fill" id="voice-audio-pfill"></div>
-                    </div>
-                    <div id="voice-audio-tip" style="font-size:12.5px; color:#52525b; margin-top:6px; text-align:center; font-weight:600;"></div>
-                </div>
-            </div>
-
-            <!-- 卡片 3.2: 整套语音主题包直传与模板 -->
-            <div class="card" style="border-left: 4px solid #2563eb;">
-                <div class="card-title">
-                    <span>📦 整套语音主题包 (.zip) 制作与导入</span>
-                    <span class="status-badge" style="background:#dbeafe; color:#1e40af;">专属主题</span>
-                </div>
-                <div class="card-desc">
-                    整套打包好的语音主题包（.zip）可直接上传至车机，车机进入【声效设置 ➔ 导入车载语音包】即可一键自动解压并应用生效！
-                </div>
-                <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
-                    <a href="/api/voice_template" download="voice_template.zip" class="btn btn-secondary" style="margin-top:0; font-size:13px;">
-                        📥 下载官方模板
-                    </a>
-                    <button class="btn btn-secondary" style="margin-top:0; font-size:13px;" onclick="showVoiceReadme()">
-                        📖 制作与命名指南
-                    </button>
-                </div>
-                <div class="upload-drop-zone" onclick="document.getElementById('voice-zip-input').click()">
-                    <div style="font-size:26px; margin-bottom:6px;">📦</div>
-                    <div style="font-weight:700; font-size:14.5px; color:#2563eb;">点此选择整套语音包 (.zip)</div>
-                    <div style="font-size:12px; color:#52525b; margin-top:4px; font-weight:500;">上传至车机 Download 目录，车机端点选即刻导入</div>
-                </div>
-                <input type="file" id="voice-zip-input" style="display:none;" accept=".zip" onchange="handleVoiceZipSelect(this.files)">
-
-                <div id="voice-zip-status" style="display:none; margin-top:10px;">
-                    <div style="display:flex; justify-content:space-between; font-size:12.5px; font-weight:700; color:#27272a; margin-bottom:4px;">
-                        <span id="voice-zip-filename">正在上传...</span>
-                        <span id="voice-zip-percent" style="color:#2563eb;">0%</span>
-                    </div>
-                    <div class="progress-bar" id="voice-zip-pbar" style="display:block;">
-                        <div class="progress-fill" id="voice-zip-pfill"></div>
-                    </div>
-                    <div id="voice-zip-tip" style="font-size:12.5px; color:#52525b; margin-top:6px; text-align:center; font-weight:600;"></div>
-                </div>
-            </div>
-        </div>
     </div>
 
     <!-- 清理下载目录模式选择模态弹窗 -->
@@ -460,19 +391,6 @@
         </div>
     </div>
 
-    <!-- README 制作说明弹窗 -->
-    <div id="readme-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(24,24,27,0.55); z-index:9999; align-items:center; justify-content:center; padding:16px; box-sizing:border-box;">
-        <div style="background:#ffffff; border-radius:14px; max-width:600px; width:100%; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,0.2);">
-            <div style="padding:14px 16px; background:#f4f4f6; border-bottom:1px solid #e4e4e7; display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-weight:bold; font-size:15px; color:#18181b;">📖 车载语音制作与命名指南</span>
-                <button onclick="closeVoiceReadme()" style="background:none; border:none; font-size:18px; cursor:pointer; color:#71717a; padding:4px 8px;">✕</button>
-            </div>
-            <pre id="readme-content" style="padding:14px 16px; margin:0; font-size:12px; color:#3f3f46; line-height:1.6; overflow-y:auto; white-space:pre-wrap; font-family:monospace; background:#fafafa; flex:1;"></pre>
-            <div style="padding:10px 16px; background:#f4f4f6; border-top:1px solid #e4e4e7; text-align:right;">
-                <button class="btn btn-primary" style="width:auto; padding:6px 22px; margin-top:0;" onclick="closeVoiceReadme()">我知道了</button>
-            </div>
-        </div>
-    </div>
 
     <script>
         // ---- 本车平台标识与指令渲染 ----
@@ -560,7 +478,7 @@
 
         // ---- 顶级 Tab 切换 ----
         function switchMainTab(tabKey) {
-            const tabs = ['transfer', 'ops', 'voice'];
+            const tabs = ['transfer', 'ops'];
             tabs.forEach(t => {
                 const btn = document.getElementById('btn-tab-' + t);
                 const content = document.getElementById('tab-' + t);
@@ -619,7 +537,7 @@
 
         // ---- 通用分片上传核心逻辑 ----
         async function runChunkedUpload(file, options) {
-            const { targetDir, onProgress, onStatus, relativePath } = options;
+            const { onProgress, onStatus, relativePath } = options;
             let chunkSize = 2 * 1024 * 1024;
             if (file.size > 128 * 1024 * 1024) chunkSize = 8 * 1024 * 1024;
             else if (file.size > 16 * 1024 * 1024) chunkSize = 4 * 1024 * 1024;
@@ -656,7 +574,6 @@
                         lastChunk: isLast ? 'true' : 'false',
                         fileSize: file.size.toString()
                     });
-                    if (targetDir) queryParams.set('targetDir', targetDir);
                     // 目录信息只走请求头（单次 encode），避免 query 再被 URLSearchParams 二次编码导致乱码
 
                     const uploadUrl = '/api/upload_chunk?' + queryParams.toString();
@@ -674,8 +591,7 @@
                                 'x-file-name': encodeURIComponent(resolvedName),
                                 'x-chunk-offset': start.toString(),
                                 'x-name-resolved': (i > 0 ? 'true' : 'false'),
-                                'x-last-chunk': isLast ? 'true' : 'false',
-                                'x-target-dir': targetDir || ''
+                                'x-last-chunk': isLast ? 'true' : 'false'
                             };
                             if (relPath) reqHeaders['x-rel-path'] = encodeURIComponent(relPath);
                             const res = await fetch(uploadUrl, {
@@ -839,7 +755,6 @@
 
                     try {
                         const res = await runChunkedUpload(file, {
-                            targetDir: '',
                             relativePath: rel,
                             onProgress: (p) => {
                                 // 总进度 = 已完成个数 + 当前文件进度
@@ -884,73 +799,6 @@
                 loadCarFiles();
             } finally {
                 if (btnUpload) { btnUpload.disabled = false; btnUpload.innerText = '🚀 开始高速传输'; }
-            }
-        }
-
-        // ---- 2. 语音素材池单个音频直传 (.mp3) ----
-        async function handleVoiceAudioSelect(files) {
-            if (!files || !files.length) return;
-            const file = files[0];
-            const statusBox = document.getElementById('voice-audio-status');
-            const pFill = document.getElementById('voice-audio-pfill');
-            const percentEl = document.getElementById('voice-audio-percent');
-            const nameEl = document.getElementById('voice-audio-filename');
-            const tipEl = document.getElementById('voice-audio-tip');
-
-            statusBox.style.display = 'block';
-            nameEl.innerText = file.name;
-            pFill.style.width = '0%';
-            percentEl.innerText = '0%';
-            tipEl.innerText = '正在直传至车载语音素材池...';
-
-            try {
-                const res = await runChunkedUpload(file, {
-                    targetDir: 'custom_voice',
-                    onProgress: (p) => {
-                        pFill.style.width = p + '%';
-                        percentEl.innerText = p + '%';
-                    },
-                    onStatus: (msg) => { tipEl.innerText = msg; }
-                });
-                tipEl.innerText = `🎉 已直传至车载语音素材池！可在车机【声效设置】中直接绑定。`;
-                showMobileToast('🎶 音频已成功存入车载专属素材池！');
-            } catch (err) {
-                tipEl.innerText = '❌ 上传失败: ' + err.message;
-                alert('上传失败: ' + err.message);
-            }
-        }
-
-        // ---- 3. 整套语音主题包直传 (.zip) ----
-        async function handleVoiceZipSelect(files) {
-            if (!files || !files.length) return;
-            const file = files[0];
-            const statusBox = document.getElementById('voice-zip-status');
-            const pFill = document.getElementById('voice-zip-pfill');
-            const percentEl = document.getElementById('voice-zip-percent');
-            const nameEl = document.getElementById('voice-zip-filename');
-            const tipEl = document.getElementById('voice-zip-tip');
-
-            statusBox.style.display = 'block';
-            nameEl.innerText = file.name;
-            pFill.style.width = '0%';
-            percentEl.innerText = '0%';
-            tipEl.innerText = '正在上传语音主题包至车机...';
-
-            try {
-                const res = await runChunkedUpload(file, {
-                    targetDir: '',
-                    onProgress: (p) => {
-                        pFill.style.width = p + '%';
-                        percentEl.innerText = p + '%';
-                    },
-                    onStatus: (msg) => { tipEl.innerText = msg; }
-                });
-                tipEl.innerText = `🎉 语音主题包已就绪！前往车机【声效设置 ➔ 导入车载语音包】一键应用生效。`;
-                showMobileToast('📦 语音包已传输至车机！');
-                loadCarFiles();
-            } catch (err) {
-                tipEl.innerText = '❌ 上传失败: ' + err.message;
-                alert('上传失败: ' + err.message);
             }
         }
 
@@ -1183,23 +1031,6 @@
             }
         }
 
-        // ---- README 制作指南 ----
-        async function showVoiceReadme() {
-            const modal = document.getElementById('readme-modal');
-            const content = document.getElementById('readme-content');
-            content.innerText = '正在加载说明文档...';
-            modal.style.display = 'flex';
-            try {
-                const res = await fetch('/api/voice_readme');
-                const text = await res.text();
-                content.innerText = text;
-            } catch(e) {
-                content.innerText = '加载说明文档失败: ' + e.message;
-            }
-        }
-        function closeVoiceReadme() {
-            document.getElementById('readme-modal').style.display = 'none';
-        }
     </script>
 </body>
 </html>

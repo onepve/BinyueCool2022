@@ -68,12 +68,10 @@
     <RabbitProgressModal />
     <UpdateModal />
     <LogModal />
-    <VoiceItemSettingsModal />
     <AppSelectModal />
     <WheelKeyLearningModal v-if="store.modals.wheelKeyLearning" />
     <FrameLearningModal v-if="store.modals.frameLearning" />
     <CleanDownloadModal />
-    <VoiceThemeImportModal />
     <FuelBackupImportModal />
     <OilPriceModal />
 
@@ -186,12 +184,10 @@ import RabbitInstallModal from './components/modals/RabbitInstallModal.vue';
 import RabbitProgressModal from './components/modals/RabbitProgressModal.vue';
 import UpdateModal from './components/modals/UpdateModal.vue';
 import LogModal from './components/modals/LogModal.vue';
-import VoiceItemSettingsModal from './components/modals/VoiceItemSettingsModal.vue';
 import AppSelectModal from './components/modals/AppSelectModal.vue';
 import WheelKeyLearningModal from './components/modals/WheelKeyLearningModal.vue';
 import FrameLearningModal from './components/modals/FrameLearningModal.vue';
 import CleanDownloadModal from './components/modals/CleanDownloadModal.vue';
-import VoiceThemeImportModal from './components/modals/VoiceThemeImportModal.vue';
 import FuelBackupImportModal from './components/modals/FuelBackupImportModal.vue';
 import OilPriceModal from './components/modals/OilPriceModal.vue';
 

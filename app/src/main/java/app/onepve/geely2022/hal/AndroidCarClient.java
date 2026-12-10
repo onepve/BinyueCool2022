@@ -24,7 +24,6 @@ public class AndroidCarClient {
     public static final int CURRENT_GEAR = 289408001;        // 0x11400401 (VehicleProperty.CURRENT_GEAR)
     public static final int IGNITION_STATE = 289408009;      // 0x11400409 (VehicleProperty.IGNITION_STATE)
     public static final int PERF_VEHICLE_SPEED = 291504647;  // 0x11600207 (VehicleProperty.PERF_VEHICLE_SPEED)
-    public static final int BATTERY_VOLTAGE = 557875206;     // 0x21400426 (BODY_BATTERY_U_BATT_INFO)
     public static final int DOOR_POS = 641736873;           // 0x26400B09 (DOOR_POS)
     public static final int TRUNK_POS = 557850643;          // 0x21400213 (BODY_DOOR_TRUNK_DOOR_POS)
 

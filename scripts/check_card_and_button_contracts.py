@@ -329,29 +329,8 @@ CARD_BUTTON_CONTRACTS = [
     ),
 
     # ==========================================
-    # 8. 【语音包定制卡片】(Theme & Sound)
+    # 8. 【语音播报卡片】
     # ==========================================
-    (
-        "语音包定制卡片", "车规级前置 ≥280ms 静音说明规范",
-        os.path.join(ASSETS_BASE, "voice_readme.txt"),
-        "【核心升级特性】",
-        [r"280", r"静音", r"ffmpeg"],
-        []
-    ),
-    (
-        "语音包定制卡片", "中英文命名双向对照指南",
-        os.path.join(ASSETS_BASE, "voice_readme.txt"),
-        "【核心升级特性】",
-        [r"gear_p\.mp3", r"mode_smart\.mp3", r"door_fl\.mp3"],
-        []
-    ),
-    (
-        "语音包定制卡片", "底盘模式中文别名探测 (智能模式专车锁定)",
-        os.path.join(JAVA_BASE, "utils/VehicleVoicePlayer.java"),
-        "private static String[] getChineseAliases",
-        [r"drive_mode_smart", r"智能模式"],
-        [r"雪地模式"]
-    ),
     (
         "语音包定制卡片", "车载蓝牙活跃免打断硬件混音锁死 (防 Ducking 忽大忽小与 AVRCP 掐断)",
         os.path.join(JAVA_BASE, "utils/VehicleVoicePlayer.java"),

@@ -154,17 +154,25 @@ function refreshNetworkAndRender() {
       }
     }
   } catch (e) {}
-  nextTick(() => {
-    renderQrCode();
-    setTimeout(renderQrCode, 150);
-  });
+  nextTick(renderQrCode);
 }
+
+// 老车机：弹窗打开瞬间不做任何同步桥接读取，先让第一帧出来。
+// Wi-Fi 状态与设备信息各是一次同步 @JavascriptInterface 调用，全压在首帧前会明显卡一下。
+let openDeferTimer = null;
 
 // 监听弹窗打开时拉取最新局域网 IP 并渲染标准 QR Code
 watch(() => store.modals.qrCode, (show) => {
+  if (openDeferTimer) {
+    clearTimeout(openDeferTimer);
+    openDeferTimer = null;
+  }
   if (show) {
-    checkWifiState();
-    refreshNetworkAndRender();
+    openDeferTimer = setTimeout(() => {
+      openDeferTimer = null;
+      checkWifiState();
+      refreshNetworkAndRender();
+    }, 80);
   }
 });
 

@@ -230,7 +230,6 @@ VIEWS = [
     ('body', '车门分门播报', 'preview_body_door.webp', '车门'),
     ('body', '电动尾门', 'preview_body_trunk.webp', '尾门'),
     ('body', '音乐音源优先级', 'preview_audio_full.webp', '音源'),
-    ('body', '专属语音包', 'preview_body_packs.webp', '语音包'),
     ('fuel', '实时油价日历', 'preview_fuel_full.webp', '92#'),
     ('fuel', '智能加油账本', 'preview_fuel_record.webp', '模拟数据'),
     ('store', '专车精选商城', 'preview_store_full.webp', '专车'),
@@ -334,15 +333,12 @@ async def capture_toolbox(apps_json):
         await capture_modal('oilPrice', 'preview_oil_price.webp', '92#')
         await capture_modal('wheelKeyLearning', 'preview_wheel_learning.webp', '按键',
                             before="window.ToolboxBridge=window.ToolboxBridge||{};window.ToolboxBridge.startWheelKeyLearning=()=>true;window.onWheelKeyLearned({keyCode:349});")
-        await capture_modal('voiceThemeImport', 'preview_voice_import.webp', '一键解压导入',
-                            pre="window.ToolboxBridge=window.ToolboxBridge||{};window.ToolboxBridge.scanVoiceZipsInDownload=()=>JSON.stringify([{name:'SIM_甜美女声.zip',size:'4.2 MB',time:'2026-11-01 20:00'}]);")
-        await capture_modal('cleanDownload', 'preview_clean_download.webp', '智能安全清理',
-                            pre="window.ToolboxBridge.getDownloadDirStats=()=>JSON.stringify({count:12,size_mb:'286.40',path:'/sdcard/Download/'});")
+        await capture_modal('cleanDownload', 'preview_clean_download.webp', '智能安全清理')
         await capture_modal('qrCode', 'preview_mobile_qr.webp', '手机')
         await capture_modal('deepTools', 'preview_adb_terminal.webp', 'ADB 交互控制台',
                             pre="window.ToolboxBridge.probeAdbStatus=()=>JSON.stringify({ready:true,title:'ADB 特权终端已就绪',details:'模拟本地通道已连接',privilege:'Shell 2000'});")
         await capture_modal('log', 'preview_log_main.webp', '抓取全量诊断日志',
-                            pre="window.ToolboxBridge.getRunLogContent=()=>'[SIM] 2026-11-01 20:00 模拟车机启动\\n[SIM] 平台 IHU516G · 缤越 COOL\\n[SIM] P挡 · 电瓶12.6V · 模拟日志已加载';")
+                            pre="window.ToolboxBridge.getRunLogContent=()=>'[SIM] 2026-11-01 20:00 模拟车机启动\\n[SIM] 平台 IHU516G · 缤越 COOL\\n[SIM] P挡 · 模拟日志已加载';")
         # 诊断日志上传结果二级弹窗：先触发抓取完成回调（自动弹出上传确认），再触发上传成功回调
         await open_modal('log')
         await asyncio.sleep(0.8)
@@ -404,7 +400,7 @@ def render_widget():
         return ImageFont.truetype(font_path, size)
     draw.rounded_rectangle((8,8,712,312), radius=24, fill='#FFFFFF', outline='#E2E8F0', width=2)
     draw.text((28,20), '缤越助手 · 桌面卡片（同源布局示意）', font=font(22), fill='#18181B')
-    draw.text((28,55), '缤越COOL 2022款  |  电瓶健康监测中', font=font(18), fill='#0284C7')
+    draw.text((28,55), '缤越COOL 2022款', font=font(18), fill='#0284C7')
     draw.text((28,92), '12.6V', font=font(38), fill='#0284C7')
     draw.text((28,140), '健康良好 · P挡', font=font(20), fill='#16A34A')
     draw.text((28,184), '全车门锁 正常', font=font(20), fill='#64748B')

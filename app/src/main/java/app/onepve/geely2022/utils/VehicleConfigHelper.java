@@ -198,30 +198,12 @@ public final class VehicleConfigHelper {
             obj.put("voice_gear_d", prefs.getBoolean("voice_enable_gear_d", true));
             obj.put("voice_gear_r", prefs.getBoolean("voice_enable_gear_r", true));
 
-            obj.put("custom_door_fl", !prefs.getString("custom_voice_door_fl.mp3", "").isEmpty());
-            obj.put("custom_door_fl_close", !prefs.getString("custom_voice_door_fl_close.mp3", "").isEmpty());
-            obj.put("custom_door_fr", !prefs.getString("custom_voice_door_fr.mp3", "").isEmpty());
-            obj.put("custom_door_fr_close", !prefs.getString("custom_voice_door_fr_close.mp3", "").isEmpty());
-            obj.put("custom_door_rl", !prefs.getString("custom_voice_door_rl.mp3", "").isEmpty());
-            obj.put("custom_door_rl_close", !prefs.getString("custom_voice_door_rl_close.mp3", "").isEmpty());
-            obj.put("custom_door_rr", !prefs.getString("custom_voice_door_rr.mp3", "").isEmpty());
-            obj.put("custom_door_rr_close", !prefs.getString("custom_voice_door_rr_close.mp3", "").isEmpty());
-            obj.put("custom_door_rear", !prefs.getString("custom_voice_door_rl.mp3", "").isEmpty());
-            obj.put("custom_trunk_open", !prefs.getString("custom_voice_trunk_open.mp3", "").isEmpty());
-            obj.put("custom_trunk_close", !prefs.getString("custom_voice_trunk_close.mp3", "").isEmpty());
-            obj.put("custom_hood_open", !prefs.getString("custom_voice_hood_open.mp3", "").isEmpty());
-            obj.put("custom_hood_close", !prefs.getString("custom_voice_hood_close.mp3", "").isEmpty());
-            obj.put("custom_gear_d", !prefs.getString("custom_voice_gear_d.mp3", "").isEmpty());
-            obj.put("custom_gear_r", !prefs.getString("custom_voice_gear_r.mp3", "").isEmpty());
-
             obj.put("wheel_long_press_ms", prefs.getInt("wheel_long_press_ms", 1500));
 
-            // 每声效独立声道/增益动态导出（有覆盖才导出：channel_<key> / offset_<key>；未覆盖=前端默认 普通媒体/0）
+            // 每声效独立输出通道动态导出（有覆盖才导出 channel_<key>；未覆盖=前端跟随全局语音通道）
             for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
                 String k = e.getKey();
                 if (k.startsWith("voice_item_channel_")) {
-                    obj.put(k.substring("voice_item_".length()), e.getValue());
-                } else if (k.startsWith("voice_item_offset_")) {
                     obj.put(k.substring("voice_item_".length()), e.getValue());
                 }
             }

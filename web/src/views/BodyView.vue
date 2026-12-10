@@ -51,7 +51,6 @@
         @masterToggle="toggleGearAll"
         @toggleItem="toggleItemByVoiceKey"
         @test="testVoice"
-        @custom="customVoiceByKey"
       />
 
       <!-- 驾驶模式紧跟换挡语音下方（v1.8.33.12 合并）：两者都是「车在动才播」的即时提示，
@@ -64,7 +63,6 @@
         @masterToggle="toggleModeAll"
         @toggleItem="toggleItemByVoiceKey"
         @test="testVoice"
-        @custom="customVoiceByKey"
       />
     </div>
 
@@ -90,7 +88,6 @@
         @masterToggle="toggleDoorUniversalAll"
         @toggleItem="toggleItemByVoiceKey"
         @test="testVoice"
-        @custom="customVoiceByKey"
       />
 
       <!-- 第二层：独立分门 → 一扇门一张卡，卡头=该门总开关 -->
@@ -106,7 +103,6 @@
           @masterToggle="toggleDoorAll(d.pos)"
           @toggleItem="toggleItemByVoiceKey"
           @test="testVoice"
-          @custom="customVoiceByKey"
         />
       </div>
     </div>
@@ -121,7 +117,6 @@
         @masterToggle="toggleTrunkAll"
         @toggleItem="toggleItemByVoiceKey"
         @test="testVoice"
-        @custom="customVoiceByKey"
       />
 
       <VoiceGroupCard
@@ -132,7 +127,6 @@
         @masterToggle="toggleHoodAll"
         @toggleItem="toggleItemByVoiceKey"
         @test="testVoice"
-        @custom="customVoiceByKey"
       >
         <!-- 报文学习观察：从独立大卡收成卡内一枚小按钮。
              它只是给开发者看的诊断入口，不该和播报开关平起平坐占一整张大卡。 -->
@@ -159,158 +153,7 @@
       <AudioView />
     </div>
 
-    <!-- Tab 7: 专属主题语音包 (整套换装中枢) -->
-    <div v-if="activeTab === 'packs'" class="flex flex-col space-y-4">
-      <FeatureCard 
-        id="voice_theme_mgr"
-        title="车载专属语音主题包 (整套一键换装)" 
-        tag="整套换装"
-        icon-name="music"
-        help-text="一键整套替换全车 D/R/P 挡位、4大驾驶模式、四门迎宾与电动尾门音效包；也支持在上方四大卡片各自分项中单独混搭覆盖。"
-      >
-        <div class="flex flex-col space-y-4">
-          <!-- 顶部状态栏: 当前生效主题与操作按钮 -->
-          <div class="bg-car-item border border-car-border rounded-2xl p-4 flex items-center justify-between shadow-sm">
-            <div class="flex items-center space-x-3.5 min-w-0 pr-4">
-              <span class="w-3.5 h-3.5 rounded-full bg-car-accent shadow-[0_0_8px_var(--accent-gold)] shrink-0"></span>
-              <div class="flex flex-col min-w-0">
-                <div class="flex items-center space-x-2">
-                  <span class="text-[17px] font-black text-car-text shrink-0">当前整套音效：</span>
-                  <span class="text-[17px] font-black text-car-accent">{{ activeThemeName ? activeThemeName : '出厂官方原声 (晓晓温婉知性)' }}</span>
-                  <span class="px-2 py-0.5 rounded-full bg-car-card border border-car-border text-car-text text-[11.5px] font-black inline-flex items-center shadow-sm shrink-0">
-                    <StatusDot class="mr-1.5" size="xs" color="ok" />
-                    {{ activeThemeName ? '自定义主题' : '系统默认' }}
-                  </span>
-                </div>
-                <span class="text-[12.5px] text-car-sub font-bold mt-0.5">
-                  {{ activeThemeName ? `专属目录: /sdcard/GeelyPilot/voices/${activeThemeName}/` : '吉利官方出厂原声 · 缺失项自动补齐' }}
-                </span>
-              </div>
-            </div>
-
-            <div class="flex items-center space-x-2.5 shrink-0">
-              <button 
-                @click="openModal('voiceThemeImport')"
- class="min-h-[50px] px-4 bg-car-card border-2 border-car-accent text-car-text font-black text-[15px] rounded-xl cursor-pointer hover:border-car-accent shadow-md flex items-center space-x-1.5 whitespace-nowrap"
-              >
-                <span>导入语音包 (.zip)</span>
-              </button>
-              <button 
-                @click="openModal('qrCode')"
- class="min-h-[50px] px-3.5 bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm whitespace-nowrap"
-              >
-                手机扫码制作
-              </button>
-              <button 
-                @click="loadVoiceThemes"
- class="min-h-[50px] px-3.5 bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm whitespace-nowrap"
-              >
-                刷新
-              </button>
-            </div>
-          </div>
-
-          <!-- 主题包列表卡片流 -->
-          <div class="flex flex-col space-y-3">
-            <!-- 默认出厂主题卡片 -->
-            <div class="bg-car-item border-2 border-car-border rounded-2xl p-4 flex items-center justify-between shadow-sm">
-              <div class="flex-1 min-w-0 pr-4 flex flex-col space-y-1">
-                <div class="flex items-center space-x-2">
-                  <span class="text-[18px] font-black text-car-text">出厂官方原声 (晓晓温婉知性)</span>
-                  <span class="px-2 py-0.5 rounded-md bg-car-card border border-car-border text-car-sub text-[11.5px] font-black shrink-0">系统内置</span>
-                  <span v-if="!activeThemeName" class="px-2.5 py-0.5 rounded-md bg-car-card border border-car-accent text-car-accent text-[12px] font-black inline-flex items-center shadow-sm shrink-0">
-                    <span class="w-1.5 h-1.5 rounded-full mr-1.5 bg-car-accent shadow-sm"></span>正在生效
-                  </span>
-                </div>
-                <span class="text-[13px] text-car-sub font-bold">
-                  吉利原车温婉原声，端庄舒缓温润，各场景稳定发声。
-                </span>
-              </div>
-
-              <div class="flex items-center space-x-2.5 shrink-0">
-                <button 
-                  @click="testThemeVoice('')"
- class="min-h-[50px] w-[95px] bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl hover:border-car-border-light cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
-                >
-                  试听样音
-                </button>
-                <button 
-                  @click="confirmClearAllCustomVoices"
- class="min-h-[50px] w-[95px] bg-car-card border-2 border-car-border text-car-sub hover:text-car-text font-black text-[14px] rounded-xl cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
-                >
-                  清空自选
-                </button>
-                <button 
-                  v-if="activeThemeName"
-                  @click="applyVoiceTheme('')"
- class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-accent text-car-accent font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-md flex items-center justify-center whitespace-nowrap"
-                >
-                  恢复原声
-                </button>
-                <button 
-                  v-else
-                  @click="confirmForceRestoreFactory"
- class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-border text-car-accent font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
-                >
-                  重装原声
-                </button>
-              </div>
-            </div>
-
-            <!-- 用户导入的各语音主题包 -->
-            <div 
-              v-for="theme in voiceThemes" 
-              :key="theme.id"
- class="border-2 rounded-2xl p-4 flex items-center justify-between shadow-sm border-solid"
-              :class="activeThemeName === theme.name
-                ? 'bg-car-item border-car-border border-l-[5px] border-l-car-accent'
-                : 'bg-car-item border-car-border'"
-            >
-              <div class="flex-1 min-w-0 pr-4 flex flex-col space-y-1">
-                <div class="flex items-center space-x-2">
-                  <span class="text-[18px] font-black text-car-text">{{ theme.name }}</span>
-                  <span v-if="activeThemeName === theme.name" class="px-2.5 py-0.5 rounded-md bg-car-card border border-car-accent text-car-accent text-[12px] font-black inline-flex items-center shadow-sm shrink-0">
-                    <span class="w-1.5 h-1.5 rounded-full mr-1.5 bg-car-accent shadow-sm"></span>正在生效
-                  </span>
-                  <span v-else class="px-2 py-0.5 rounded-md bg-car-card border border-car-border text-car-sub text-[11.5px] font-black shrink-0">已导入</span>
-                </div>
-                <span class="text-[13px] text-car-sub font-mono truncate">
-                  /sdcard/GeelyPilot/voices/{{ theme.name }}/
-                </span>
-              </div>
-
-              <div class="flex items-center space-x-2.5 shrink-0">
-                <button 
-                  @click="testThemeVoice(theme.name)"
- class="min-h-[50px] w-[100px] bg-car-card border-2 border-car-border text-car-text font-black text-[14.5px] rounded-xl hover:border-car-border-light cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
-                >
-                  试听样音
-                </button>
-                <button 
-                  v-if="activeThemeName !== theme.name"
-                  @click="applyVoiceTheme(theme.name)"
- class="min-h-[50px] w-[110px] bg-car-card border-2 border-car-accent text-car-text font-black text-[14.5px] rounded-xl hover:border-car-accent cursor-pointer shadow-md flex items-center justify-center whitespace-nowrap"
-                >
-                  整套启用
-                </button>
-                <button 
-                  @click="confirmDeleteTheme(theme.name)"
- class="min-h-[50px] w-[80px] bg-car-card border-2 border-car-border hover:border-car-border-light text-car-text hover:text-rose-400 font-black text-[14.5px] rounded-xl cursor-pointer shadow-sm flex items-center justify-center whitespace-nowrap"
-                >
-                  删除
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </FeatureCard>
-    </div>
-
     <!-- 二级向导弹窗挂载（保持向后兼容与 CI 完整性） -->
-    <GearConfigModal v-if="showGearModal" @close="showGearModal = false" />
-    <ModeConfigModal v-if="showModeModal" @close="showModeModal = false" />
-    <DoorConfigModal v-if="showDoorModal" @close="showDoorModal = false" />
-    <TrunkConfigModal v-if="showTrunkModal" @close="showTrunkModal = false" />
   </div>
 </template>
 
@@ -321,14 +164,8 @@
 // ============================================================================
 import { ref, computed, onMounted } from 'vue';
 import { store, bridge, showToast, openModal } from '../store';
-import FeatureCard from '../components/FeatureCard.vue';
 import SubTabs from '../components/SubTabs.vue';
-import StatusDot from '../components/StatusDot.vue';
 import VoiceGroupCard from '../components/VoiceGroupCard.vue';
-import GearConfigModal from '../components/GearConfigModal.vue';
-import ModeConfigModal from '../components/ModeConfigModal.vue';
-import DoorConfigModal from '../components/DoorConfigModal.vue';
-import TrunkConfigModal from '../components/TrunkConfigModal.vue';
 import AudioView from './AudioView.vue';
 import { useConfigModal } from '../composables/useConfigModal';
 
@@ -337,11 +174,10 @@ const voiceTabs = computed(() => [
   { id: 'gear', name: '换挡与驾驶模式' },
   { id: 'door', name: store.vehicleAuto.voice_door_mode_universal === true ? '车门合并播报' : '车门分门播报' },
   { id: 'body', name: '尾门与引擎盖' },
-  { id: 'media', name: '音乐音源优先级' },
-  { id: 'packs', name: '专属语音包' }
+  { id: 'media', name: '音乐音源优先级' }
 ]);
 
-const { toggleSetting, setSetting, testVoice, openCustomVoice } = useConfigModal();
+const { toggleSetting, setSetting, testVoice } = useConfigModal();
 
 function onPickDoorMode(id) {
   setDoorMode(id === 'universal');
@@ -351,10 +187,6 @@ function setDoorMode(isUniversal) {
   setSetting('voice_door_mode_universal', isUniversal, isUniversal ? '车门语音已切换为: 极简合并播报' : '车门语音已切换为: 独立分门播报');
 }
 
-const showGearModal = ref(false);
-const showModeModal = ref(false);
-const showDoorModal = ref(false);
-const showTrunkModal = ref(false);
 
 // 四个批量开关统一走组闸门（toggleGearAll / toggleModeAll / toggleDoorAll / toggleTrunkAll），
 // 只翻闸门、不回写子项。旧的实现把组内每个键逐个写成同一个值，会把车主调好的
@@ -411,36 +243,6 @@ const VOICE_KEY_SETTING_MAP = {
 };
 function toggleItemByVoiceKey(voiceKey) {
   toggleSetting(VOICE_KEY_SETTING_MAP[voiceKey] || settingKeyOf(voiceKey));
-}
-
-/** 通用：按语音名打开「换声音」二级弹窗 */
-const CUSTOM_TITLES = {
-  gear_p: ['gear_p', '驻车挡 P'],
-  gear_d: ['gear_d', '前进挡 D'],
-  gear_n: ['gear_n', '空挡 N'],
-  gear_r: ['gear_r', '倒车挡 R'],
-  mode_comfort: ['mode_comfort', '舒适'],
-  mode_eco: ['mode_eco', '经济'],
-  mode_sport: ['mode_sport', '运动'],
-  mode_smart: ['mode_smart', '智能'],
-  door_fl: ['door_fl', '主驾车门打开'],
-  door_fl_close: ['door_fl_close', '主驾车门关闭'],
-  door_fr: ['door_fr', '副驾车门打开'],
-  door_fr_close: ['door_fr_close', '副驾车门关闭'],
-  door_rl: ['door_rl', '左后侧门打开'],
-  door_rl_close: ['door_rl_close', '左后侧门关闭'],
-  door_rr: ['door_rr', '右后侧门打开'],
-  door_rr_close: ['door_rr_close', '右后侧门关闭'],
-  door_open: ['door_open', '全车开门播报'],
-  door_close: ['door_close', '全车关门播报'],
-  trunk_open: ['trunk_open', '后备箱打开'],
-  trunk_close: ['trunk_close', '后备箱关闭'],
-  hood_open: ['hood_open', '引擎盖打开'],
-  hood_close: ['hood_close', '引擎盖关闭']
-};
-function customVoiceByKey(voiceKey) {
-  const m = CUSTOM_TITLES[voiceKey];
-  if (m) openCustomVoice(m[0], m[1], m[0] + '.mp3');
 }
 
 /**
@@ -561,110 +363,10 @@ const hoodItems = computed(() => [
 ]);
 function toggleHoodAll() { setGroupAll('voice_gate_hood', !gateOn('voice_gate_hood')); }
 
-const voiceThemes = ref([]);
-const activeThemeName = ref('');
-
-function loadVoiceThemes() {
-  try {
-    const raw = bridge.call('getVoiceThemesJson');
-    if (raw) {
-      const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      activeThemeName.value = data.activeTheme || '';
-      voiceThemes.value = data.themes || [];
-    }
-  } catch (e) {
-    voiceThemes.value = [];
-  }
-}
-
-function applyVoiceTheme(themeName) {
-  // 原生返回 false 表示语音包切换没生效（文件缺失或写失败），不能照旧显示已切换
-  if (bridge.call('setActiveVoiceTheme', themeName) !== true) {
-    showToast('语音包切换失败，请重试', 'error');
-    loadVoiceThemes();
-    return;
-  }
-  activeThemeName.value = themeName;
-  showToast(`已切换语音包【${themeName}】`);
-  loadVoiceThemes();
-}
-
-function confirmForceRestoreFactory() {
-  openModal('confirm', {
-    title: '强制重装官方原声',
-    desc: '会把车上旧的原声文件全部删掉，用车机里最新版的原声重新覆盖一遍，并自动切回出厂官方原声。',
-    tip: '正在使用的自定义语音包会被取消生效，但文件不会被删除，随时可以再整套启用。',
-    confirmText: '立即重装原声',
-    onConfirm: () => {
-      const count = bridge.call('forceRestoreFactoryVoice');
-      if (typeof count === 'number' && count >= 0) {
-        showToast(`已强制重装原声，更新 ${count} 个音频文件`);
-      } else {
-        showToast('原声重装失败，请稍后重试', 'error');
-      }
-      loadVoiceThemes();
-    }
-  });
-}
-
-function confirmClearAllCustomVoices() {
-  openModal('confirm', {
-    title: '一键清空所有自定义音频',
-    desc: '确定要彻底清空所有个性化单体音频并释放闪存空间吗？',
-    tip: '清空后全车所有按键、车门与联动将完整还原为吉利出厂官方晓晓原声，并彻底删除 custom 目录下的所有音频文件。',
-    confirmText: '确认清空释放',
-    isDanger: true,
-    onConfirm: () => {
-      if (bridge.call('clearAllCustomVoices') !== true) {
-        showToast('清空自定义音频失败，请重试', 'error');
-        return;
-      }
-      try {
-        for (let i = localStorage.length - 1; i >= 0; i--) {
-          const k = localStorage.key(i);
-          if (k && (k.startsWith('geely_voice_file_') || k.startsWith('geely_voice_name_') || k.startsWith('geely_voice_text_'))) {
-            localStorage.removeItem(k);
-          }
-        }
-      } catch (e) {}
-      showToast('已清空所有自定义单体音频，整车恢复出厂原声');
-      loadVoiceThemes();
-    }
-  });
-}
-
-function testThemeVoice(themeName) {
-  if (!themeName) {
-    bridge.call('testVehicleVoice', 'gear_d');
-  } else {
-    bridge.call('playCustomAudioPath', `/sdcard/GeelyPilot/voices/${themeName}/gear_d.mp3`);
-  }
-}
-
-function confirmDeleteTheme(themeName) {
-  openModal('confirm', {
-    title: `删除语音包【${themeName}】`,
-    message: `确定要彻底删除该语音包吗？\n删除后将释放其占用的存储空间，若正在生效将自动恢复为出厂晓晓原声。`,
-    isDanger: true,
-    onConfirm: () => {
-      if (bridge.call('deleteVoiceTheme', themeName) !== true) {
-        showToast(`语音包【${themeName}】删除失败，请重试`, 'error');
-        return;
-      }
-      showToast(`语音包【${themeName}】已删除`);
-      loadVoiceThemes();
-    }
-  });
-}
-
 onMounted(() => {
-  window.refreshVoiceThemes = loadVoiceThemes;
   // 「车速达标」卡片的「唤醒歌曲设置」快捷跳转入口：切到大类后自动定位音乐音源优先级标签
   window.addEventListener('toolbox-goto-media-priority', () => {
     activeTab.value = 'media';
   });
-  setTimeout(() => {
-    loadVoiceThemes();
-  }, 30);
 });
 </script>

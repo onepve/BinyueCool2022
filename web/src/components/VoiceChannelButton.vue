@@ -1,0 +1,42 @@
+<template>
+  <button
+    type="button"
+    @click.stop="cycle"
+ class="flex-1 min-w-[118px] h-[50px] px-3 rounded-xl bg-car-card text-car-sub hover:text-car-text font-black text-[13px] cursor-pointer active:scale-95"
+  >
+    通道：{{ label }}
+  </button>
+</template>
+
+<script setup>
+// ============================================================================
+// VoiceChannelButton — 单项声效输出通道切换
+// 直接长在卡片上，点一下循环切：普通媒体 → 导航引导 → 系统提示，按钮上写着当前通道。
+// 原先这套选择藏在一个二级弹窗里，弹窗一开还要扫语音主题目录和下载目录；
+// 现在只读 store 里已有的 channel_<key>，零磁盘开销。
+// ============================================================================
+import { computed } from 'vue';
+import { store, bridge, showToast } from '../store';
+import { playTouchFeedback } from '../utils/sound';
+
+const props = defineProps({
+  voiceKey: { type: String, required: true }
+});
+
+const ORDER = ['music', 'nav', 'notification'];
+const LABELS = { music: '普通媒体', nav: '导航引导', notification: '系统提示' };
+
+// 与原生读取口径一致：单项没单独设过就跟随全局语音通道
+const current = computed(
+  () => store.vehicleAuto[`channel_${props.voiceKey}`] || store.vehicleAuto.voice_audio_channel || 'music'
+);
+const label = computed(() => LABELS[current.value] || LABELS.music);
+
+function cycle() {
+  playTouchFeedback();
+  const next = ORDER[(ORDER.indexOf(current.value) + 1) % ORDER.length];
+  store.vehicleAuto[`channel_${props.voiceKey}`] = next;
+  bridge.call('setVoiceItemChannel', props.voiceKey, next);
+  showToast(`已切至${LABELS[next]}通道`);
+}
+</script>
