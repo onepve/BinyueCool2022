@@ -268,11 +268,7 @@ export const store = reactive({
         } catch (e) {}
         return '92#';
       })(),
-      default_province: '浙江',
-      car_id: '',
-      plate_number: '',
-      bind_token: '',
-      cloud_sync_enabled: false
+      default_province: '浙江'
     },
     records: [],
     stats: {
@@ -672,31 +668,6 @@ export function loadFuelData() {
       const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
       if (data.config) {
         Object.assign(store.fuelLedger.config, data.config);
-        // 若从后端读取的车牌为空，先尝试通过原生专享接口 getPlateNumber 获取
-        if (!store.fuelLedger.config.plate_number) {
-          try {
-            const nativePlate = bridge.call('getPlateNumber');
-            if (nativePlate && nativePlate.trim()) {
-              store.fuelLedger.config.plate_number = nativePlate.trim();
-            }
-          } catch (e) {}
-        }
-        // 依然为空则尝试从前端 localStorage 本地持久化兜底恢复
-        if (!store.fuelLedger.config.plate_number) {
-          try {
-            const localPlate = localStorage.getItem('fuel_plate_number');
-            if (localPlate && localPlate.trim()) {
-              store.fuelLedger.config.plate_number = localPlate.trim();
-              bridge.call('savePlateNumber', localPlate.trim());
-              bridge.call('saveFuelConfig', JSON.stringify(store.fuelLedger.config));
-            }
-          } catch (e) {}
-        } else {
-          // 同步缓存到 localStorage
-          try {
-            localStorage.setItem('fuel_plate_number', store.fuelLedger.config.plate_number);
-          } catch (e) {}
-        }
         // 默认油号兜底与本地持久化同步
         if (!store.fuelLedger.config.default_fuel_type) {
           try {

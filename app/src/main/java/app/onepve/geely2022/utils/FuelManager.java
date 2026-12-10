@@ -1,9 +1,7 @@
 package app.onepve.geely2022.utils;
 
 import android.content.Context;
-import android.os.Build;
 import android.os.Environment;
-import android.provider.Settings;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -15,12 +13,10 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
-import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
-import java.util.UUID;
 import app.onepve.geely2022.utils.PrivilegedExec;
 
 /**
@@ -39,7 +35,6 @@ public class FuelManager {
     private static final String FILE_RECORDS = "fuel_records.json";
 
     private static final String FILE_STATE = "fuel_state.json";
-    private static final String FILE_VEHICLE_KEY = "vehicle_identity.key";
 
     // 车机端防卡顿性能与轻量化门禁限制:
     // 本地扩容保留最新 120 条精细流水记录 (覆盖家用车 3~5 年周期)，超出自动归档至对应月份基底
@@ -81,206 +76,14 @@ public class FuelManager {
     }
 
     /**
-     * 读取持久化车牌号 (多层级互为镜像嗅探，确保关机开机绝对不丢)
-     */
-    public static String getPlateNumber(Context context) {
-        if (context == null) return "";
-        synchronized (LOCK) {
-            // 1. 优先从专属单文件 plate.txt (应用私有目录) 读取 (最稳，开机即在)
-            try {
-                File internalDir = getInternalFuelDir(context);
-                if (internalDir != null) {
-                    File pFile = new File(internalDir, "plate.txt");
-                    if (pFile.exists() && pFile.length() > 0) {
-                        String p = readFileContent(pFile).trim();
-                        if (!p.isEmpty()) return p;
-                    }
-                }
-            } catch (Throwable ignored) {}
-
-            // 2. 从专属单文件 plate.txt (外部共享存储) 读取
-            try {
-                File extDir = getFuelDir();
-                if (extDir != null) {
-                    File pFile = new File(extDir, "plate.txt");
-                    if (pFile.exists() && pFile.length() > 0) {
-                        String p = readFileContent(pFile).trim();
-                        if (!p.isEmpty()) return p;
-                    }
-                }
-            } catch (Throwable ignored) {}
-
-            // 3. 从 SharedPreferences (CE) 读取
-            try {
-                android.content.SharedPreferences sp = PrefUtils.getAppPreferences(context);
-                if (sp != null) {
-                    String p = sp.getString("fuel_plate_number", "");
-                    if (p != null && !p.trim().isEmpty()) return p.trim();
-                }
-            } catch (Throwable ignored) {}
-
-            // 4. 从 Direct Boot (DE) 读取 (防开机锁定时未解密)
-            try {
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-                    android.content.SharedPreferences deSp = context.createDeviceProtectedStorageContext().getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
-                    if (deSp != null) {
-                        String p = deSp.getString("fuel_plate_number", "");
-                        if (p != null && !p.trim().isEmpty()) return p.trim();
-                    }
-                }
-            } catch (Throwable ignored) {}
-
-            // 5. 从内部私有 fuel_config.json 读取
-            try {
-                File internalDir = getInternalFuelDir(context);
-                if (internalDir != null) {
-                    File intConfigFile = new File(internalDir, FILE_CONFIG);
-                    if (intConfigFile.exists() && intConfigFile.length() > 0) {
-                        JSONObject cfg = new JSONObject(readFileContent(intConfigFile));
-                        String p = cfg.optString("plate_number", "").trim();
-                        if (!p.isEmpty()) return p;
-                    }
-                }
-            } catch (Throwable ignored) {}
-
-            // 6. 从外部共享 fuel_config.json 读取
-            try {
-                File extConfigFile = fuelFile(FILE_CONFIG);
-                if (extConfigFile != null && extConfigFile.exists() && extConfigFile.length() > 0) {
-                    JSONObject cfg = new JSONObject(readFileContent(extConfigFile));
-                    String p = cfg.optString("plate_number", "").trim();
-                    if (!p.isEmpty()) return p;
-                }
-            } catch (Throwable ignored) {}
-
-            return "";
-        }
-    }
-
-    /**
-     * 强力车牌专属持久化：多重加固（commit同步落盘 + 独立plate.txt文件 + CE/DE SharedPreferences）
-     */
-    public static boolean setPlateNumber(Context context, String plate) {
-        if (context == null) return false;
-        String p = (plate == null) ? "" : plate.trim();
-        if (p.isEmpty()) return false; // 严禁空字符串抹除已有车牌
-        synchronized (LOCK) {
-            try {
-                // 六路写盘只要有一路真正落盘就算成功；全失败必须报失败，绝不能骗车主「已保存」
-                int okCount = 0;
-                StringBuilder failReason = new StringBuilder();
-
-                // 1. 独立写入私有目录 plate.txt 单文件 (绝无权限问题，开机秒读)
-                try {
-                    File internalDir = getInternalFuelDir(context);
-                    if (internalDir != null) {
-                        writeFileContent(new File(internalDir, "plate.txt"), p);
-                        okCount++;
-                    } else {
-                        failReason.append("内部目录不可用；");
-                    }
-                } catch (Throwable t) {
-                    failReason.append("内部 plate.txt 失败；");
-                }
-
-                // 2. 独立写入外部共享目录 plate.txt 单文件
-                try {
-                    File extDir = getFuelDir();
-                    if (extDir != null) {
-                        writeFileContent(new File(extDir, "plate.txt"), p);
-                        okCount++;
-                    } else {
-                        failReason.append("外部目录不可用；");
-                    }
-                } catch (Throwable t) {
-                    failReason.append("外部 plate.txt 失败；");
-                }
-
-                // 3. commit 同步强制刷入磁盘 (CE 存储，不用异步 apply 杜绝断电丢失)
-                try {
-                    android.content.SharedPreferences sp = PrefUtils.getAppPreferences(context);
-                    if (sp != null && sp.edit().putString("fuel_plate_number", p).commit()) {
-                        okCount++;
-                    } else {
-                        failReason.append("CE 存储失败；");
-                    }
-                } catch (Throwable t) {
-                    failReason.append("CE 存储异常；");
-                }
-
-                // 4. commit 同步强制刷入 Direct Boot (DE 存储)
-                try {
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-                        android.content.SharedPreferences deSp = context.createDeviceProtectedStorageContext().getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
-                        if (deSp != null && deSp.edit().putString("fuel_plate_number", p).commit()) {
-                            okCount++;
-                        } else {
-                            failReason.append("DE 存储失败；");
-                        }
-                    }
-                } catch (Throwable t) {
-                    failReason.append("DE 存储异常；");
-                }
-
-                // 5. 更新内部私有存储 fuel_config.json
-                JSONObject cfg = getConfig(context);
-                cfg.put("plate_number", p);
-                try {
-                    File internalDir = getInternalFuelDir(context);
-                    if (internalDir != null) {
-                        writeFileContent(new File(internalDir, FILE_CONFIG), cfg.toString(2));
-                        okCount++;
-                    }
-                } catch (Throwable t) {
-                    failReason.append("内部配置失败；");
-                }
-
-                // 6. 同步更新外部共享存储 fuel_config.json
-                try {
-                    File extConfigFile = fuelFile(FILE_CONFIG);
-                    if (extConfigFile != null) {
-                        writeFileContent(extConfigFile, cfg.toString(2));
-                        okCount++;
-                    }
-                } catch (Throwable t) {
-                    failReason.append("外部配置失败；");
-                }
-
-                if (okCount == 0) {
-                    Log.e(TAG, "车牌号六路落盘全部失败，车牌未保存: " + failReason);
-                    return false;
-                }
-                AppLogger.i("行程油耗", "已完成车牌号多重加固物理落盘持久化: " + p + "（成功 " + okCount + " 路）");
-                return true;
-            } catch (Throwable t) {
-                Log.e(TAG, "setPlateNumber error: " + t.getMessage());
-                return false;
-            }
-        }
-    }
-
-    /**
      * 读取燃油配置 (若无则自动生成初始默认配置)
      */
     public static JSONObject getConfig(Context context) {
         synchronized (LOCK) {
-            String reliablePlate = getPlateNumber(context);
             File configFile = fuelFile(FILE_CONFIG);
             if (configFile != null && configFile.exists() && configFile.length() > 0) {
                 try {
-                    String content = readFileContent(configFile);
-                    JSONObject cfg = new JSONObject(content);
-                    // 车牌持久化保护：若配置文件中的车牌为空或不匹配，以高可信车牌回补对齐
-                    if (!reliablePlate.isEmpty()) {
-                        cfg.put("plate_number", reliablePlate);
-                    }
-                    // 确保爱车识别码与出厂硬件身份同步对齐 (防重置/刷机防漂移)
-                    String persistentCarId = getHardwareCarIdentity(context);
-                    if (!persistentCarId.isEmpty() && (!cfg.has("car_id") || cfg.optString("car_id", "").startsWith("COOL_"))) {
-                        cfg.put("car_id", persistentCarId);
-                        saveConfig(context, cfg);
-                    }
-                    return cfg;
+                    return new JSONObject(readFileContent(configFile));
                 } catch (Throwable t) {
                     Log.w(TAG, "读取 fuel_config.json 异常，尝试从内部私有文件恢复: " + t.getMessage());
                 }
@@ -292,11 +95,7 @@ public class FuelManager {
                 if (internalDir != null) {
                     File intConfigFile = new File(internalDir, FILE_CONFIG);
                     if (intConfigFile.exists() && intConfigFile.length() > 0) {
-                        JSONObject intCfg = new JSONObject(readFileContent(intConfigFile));
-                        if (!reliablePlate.isEmpty()) {
-                            intCfg.put("plate_number", reliablePlate);
-                        }
-                        return intCfg;
+                        return new JSONObject(readFileContent(intConfigFile));
                     }
                 }
             } catch (Throwable ignored) {}
@@ -309,122 +108,9 @@ public class FuelManager {
                 def.put("default_fuel_type", "92#");     // 默认 92# 汽油
                 def.put("default_province", "浙江");     // 默认发改委省份
                 def.put("refuel_threshold_l", 4.0);      // 加油检测跃变阈值 (4.0L)
-                def.put("car_id", getHardwareCarIdentity(context)); // 原车出厂芯片/总线硬件唯一指纹
-                def.put("plate_number", reliablePlate);  // 车牌号 (多重加固保障)
-                def.put("bind_token", UUID.randomUUID().toString().substring(0, 8));
-                def.put("cloud_sync_enabled", false);
                 saveConfig(context, def);
             } catch (Throwable ignored) {}
             return def;
-        }
-    }
-
-    /**
-     * 获取原车不可变硬件身份指纹 (防 Root、防刷机双清漂移)
-     * 优先级:
-     * 1. 外部共享存储已持久化烙印 (vehicle_identity.key)
-     * 2. 原车出厂 SoC 芯片序列号 (ro.boot.serialno / ro.serialno / Build.SERIAL)
-     * 3. 亿咖通专车硬件标识 (ro.boot.ecarx_projectinfo / XDSN)
-     * 4. Android 硬件唯一 ID (Settings.Secure.ANDROID_ID)
-     */
-    public static String getHardwareCarIdentity(Context context) {
-        // 1. 检查 /sdcard/GeelyPilot/fuel/vehicle_identity.key 物理持久烙印
-        try {
-            File keyFile = fuelFile(FILE_VEHICLE_KEY);
-            if (keyFile != null && keyFile.exists() && keyFile.length() > 0) {
-                String savedKey = readFileContent(keyFile).trim();
-                if (!savedKey.isEmpty() && !isKnownDummyId(savedKey)) {
-                    return savedKey;
-                }
-            }
-        } catch (Throwable ignored) {}
-
-        String identity = "";
-
-        // 2. 读取原车出厂硬件芯片序列号 (不受刷系统、改 system 分区影响)
-        identity = getSystemProperty("ro.boot.serialno");
-        if (identity.isEmpty() || isKnownDummyId(identity)) {
-            identity = getSystemProperty("ro.serialno");
-        }
-        if (identity.isEmpty() || isKnownDummyId(identity)) {
-            try {
-                if (Build.SERIAL != null && !Build.SERIAL.isEmpty() && !isKnownDummyId(Build.SERIAL)) {
-                    identity = Build.SERIAL;
-                }
-            } catch (Throwable ignored) {}
-        }
-
-        // 3. 读取吉利亿咖通车规硬件标识 (优先从 IHUID / DeviceService 中抓取真正唯一的出厂码)
-        if (identity.isEmpty() || isKnownDummyId(identity)) {
-            String ihuid = getSystemProperty("ro.ecarx.ihuid");
-            if (ihuid.isEmpty() || isKnownDummyId(ihuid)) {
-                ihuid = getSystemProperty("persist.sys.ecarx.ihuid");
-            }
-            if (!ihuid.isEmpty() && !isKnownDummyId(ihuid)) {
-                identity = "ECARX_" + ihuid;
-            }
-        }
-        if (identity.isEmpty() || isKnownDummyId(identity)) {
-            String ecarxInfo = getSystemProperty("ro.boot.ecarx_projectinfo");
-            if (!ecarxInfo.isEmpty() && !isKnownDummyId(ecarxInfo)) {
-                identity = "ECARX_" + ecarxInfo.replace(" ", "_");
-            }
-        }
-
-        // 4. 回退至硬件级 ANDROID_ID
-        if (identity.isEmpty() || isKnownDummyId(identity)) {
-            try {
-                if (context != null) {
-                    String aid = Settings.Secure.getString(context.getContentResolver(), Settings.Secure.ANDROID_ID);
-                    if (aid != null && !aid.trim().isEmpty() && !isKnownDummyId(aid)) {
-                        identity = aid.toUpperCase(Locale.US);
-                    }
-                }
-            } catch (Throwable ignored) {}
-        }
-
-        // 5. 兜底随机码 (基于 AndroidId / UUID)
-        if (identity.isEmpty() || isKnownDummyId(identity)) {
-            identity = "GEELY_" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.US);
-        }
-
-        // 规范化前缀标识
-        String finalId = identity.replaceAll("[^A-Za-z0-9_\\-]", "");
-        if (!finalId.startsWith("GEELY_") && !finalId.startsWith("ECARX_")) {
-            finalId = "GEELY_" + finalId;
-        }
-
-        // 写入外部共享持久文件做物理烙印，即使后续被双清也能跨环境恢复识别
-        try {
-            File keyFile = fuelFile(FILE_VEHICLE_KEY);
-            if (keyFile != null) writeFileContent(keyFile, finalId);
-        } catch (Throwable ignored) {}
-
-        return finalId;
-    }
-
-    /**
-     * 判断是否为车规芯片/Android通用占位测试序列号 (如 0123456789ABCDEF、unknown 等)
-     */
-    private static boolean isKnownDummyId(String val) {
-        if (val == null) return true;
-        String s = val.trim();
-        if (s.isEmpty() || "unknown".equalsIgnoreCase(s) || "null".equalsIgnoreCase(s)) return true;
-        String clean = s.replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.US);
-        return clean.startsWith("0123456789ABCDE") || clean.equals("0123456789") || clean.equals("1234567890");
-    }
-
-    /**
-     * 安全反射读取系统属性
-     */
-    private static String getSystemProperty(String key) {
-        try {
-            Class<?> sp = Class.forName("android.os.SystemProperties");
-            Method m = sp.getMethod("get", String.class, String.class);
-            String val = (String) m.invoke(null, key, "");
-            return val != null ? val.trim() : "";
-        } catch (Throwable ignored) {
-            return "";
         }
     }
 
@@ -561,16 +247,6 @@ public class FuelManager {
         synchronized (LOCK) {
             try {
                 if (config == null) return false;
-                // 车牌防抹除核心防护：若传入的车牌非空，触发多重固化；若传入为空但本地已有车牌，强制回填防护
-                String p = config.optString("plate_number", "").trim();
-                if (!p.isEmpty()) {
-                    setPlateNumber(context, p);
-                } else {
-                    String reliable = getPlateNumber(context);
-                    if (!reliable.isEmpty()) {
-                        config.put("plate_number", reliable);
-                    }
-                }
                 String payload = config.toString(2);
                 boolean anyOk = false;
                 StringBuilder failReason = new StringBuilder();

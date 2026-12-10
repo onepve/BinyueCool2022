@@ -2766,18 +2766,17 @@ public void importVoiceZipFromDownload(final String fileName) {
             }
         }
         @JavascriptInterface
-        public boolean savePlateNumber(String plate) {
+        public void logUiTiming(String label, String detail) {
+            // 【点击打点】前端量出的「点击→弹窗出现→首帧→画面稳定」耗时。
+            // 走「电源与系统」这个开机常驻模块，保证开关全关也能落进助手日志，
+            // 排查「点完要等一下才弹出」时直接读数字，不用再靠猜。
             try {
-                if (plate == null) return false;
-                return FuelManager.setPlateNumber(MainActivity.this, plate);
+                String name = label == null ? "弹窗" : label.trim();
+                String body = detail == null ? "" : detail.trim();
+                AppLogger.i("电源与系统", "界面打点【" + name + "】" + body);
             } catch (Exception e) {
-                Log.w(TAG, "savePlateNumber error", e);
-                return false;
+                Log.w(TAG, "logUiTiming error", e);
             }
-        }
-        @JavascriptInterface
-        public String getPlateNumber() {
-            return safeCall("", () -> FuelManager.getPlateNumber(MainActivity.this));
         }
         @JavascriptInterface
         public boolean addFuelRecord(String recordJson) {

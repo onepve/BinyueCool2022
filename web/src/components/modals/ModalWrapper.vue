@@ -49,7 +49,9 @@
 </template>
 
 <script setup>
+import { watch } from 'vue';
 import { playTouchFeedback } from '../../utils/sound';
+import { markModalShown } from '../../utils/uiTiming';
 
 const props = defineProps({
   show: Boolean,
@@ -78,6 +80,12 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['close']);
+
+// 【点击打点】弹窗一置为显示就量「点击→出现→首帧→稳定」耗时并写进助手日志。
+// 纯观测：不改渲染、不加延迟，用来定位车主反馈的「点完要等一下才弹出」。
+watch(() => props.show, (v) => {
+  if (v) markModalShown(props.title || '弹窗');
+});
 
 function close() {
   playTouchFeedback();

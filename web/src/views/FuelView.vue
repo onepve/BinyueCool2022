@@ -255,30 +255,11 @@
         </div>
 
         <div class="flex items-center space-x-3 shrink-0">
-          <!-- 快速车牌卡片 / 录入入口 (暂不使用，先隐藏) -->
-          <button 
-            v-if="false"
-            @click="showPlateModal = true"
- class="min-h-[52px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-text font-black text-[15px] cursor-pointer hover:border-car-accent shadow-md flex items-center space-x-2 whitespace-nowrap"
-          >
-            <span class="text-[12px] px-2 py-0.5 rounded bg-car-card border border-car-border text-car-sub">车牌</span>
-            <span class="font-mono font-black text-car-accent">{{ store.fuelLedger.config.plate_number || '点此录入车牌' }}</span>
-          </button>
-
           <button 
             @click="openAddRecordModal"
  class="min-h-[52px] px-5 rounded-xl border-2 border-car-accent bg-car-item text-car-accent font-black text-[15.5px] cursor-pointer hover:border-car-accent shadow-md flex items-center space-x-2 whitespace-nowrap"
           >
             <span>+ 手动记一笔</span>
-          </button>
-
-          <!-- 手机扫码绑定 (暂不使用，先隐藏) -->
-          <button 
-            v-if="false"
-            @click="showCloudPairModal"
- class="min-h-[52px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-sub font-black text-[14.5px] cursor-pointer hover:text-car-text hover:border-car-border-light shadow-md flex items-center space-x-1.5 whitespace-nowrap"
-          >
-            <span>手机扫码绑定</span>
           </button>
         </div>
       </div>
@@ -585,15 +566,6 @@
       @new-province-change="onNewProvinceChange"
     />
 
-    <!-- 车规大屏专属车牌录入弹窗 -->
-    <LicensePlateModal
-      :show="showPlateModal"
-      :carId="store.fuelLedger.config.car_id || ''"
-      :initialPlate="store.fuelLedger.config.plate_number || ''"
-      @close="showPlateModal = false"
-      @confirm="onPlateConfirmed"
-    />
-
     <!-- 车规标准弹窗: 单月台账管理与校准 -->
     <ModalWrapper
       :show="showMonthModal"
@@ -678,7 +650,6 @@
 import { ref, computed, onMounted } from 'vue';
 import { 
   store, 
-  bridge,
   openModal, 
   refreshOilPrices, 
   loadFuelData, 
@@ -698,7 +669,6 @@ import SubTabs from '../components/SubTabs.vue';
 import FeatureCard from '../components/FeatureCard.vue';
 import HelpDot from '../components/HelpDot.vue';
 import ModalWrapper from '../components/modals/ModalWrapper.vue';
-import LicensePlateModal from '../components/modals/LicensePlateModal.vue';
 import FuelRecordModal from '../components/modals/FuelRecordModal.vue';
 import { getDaysToAdjustment } from '../utils/oilPriceData';
 
@@ -1066,7 +1036,6 @@ function onRefreshOilPrice() {
 // 编辑台账逻辑 (内聚弹窗)
 // ----------------------------------------------------
 const showEditModal = ref(false);
-const showPlateModal = ref(false);
 const editingRecord = ref({});
 // 保存/删除落盘防重入：原生桥是同步调用，一次点击内瞬间返回，
 // 只靠 try/finally 锁不住「快速连点两次」这种两次独立事件，
@@ -1347,54 +1316,6 @@ function onSaveNewRecord() {
   showAddModal.value = false;
 }
 
-function onPlateConfirmed(newPlate) {
-  if (!newPlate || !newPlate.trim()) return;
-  const plate = newPlate.trim();
-
-  // 1. 立即同步到 Vue 响应式状态与前端本地缓存 (绝对优先，界面零延迟显示)
-  if (!store.fuelLedger.config) {
-    store.fuelLedger.config = {};
-  }
-  store.fuelLedger.config.plate_number = plate;
-  try {
-    localStorage.setItem('fuel_plate_number', plate);
-  } catch (e) {}
-
-  // 2. 立即调用原生专属接口多重落盘 (commit 同步写 plate.txt + CE/DE SharedPreferences)
-  // 【2026-12-07 修复】原代码直接用裸 bridge，但本文件从未导入 bridge（store 才是导出方），
-  //   运行时 ReferenceError 被外层 try 吞掉 → 车牌绑定了但原生侧没落盘。
-  try {
-    bridge.call('savePlateNumber', plate);
-  } catch (e) {}
-
-  // 3. 同步写入完整 fuel_config.json
-  // 【2026-12-07 修复】原代码调 saveFuelConfig()，本文件与 store 均无此函数 → 同样静默失败。
-  //   改为直接调原生接口，与 store 内部保存配置的方式保持一致。
-  try {
-    bridge.call('saveFuelConfig', JSON.stringify(store.fuelLedger.config));
-  } catch (e) {}
-
-  showPlateModal.value = false;
-  setTimeout(() => {
-    openModal('confirm', {
-      title: '车牌绑定成功',
-      desc: `已成功将车牌【 ${plate} 】绑定至当前出厂硬件芯片 (${store.fuelLedger.config.car_id || 'COOL'})。后续手机端扫码即可同步该车。`,
-      showCancel: false,
-      confirmText: '好的'
-    });
-  }, 100);
-}
-
-function showCloudPairModal() {
-  const carId = store.fuelLedger.config.car_id || 'COOL_CAR';
-  const plate = store.fuelLedger.config.plate_number || '未绑定车牌';
-  openModal('confirm', {
-    title: '【手机云同步】爱车专属配对',
-    desc: `当前车辆识别身份：\n・出厂硬件唯一码：【 ${carId} 】\n・当前车牌号：【 ${plate} 】\n\n手机端打开专属车库页面后，扫码或输入此出厂码即可一键认领该车进您的车库。`,
-    showCancel: false,
-    confirmText: '我知道了'
-  });
-}
 
 function showTankCalcHelp() {
   const p92 = currentOilData.value?.p92 || 7.55;

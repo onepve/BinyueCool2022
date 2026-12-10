@@ -135,8 +135,7 @@ INJECT_MOCK_DATA_JS = r"""(() => {
     store.fuelLedger.current_odo = 18560;
     store.fuelLedger.current_year = '2026';
     store.fuelLedger.config = {
-        tank_capacity: 45, default_fuel_type: '92#', default_province: '浙江',
-        plate_number: '演示车', car_id: 'SIM_COOL_1817', cloud_sync_enabled: false
+        tank_capacity: 45, default_fuel_type: '92#', default_province: '浙江'
     };
     store.fuelLedger.stats = {
         is_calculable: true, avg_consumption: '6.82', cost_per_km: '0.53',

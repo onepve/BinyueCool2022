@@ -14,12 +14,20 @@ import app.onepve.geely2022.hal.platform.BinyueCoolPlatform;
 public class VehiclePlatformFactory {
     private static final String TAG = "VehiclePlatformFactory";
     private static final IVehiclePlatform PLATFORM = new BinyueCoolPlatform();
+    private static boolean platformLogged = false;
 
     /**
      * 恒返回缤越 COOL 基准平台（专用版写死，不随车机自报信息变动）
+     *
+     * 【日志降噪】本方法会被油量报文解析等高频路径每秒调用一次，
+     * 原先每次都写一条日志，62 秒就能刷出 70 条同文噪音。
+     * 现改为整个进程生命周期内只打一次；返回值与调用次数完全不变。
      */
     public static IVehiclePlatform getPlatform(Context context) {
-        Log.i(TAG, "Dedicated edition: using built-in Binyue COOL platform");
+        if (!platformLogged) {
+            platformLogged = true;
+            Log.i(TAG, "Dedicated edition: using built-in Binyue COOL platform");
+        }
         return PLATFORM;
     }
 }
