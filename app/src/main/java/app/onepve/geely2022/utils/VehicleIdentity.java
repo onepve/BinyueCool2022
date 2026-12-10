@@ -198,6 +198,39 @@ public class VehicleIdentity {
         return clean.length() >= 8 ? clean : "";
     }
 
+    /**
+     * 只取真实完整车架号（标准 17 位），云备份地址专用。
+     *
+     * 与 getVinLast6 的区别：绝不拿 IHUID、芯片序列号等兜底值顶替。
+     * 云端备份地址是「车架号 + 盐」的哈希，一旦用兜底值，不同的车会算出
+     * 同一个地址、互相覆盖备份，所以读不到就返回空串，调用方必须据此禁用云备份。
+     */
+    public static String getFullVin(Context context) {
+        String vin = getSystemProp("ro.ecarx.vin", "");
+        if (!isRealVin(vin)) vin = getSystemProp("persist.sys.vin", "");
+        if (!isRealVin(vin)) vin = getSystemProp("ro.vin", "");
+        if (!isRealVin(vin)) vin = getSystemProp("persist.sys.ecarx.vin", "");
+        if (!isRealVin(vin)) {
+            try {
+                Class<?> devClass = Class.forName("com.ecarx.xui.adaptapi.device.Device");
+                Object devObj = devClass.getMethod("create", Context.class).invoke(null, context);
+                if (devObj != null) {
+                    Object res = devObj.getClass().getMethod("getVin").invoke(devObj);
+                    if (res instanceof String && isRealVin((String) res)) vin = (String) res;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return isRealVin(vin) ? vin.trim().toUpperCase(java.util.Locale.US) : "";
+    }
+
+    /** 是否为真实完整车架号：17 位、只用 VIN 合法字符（不含 I/O/Q）、且不是出厂占位符 */
+    private static boolean isRealVin(String v) {
+        if (v == null) return false;
+        String s = v.trim().toUpperCase(java.util.Locale.US);
+        if (isDummyVinOrSn(s)) return false;
+        return s.matches("^[A-HJ-NPR-Z0-9]{17}$");
+    }
+
     public static String getVinLast6() {
         return getVinLast6(null);
     }

@@ -437,9 +437,15 @@
             </span>
             <span
               @click="openModal('fuelBackupImport')"
- class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text text-[11px] font-bold cursor-pointer "
+class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text text-[11px] font-bold cursor-pointer "
             >
               导入恢复
+            </span>
+            <span
+              @click="openModal('fuelCloud')"
+class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text text-[11px] font-bold cursor-pointer "
+            >
+              云备份
             </span>
             <span 
               v-if="selectedMonth"
@@ -647,7 +653,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { 
   store, 
   openModal, 
@@ -663,6 +669,9 @@ import {
   clearFuelRecords,
   clearMonthlyRecords,
   clearYearlyArchive,
+  // 车主 2026-12-10：台账云备份（恢复出厂后重装助手即可找回）
+  refreshFuelCloudStatus,
+  checkFuelCloud,
   showToast
 } from '../store';
 import SubTabs from '../components/SubTabs.vue';
@@ -932,7 +941,27 @@ const allProvinceNames = [
 
 onMounted(() => {
   loadFuelData();
+  // 云备份（车主 2026-12-10）：进页面先读本机状态，再查一次云端有没有备份
+  refreshFuelCloudStatus();
+  if (!store.fuelCloud.checked) checkFuelCloud();
 });
+
+// 云端有备份、这台车机却没设过口令 —— 说明车机被恢复出厂或助手重装过，主动提示车主找回
+watch(
+  () => store.fuelCloud.promptRestore,
+  (need) => {
+    if (!need) return;
+    openModal('confirm', {
+      title: '云端有您的加油台账',
+      desc: '这台车机的助手还没设置过备份口令，但云端存着一份备份。\n如果是刚恢复出厂或重装过助手，输入口令就能把台账找回来。',
+      confirmText: '现在找回',
+      isDanger: false,
+      onConfirm: () => {
+        openModal('fuelCloud');
+      }
+    });
+  }
+);
 
 // 专用版固定车型：吉利缤越 COOL 2022 款
 const vehicleModelDisplay = computed(() => '吉利缤越 COOL (2022款)');

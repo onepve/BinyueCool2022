@@ -798,6 +798,139 @@ public class FuelManager {
     }
 
     /**
+     * 生成台账备份内容（格式与 exportBackup 完全一致），但不写文件 —— 云备份上传用。
+     *
+     * @return 备份 JSON 字符串；失败返回 null
+     */
+    public static String buildBackupJson(Context context) {
+        try {
+            JSONObject root = new JSONObject();
+            root.put("format", "Geely2022FuelBackup");
+            root.put("format_version", BACKUP_FORMAT_VERSION);
+            root.put("exported_at", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()));
+            JSONObject config = getConfig(context);
+            JSONArray records = getRecords(context);
+            root.put("config", config != null ? config : new JSONObject());
+            root.put("records", records != null ? records : new JSONArray());
+            root.put("record_count", records != null ? records.length() : 0);
+            return root.toString();
+        } catch (Throwable t) {
+            Log.e(TAG, "buildBackupJson 失败: " + t.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 直接从备份内容恢复台账（云端恢复专用）。
+     *
+     * 校验与替换规则跟 importBackup 完全一致：格式、版本、逐条 schema、
+     * 笔数自洽、参数配置白名单；恢复会覆盖本地数据，所以**先强制**把当前
+     * 数据导出到 Download 当保险，失败即整体中止，绝不留「旧的已清、新的没写」的空窗。
+     *
+     * @return {"ok":true,"records":N,"safety":"保险备份名"}
+     */
+    public static String restoreFromJson(Context context, String json) {
+        JSONObject ret = new JSONObject();
+        synchronized (LOCK) {
+            try {
+                if (json == null || json.trim().isEmpty()) {
+                    ret.put("ok", false);
+                    ret.put("msg", "云端备份内容是空的，无法恢复");
+                    return ret.toString();
+                }
+                JSONObject root = new JSONObject(json);
+
+                if (!"Geely2022FuelBackup".equals(root.optString("format", ""))) {
+                    ret.put("ok", false);
+                    ret.put("msg", "这不是加油台账备份");
+                    return ret.toString();
+                }
+                int ver = root.optInt("format_version", 0);
+                if (ver > BACKUP_FORMAT_VERSION) {
+                    ret.put("ok", false);
+                    ret.put("msg", "备份来自更新版本的助手（v" + ver + "），请先升级后再恢复");
+                    return ret.toString();
+                }
+                JSONArray inRecords = root.optJSONArray("records");
+                JSONObject inConfig = root.optJSONObject("config");
+                if (inRecords == null) {
+                    ret.put("ok", false);
+                    ret.put("msg", "备份里没有加油流水数据");
+                    return ret.toString();
+                }
+                String badReason = validateImportedRecords(inRecords);
+                if (badReason != null) {
+                    ret.put("ok", false);
+                    ret.put("msg", "备份内容有问题，已拒绝恢复：" + badReason);
+                    return ret.toString();
+                }
+                int declaredCount = root.optInt("record_count", -1);
+                if (declaredCount >= 0 && declaredCount != inRecords.length()) {
+                    ret.put("ok", false);
+                    ret.put("msg", "备份声称有 " + declaredCount + " 笔但实际是 " + inRecords.length()
+                            + " 笔，内容可能被改过，已拒绝恢复");
+                    return ret.toString();
+                }
+                String badConfig = validateImportedConfig(inConfig);
+                if (badConfig != null) {
+                    ret.put("ok", false);
+                    ret.put("msg", "备份里的参数配置有问题，已拒绝恢复：" + badConfig);
+                    return ret.toString();
+                }
+
+                // ① 先做保险备份（失败即中止，当前数据完好未动）
+                String safetyName = "";
+                try {
+                    JSONObject safety = new JSONObject(exportBackup(context));
+                    if (!safety.optBoolean("ok", false)) {
+                        ret.put("ok", false);
+                        ret.put("msg", "无法生成恢复前保险备份，已中止（当前数据完好未动）");
+                        return ret.toString();
+                    }
+                    safetyName = safety.optString("file", "");
+                } catch (Throwable t) {
+                    ret.put("ok", false);
+                    ret.put("msg", "生成保险备份异常，已中止（当前数据完好未动）");
+                    return ret.toString();
+                }
+
+                // ② 整体替换：先写流水，再写配置（config 内含归档与校准基底）
+                JSONArray prevRecords = getRecords(context);
+                if (!saveRecordsInternal(inRecords)) {
+                    ret.put("ok", false);
+                    ret.put("msg", "写入流水失败，当前数据未变，请重试");
+                    return ret.toString();
+                }
+                if (inConfig != null) {
+                    if (!saveConfig(context, inConfig)) {
+                        Log.e(TAG, "云端恢复时写配置失败，回滚流水到恢复前状态");
+                        if (!saveRecordsInternal(prevRecords)) {
+                            Log.e(TAG, "云端恢复回滚流水失败，当前台账可能不完整，请用保险备份恢复");
+                        }
+                        ret.put("ok", false);
+                        ret.put("msg", "写入参数配置失败，已回滚到恢复前状态，请重试");
+                        return ret.toString();
+                    }
+                }
+
+                AppLogger.i("行程油耗", "台账已从云端备份恢复 (" + inRecords.length()
+                        + " 笔)，恢复前保险备份: " + safetyName);
+                ret.put("ok", true);
+                ret.put("records", inRecords.length());
+                ret.put("safety", safetyName);
+                return ret.toString();
+            } catch (Throwable t) {
+                Log.e(TAG, "restoreFromJson 失败: " + t.getMessage());
+                try {
+                    ret.put("ok", false);
+                    ret.put("msg", "恢复失败: " + t.getMessage());
+                } catch (Throwable ignored) {}
+                return ret.toString();
+            }
+        }
+    }
+
+    /**
      * 将溢出淘汰的记录归档至月度历史基底 (防止超限滚动导致月度总额缩水)
      *
      * @return true 表示基底已真正落盘；false 表示归档失败，调用方必须中止本次新增，

@@ -1,0 +1,499 @@
+package app.onepve.geely2022.utils;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.util.Base64;
+import android.util.Log;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.Locale;
+
+import javax.crypto.Cipher;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.PBEKeySpec;
+import javax.crypto.spec.SecretKeySpec;
+
+/**
+ * 加油台账云备份（车主 2026-12-10 要求：车机恢复出厂后重装助手即可找回台账）。
+ *
+ * 安全设计（云端拿不到任何隐私）：
+ *  1. 地址：完整车架号 + 固定盐 → SHA-256。车架号本身不上传，云端只见到一串哈希。
+ *     读不到真实完整车架号时直接禁用云备份 —— 绝不用硬件码、芯片序列号之类的
+ *     兜底值，否则两台不同车会算出同一个地址、互相覆盖备份。
+ *  2. 密钥：车主口令经 PBKDF2（10 万轮）派生出主密钥，再拆成两把：
+ *       加密密钥 —— 只留在车机本地，用来把台账加密成密文；
+ *       登录凭证 —— 传给云端当「密码」，云端只存它的 SHA-256。
+ *     口令本身既不上传、也不落盘；云端既不知道口令，也解不开密文。
+ *  3. 限速：云端对同一台车连错 5 次锁 15 分钟。
+ */
+public class CloudBackup {
+    private static final String TAG = "FuelCloud";
+    private static final String PREF = "fuel_cloud";
+
+    private static final String ENDPOINT = "https://log.onepve.com";
+    /** Cloudflare 防火墙会拦脚本默认标识，必须带浏览器 UA */
+    private static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            + "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+    private static final String SALT = "onepve-fuel-cloud-v1";
+    private static final int PBKDF2_ROUNDS = 100000;
+    private static final int KEY_BITS = 256;
+    private static final int MIN_PASS_LEN = 6;
+
+    private static final byte[] MAGIC = "FUELBK1".getBytes(StandardCharsets.US_ASCII);
+    private static final int IV_LEN = 12;
+    private static final int GCM_TAG_BITS = 128;
+
+    /** 异步结果回调（调用方负责切回主线程通知前端） */
+    public interface Callback {
+        void onResult(String json);
+    }
+
+    private static SharedPreferences prefs(Context ctx) {
+        return ctx.getApplicationContext().getSharedPreferences(PREF, Context.MODE_PRIVATE);
+    }
+
+    // ===================== 地址与密钥 =====================
+
+    /** 这台车在云端的地址（64 位十六进制）；读不到完整车架号返回空串 */
+    public static String vehicleHash(Context ctx) {
+        String vin = VehicleIdentity.getFullVin(ctx);
+        if (vin.isEmpty()) return "";
+        return sha256Hex(SALT + ":" + vin);
+    }
+
+    private static byte[] masterKey(char[] pass, String hash) throws Exception {
+        SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+        PBEKeySpec spec = new PBEKeySpec(pass,
+                (SALT + ":" + hash + ":mk").getBytes(StandardCharsets.UTF_8), PBKDF2_ROUNDS, KEY_BITS);
+        return factory.generateSecret(spec).getEncoded();
+    }
+
+    private static byte[] subKey(byte[] master, String label) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        md.update(master);
+        md.update(label.getBytes(StandardCharsets.UTF_8));
+        return md.digest();
+    }
+
+    private static String sha256Hex(String text) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] d = md.digest(text.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : d) sb.append(String.format(Locale.US, "%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static byte[] encrypt(byte[] plain, byte[] ek) throws Exception {
+        byte[] iv = new byte[IV_LEN];
+        new SecureRandom().nextBytes(iv);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(ek, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
+        byte[] ct = cipher.doFinal(plain);
+        byte[] out = new byte[MAGIC.length + IV_LEN + ct.length];
+        System.arraycopy(MAGIC, 0, out, 0, MAGIC.length);
+        System.arraycopy(iv, 0, out, MAGIC.length, IV_LEN);
+        System.arraycopy(ct, 0, out, MAGIC.length + IV_LEN, ct.length);
+        return out;
+    }
+
+    private static byte[] decrypt(byte[] blob, byte[] ek) throws Exception {
+        if (blob.length <= MAGIC.length + IV_LEN) throw new IllegalArgumentException("备份数据不完整");
+        for (int i = 0; i < MAGIC.length; i++) {
+            if (blob[i] != MAGIC[i]) throw new IllegalArgumentException("不是本助手的云备份");
+        }
+        byte[] iv = Arrays.copyOfRange(blob, MAGIC.length, MAGIC.length + IV_LEN);
+        byte[] ct = Arrays.copyOfRange(blob, MAGIC.length + IV_LEN, blob.length);
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(ek, "AES"), new GCMParameterSpec(GCM_TAG_BITS, iv));
+        return cipher.doFinal(ct);
+    }
+
+    // ===================== 网络 =====================
+
+    private static HttpURLConnection open(String path, String method) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(ENDPOINT + path).openConnection();
+        conn.setRequestMethod(method);
+        conn.setRequestProperty("User-Agent", UA);
+        conn.setConnectTimeout(15000);
+        conn.setReadTimeout(30000);
+        return conn;
+    }
+
+    private static byte[] readAll(InputStream in) throws Exception {
+        if (in == null) return new byte[0];
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        return bos.toByteArray();
+    }
+
+    private static String appVersion(Context ctx) {
+        try {
+            return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException e) {
+            return "";
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    // ===================== 对外功能 =====================
+
+    /** 本地状态（不联网，前端用来渲染开关与入口） */
+    public static String localStatus(Context ctx) {
+        JSONObject ret = new JSONObject();
+        try {
+            ret.put("ok", true);
+            ret.put("vin_ok", !vehicleHash(ctx).isEmpty());
+            ret.put("configured", !prefs(ctx).getString("auth", "").isEmpty());
+            ret.put("enabled", prefs(ctx).getBoolean("enabled", false));
+            ret.put("last_sync", prefs(ctx).getString("last_sync", ""));
+        } catch (Throwable t) {
+            try { ret.put("ok", false); } catch (Throwable ignored) {}
+        }
+        return ret.toString();
+    }
+
+    /** 只查云端有没有备份（不泄露任何内容） */
+    public static void check(Context ctx, Callback cb) {
+        new Thread(() -> {
+            JSONObject ret = new JSONObject();
+            try {
+                String h = vehicleHash(ctx);
+                if (h.isEmpty()) {
+                    ret.put("ok", false);
+                    ret.put("code", "no_vin");
+                    ret.put("msg", "这台车机读不到完整车架号，无法使用云备份");
+                } else {
+                    HttpURLConnection conn = open("/fuel/check?h=" + h, "GET");
+                    int code = conn.getResponseCode();
+                    String body = new String(readAll(code < 400 ? conn.getInputStream() : conn.getErrorStream()),
+                            StandardCharsets.UTF_8);
+                    JSONObject o = new JSONObject(body);
+                    ret.put("ok", code == 200);
+                    ret.put("exists", o.optBoolean("exists", false));
+                    ret.put("updated_at", o.optString("updatedAt", ""));
+                    ret.put("app_version", o.optString("appVersion", ""));
+                    ret.put("size", o.optLong("size", 0));
+                    if (code != 200) ret.put("msg", "查询云端备份失败（" + code + "）");
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "check 失败", t);
+                try {
+                    ret.put("ok", false);
+                    ret.put("msg", "查询云端备份失败，请检查车机网络");
+                } catch (Throwable ignored) {}
+            }
+            cb.onResult(ret.toString());
+        }).start();
+    }
+
+    /**
+     * 设置备份口令并立即做第一次上传。
+     * 云端已有备份且凭证对不上时一律拒绝 —— 绝不覆盖别人（或自己另一台车）的数据。
+     */
+    public static void setup(Context ctx, String pass, Callback cb) {
+        new Thread(() -> {
+            JSONObject ret = new JSONObject();
+            try {
+                String h = vehicleHash(ctx);
+                if (h.isEmpty()) {
+                    ret.put("ok", false);
+                    ret.put("code", "no_vin");
+                    ret.put("msg", "这台车机读不到完整车架号，无法使用云备份");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                if (pass == null || pass.length() < MIN_PASS_LEN) {
+                    ret.put("ok", false);
+                    ret.put("msg", "备份口令至少 " + MIN_PASS_LEN + " 位");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+
+                byte[] mk = masterKey(pass.toCharArray(), h);
+                String auth = toHex(subKey(mk, "auth"));
+                byte[] ek = subKey(mk, "enc");
+
+                // 云端已有备份时，必须是本机凭证才允许覆盖
+                HttpURLConnection checkConn = open("/fuel/check?h=" + h, "GET");
+                if (checkConn.getResponseCode() == 200) {
+                    JSONObject o = new JSONObject(new String(readAll(checkConn.getInputStream()), StandardCharsets.UTF_8));
+                    if (o.optBoolean("exists", false)) {
+                        String localAuth = prefs(ctx).getString("auth", "");
+                        if (localAuth.isEmpty() || !localAuth.equals(auth)) {
+                            ret.put("ok", false);
+                            ret.put("code", "cloud_taken");
+                            ret.put("msg", "云端已经有一份备份，不是这个口令上传的。请用原来的口令恢复，不要覆盖它。");
+                            cb.onResult(ret.toString());
+                            return;
+                        }
+                    }
+                }
+
+                String json = FuelManager.buildBackupJson(ctx);
+                if (json == null) {
+                    ret.put("ok", false);
+                    ret.put("msg", "读取本地台账失败，请稍后重试");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                byte[] blob = encrypt(json.getBytes(StandardCharsets.UTF_8), ek);
+                int code = uploadSync(ctx, h, auth, blob);
+                if (code != 200) {
+                    ret.put("ok", false);
+                    ret.put("msg", code == 401 ? "口令与云端已有的备份对不上"
+                            : code == 429 ? "尝试太频繁，已被暂时锁定，请 15 分钟后再试"
+                            : "上传云端失败（" + code + "）");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+
+                saveKeys(ctx, auth, ek, sha256Hex(json));
+                ret.put("ok", true);
+                ret.put("size", blob.length);
+                ret.put("msg", "云备份已开启，台账已上传");
+            } catch (Throwable t) {
+                Log.w(TAG, "setup 失败", t);
+                try {
+                    ret.put("ok", false);
+                    ret.put("msg", "开启云备份失败，请检查车机网络");
+                } catch (Throwable ignored) {}
+            }
+            cb.onResult(ret.toString());
+        }).start();
+    }
+
+    /** 用已保存的凭证立即上传一次 */
+    public static void uploadNow(Context ctx, Callback cb) {
+        new Thread(() -> {
+            JSONObject ret = new JSONObject();
+            try {
+                String auth = prefs(ctx).getString("auth", "");
+                String ekB64 = prefs(ctx).getString("ek", "");
+                String h = vehicleHash(ctx);
+                if (h.isEmpty()) {
+                    ret.put("ok", false);
+                    ret.put("code", "no_vin");
+                    ret.put("msg", "这台车机读不到完整车架号，无法使用云备份");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                if (auth.isEmpty() || ekB64.isEmpty()) {
+                    ret.put("ok", false);
+                    ret.put("msg", "还没设置备份口令");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                String json = FuelManager.buildBackupJson(ctx);
+                if (json == null) {
+                    ret.put("ok", false);
+                    ret.put("msg", "读取本地台账失败，请稍后重试");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                byte[] blob = encrypt(json.getBytes(StandardCharsets.UTF_8), Base64.decode(ekB64, Base64.NO_WRAP));
+                int code = uploadSync(ctx, h, auth, blob);
+                if (code == 200) {
+                    saveKeys(ctx, auth, Base64.decode(ekB64, Base64.NO_WRAP), sha256Hex(json));
+                    ret.put("ok", true);
+                    ret.put("size", blob.length);
+                    ret.put("msg", "已备份到云端");
+                } else {
+                    ret.put("ok", false);
+                    ret.put("msg", code == 401 ? "口令与云端备份对不上，请重新设置口令"
+                            : code == 429 ? "尝试太频繁，已被暂时锁定，请 15 分钟后再试"
+                            : "上传云端失败（" + code + "）");
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "uploadNow 失败", t);
+                try {
+                    ret.put("ok", false);
+                    ret.put("msg", "上传云端失败，请检查车机网络");
+                } catch (Throwable ignored) {}
+            }
+            cb.onResult(ret.toString());
+        }).start();
+    }
+
+    /**
+     * 从云端恢复（重装助手或换车机后使用）。
+     * 恢复会覆盖本地台账，FuelManager 内部会先自动导出一份保险备份再替换。
+     */
+    public static void restore(Context ctx, String pass, Callback cb) {
+        new Thread(() -> {
+            JSONObject ret = new JSONObject();
+            try {
+                String h = vehicleHash(ctx);
+                if (h.isEmpty()) {
+                    ret.put("ok", false);
+                    ret.put("code", "no_vin");
+                    ret.put("msg", "这台车机读不到完整车架号，无法使用云备份");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                if (pass == null || pass.length() < MIN_PASS_LEN) {
+                    ret.put("ok", false);
+                    ret.put("msg", "备份口令至少 " + MIN_PASS_LEN + " 位");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+
+                byte[] mk = masterKey(pass.toCharArray(), h);
+                String auth = toHex(subKey(mk, "auth"));
+                byte[] ek = subKey(mk, "enc");
+
+                HttpURLConnection conn = open("/fuel/download?h=" + h, "GET");
+                conn.setRequestProperty("X-Auth", auth);
+                int code = conn.getResponseCode();
+                if (code == 401) {
+                    ret.put("ok", false);
+                    ret.put("msg", "备份口令不对，请重新输入");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                if (code == 429) {
+                    ret.put("ok", false);
+                    ret.put("msg", "口令试错太频繁，已被暂时锁定，请 15 分钟后再试");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                if (code == 404) {
+                    ret.put("ok", false);
+                    ret.put("msg", "云端没有这台车的备份");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                if (code != 200) {
+                    ret.put("ok", false);
+                    ret.put("msg", "下载云端备份失败（" + code + "）");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+
+                byte[] blob = readAll(conn.getInputStream());
+                String json;
+                try {
+                    json = new String(decrypt(blob, ek), StandardCharsets.UTF_8);
+                } catch (Throwable t) {
+                    Log.w(TAG, "解密失败", t);
+                    ret.put("ok", false);
+                    ret.put("msg", "备份口令不对，或云端数据已损坏");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+
+                // 交给 FuelManager 走与本地导入完全一致的校验 + 保险备份 + 整体替换
+                String result = FuelManager.restoreFromJson(ctx, json);
+                JSONObject r = new JSONObject(result);
+                if (r.optBoolean("ok", false)) {
+                    saveKeys(ctx, auth, ek, sha256Hex(json));
+                    AppLogger.i("行程油耗", "台账已从云端恢复（" + r.optInt("records", 0) + " 笔）");
+                }
+                cb.onResult(result);
+            } catch (Throwable t) {
+                Log.w(TAG, "restore 失败", t);
+                try {
+                    ret.put("ok", false);
+                    ret.put("msg", "从云端恢复失败，请检查车机网络");
+                } catch (Throwable ignored) {}
+                cb.onResult(ret.toString());
+            }
+        }).start();
+    }
+
+    /** 关闭云备份（只停本机自动同步，云端已有的备份不动） */
+    public static void disable(Context ctx) {
+        prefs(ctx).edit()
+                .remove("auth").remove("ek").remove("fingerprint")
+                .putBoolean("enabled", false)
+                .apply();
+        AppLogger.i("行程油耗", "云备份已关闭（云端已有备份保留）");
+    }
+
+    /**
+     * 后台自动同步：台账内容没变就什么都不做，变了才上传。
+     * 记账、改记录、删记录后都会被调用，车主不用记得手动备份。
+     */
+    public static void maybeSyncInBackground(Context ctx) {
+        if (!prefs(ctx).getBoolean("enabled", false)) return;
+        if (prefs(ctx).getString("auth", "").isEmpty()) return;
+        new Thread(() -> {
+            try {
+                String h = vehicleHash(ctx);
+                if (h.isEmpty()) return;
+                String json = FuelManager.buildBackupJson(ctx);
+                if (json == null) return;
+                String fp = sha256Hex(json);
+                if (fp.equals(prefs(ctx).getString("fingerprint", ""))) return;
+
+                String auth = prefs(ctx).getString("auth", "");
+                String ekB64 = prefs(ctx).getString("ek", "");
+                if (auth.isEmpty() || ekB64.isEmpty()) return;
+
+                byte[] blob = encrypt(json.getBytes(StandardCharsets.UTF_8), Base64.decode(ekB64, Base64.NO_WRAP));
+                int code = uploadSync(ctx, h, auth, blob);
+                if (code == 200) {
+                    prefs(ctx).edit().putString("fingerprint", fp).apply();
+                    AppLogger.diag("行程油耗", "台账已自动同步到云端（" + blob.length + " 字节）");
+                } else {
+                    AppLogger.diag("行程油耗", "云端自动同步失败（" + code + "），下次再试");
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "maybeSync 失败", t);
+            }
+        }).start();
+    }
+
+    // ===================== 内部 =====================
+
+    private static int uploadSync(Context ctx, String hash, String auth, byte[] blob) throws Exception {
+        HttpURLConnection conn = open("/fuel/upload?h=" + hash, "POST");
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Content-Type", "application/octet-stream");
+        conn.setRequestProperty("X-Auth", auth);
+        conn.setRequestProperty("X-App-Version", appVersion(ctx));
+        OutputStream os = conn.getOutputStream();
+        os.write(blob);
+        os.flush();
+        os.close();
+        int code = conn.getResponseCode();
+        readAll(code < 400 ? conn.getInputStream() : conn.getErrorStream());
+        return code;
+    }
+
+    private static void saveKeys(Context ctx, String auth, byte[] ek, String fingerprint) {
+        prefs(ctx).edit()
+                .putString("auth", auth)
+                .putString("ek", Base64.encodeToString(ek, Base64.NO_WRAP))
+                .putString("fingerprint", fingerprint == null ? "" : fingerprint)
+                .putString("last_sync", new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                        .format(new java.util.Date()))
+                .putBoolean("enabled", true)
+                .apply();
+    }
+
+    private static String toHex(byte[] data) {
+        StringBuilder sb = new StringBuilder();
+        for (byte b : data) sb.append(String.format(Locale.US, "%02x", b));
+        return sb.toString();
+    }
+}

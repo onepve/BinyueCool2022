@@ -63,6 +63,7 @@ import app.onepve.geely2022.utils.VehicleVoicePlayer;
 import app.onepve.geely2022.utils.PrefUtils;
 import app.onepve.geely2022.utils.SteeringWheelKeyManager;
 import app.onepve.geely2022.utils.FuelManager;
+import app.onepve.geely2022.utils.CloudBackup;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -2343,7 +2344,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         public boolean saveFuelConfig(String configJson) {
             try {
                 if (configJson == null || configJson.trim().isEmpty()) return false;
-                return FuelManager.saveConfig(MainActivity.this, new JSONObject(configJson));
+                boolean ok = FuelManager.saveConfig(MainActivity.this, new JSONObject(configJson));
+                if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+                return ok;
             } catch (Exception e) {
                 Log.w(TAG, "saveFuelConfig error", e);
                 return false;
@@ -2366,7 +2369,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         public boolean addFuelRecord(String recordJson) {
             try {
                 if (recordJson == null || recordJson.trim().isEmpty()) return false;
-                return FuelManager.addRecord(MainActivity.this, new JSONObject(recordJson));
+                boolean ok = FuelManager.addRecord(MainActivity.this, new JSONObject(recordJson));
+                if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+                return ok;
             } catch (Exception e) {
                 Log.w(TAG, "addFuelRecord error", e);
                 return false;
@@ -2376,7 +2381,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         public boolean updateFuelRecord(String recordJson) {
             try {
                 if (recordJson == null || recordJson.trim().isEmpty()) return false;
-                return FuelManager.updateRecord(MainActivity.this, new JSONObject(recordJson));
+                boolean ok = FuelManager.updateRecord(MainActivity.this, new JSONObject(recordJson));
+                if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+                return ok;
             } catch (Exception e) {
                 Log.w(TAG, "updateFuelRecord error", e);
                 return false;
@@ -2387,7 +2394,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             try {
                 if (recordId == null || recordId.trim().isEmpty()) return false;
                 long id = Long.parseLong(recordId);
-                return FuelManager.deleteRecord(MainActivity.this, id);
+                boolean ok = FuelManager.deleteRecord(MainActivity.this, id);
+                if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+                return ok;
             } catch (Exception e) {
                 Log.w(TAG, "deleteFuelRecord error", e);
                 return false;
@@ -2395,19 +2404,27 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         }
         @JavascriptInterface
         public boolean clearFuelRecords() {
-            return FuelManager.clearRecords(MainActivity.this);
+            boolean ok = FuelManager.clearRecords(MainActivity.this);
+            if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+            return ok;
         }
         @JavascriptInterface
         public boolean clearMonthlyRecords(String month) {
-            return FuelManager.clearMonthlyRecords(MainActivity.this, month);
+            boolean ok = FuelManager.clearMonthlyRecords(MainActivity.this, month);
+            if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+            return ok;
         }
         @JavascriptInterface
         public boolean clearYearlyArchive(String year) {
-            return FuelManager.clearYearlyArchive(MainActivity.this, year);
+            boolean ok = FuelManager.clearYearlyArchive(MainActivity.this, year);
+            if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+            return ok;
         }
         @JavascriptInterface
         public boolean saveMonthlyAdjustment(String month, double totalPaid, double totalLiters) {
-            return FuelManager.saveMonthlyAdjustment(MainActivity.this, month, totalPaid, totalLiters);
+            boolean ok = FuelManager.saveMonthlyAdjustment(MainActivity.this, month, totalPaid, totalLiters);
+            if (ok) CloudBackup.maybeSyncInBackground(MainActivity.this);
+            return ok;
         }
         // ═══ 加油台账导出 / 导入（车主 2026-11-11 要求，替代已移除的批量清空）═══
         // 设计取向：明文 JSON 落 /sdcard/Download/，用户自己能用记事本/Excel 看，
@@ -2424,8 +2441,56 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         }
         @JavascriptInterface
         public String importFuelBackup(String fileName) {
-            return safeCall("{\"ok\":false,\"msg\":\"导入失败\"}",
+            String r = safeCall("{\"ok\":false,\"msg\":\"导入失败\"}",
                     () -> FuelManager.importBackup(MainActivity.this, fileName));
+            try {
+                if (new JSONObject(r).optBoolean("ok", false)) {
+                    CloudBackup.maybeSyncInBackground(MainActivity.this);
+                }
+            } catch (Throwable ignored) {}
+            return r;
+        }
+
+        // ═══ 加油台账云备份（车主 2026-12-10 要求：车机恢复出厂后重装助手即可找回台账）═══
+        // 云端只存密文，口令既不上传也不落盘；网络动作全走后台线程，结果回传前端。
+        @JavascriptInterface
+        public String getFuelCloudStatus() {
+            return safeCall("{\"ok\":false,\"vin_ok\":false,\"configured\":false,\"enabled\":false}",
+                    () -> CloudBackup.localStatus(MainActivity.this));
+        }
+        @JavascriptInterface
+        public void checkFuelCloud() {
+            CloudBackup.check(MainActivity.this, json -> notifyWeb("onFuelCloudChecked", json));
+        }
+        @JavascriptInterface
+        public void setupFuelCloud(String pass) {
+            CloudBackup.setup(MainActivity.this, pass, json -> notifyWeb("onFuelCloudSetup", json));
+        }
+        @JavascriptInterface
+        public void uploadFuelCloud() {
+            CloudBackup.uploadNow(MainActivity.this, json -> notifyWeb("onFuelCloudUploaded", json));
+        }
+        @JavascriptInterface
+        public void restoreFuelCloud(String pass) {
+            CloudBackup.restore(MainActivity.this, pass, json -> notifyWeb("onFuelCloudRestored", json));
+        }
+        @JavascriptInterface
+        public void disableFuelCloud() {
+            CloudBackup.disable(MainActivity.this);
+        }
+
+        /** 云端异步结果回传前端（统一切回主线程） */
+        private void notifyWeb(String fn, String json) {
+            final String payload = (json == null || json.trim().isEmpty()) ? "{}" : json;
+            MainActivity.this.runOnUiThread(() -> {
+                try {
+                    if (webView != null) {
+                        webView.evaluateJavascript("if(window." + fn + ") window." + fn + "(" + payload + ");", null);
+                    }
+                } catch (Throwable t) {
+                    Log.w(TAG, "notifyWeb 失败: " + fn, t);
+                }
+            });
         }
         @JavascriptInterface
         public String getOilFavProvinces() {

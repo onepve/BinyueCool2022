@@ -73,6 +73,7 @@
     <FrameLearningModal v-if="store.modals.frameLearning" />
     <CleanDownloadModal />
     <FuelBackupImportModal />
+    <FuelCloudModal />
     <OilPriceModal />
 
     <!-- 极简 Toast 提示 (置顶于所有弹窗与遮罩层之上的最高层级) -->
@@ -189,6 +190,7 @@ import WheelKeyLearningModal from './components/modals/WheelKeyLearningModal.vue
 import FrameLearningModal from './components/modals/FrameLearningModal.vue';
 import CleanDownloadModal from './components/modals/CleanDownloadModal.vue';
 import FuelBackupImportModal from './components/modals/FuelBackupImportModal.vue';
+import FuelCloudModal from './components/modals/FuelCloudModal.vue';
 import OilPriceModal from './components/modals/OilPriceModal.vue';
 
 import { store, bridge, recordActiveNav, refreshOilPrices, initOilPersistentSettings, normalizeNav } from './store';

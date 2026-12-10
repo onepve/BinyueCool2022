@@ -243,7 +243,24 @@ export const store = reactive({
     cleanDownload: false,
     // 加油台账导入弹窗（车主 2026-11-11：批量清空改为导出/导入）
     fuelBackupImport: false,
+    // 加油台账云备份弹窗（车主 2026-12-10：恢复出厂后重装助手即可找回台账）
+    fuelCloud: false,
     oilPrice: false
+  },
+
+  // 加油台账云备份状态（车主 2026-12-10）
+  fuelCloud: {
+    vinOk: false,          // 车机能否读到完整车架号（读不到就不提供云备份）
+    configured: false,     // 本机是否已设置备份口令
+    enabled: false,        // 自动同步是否开启
+    lastSync: '',          // 上次成功同步时间
+    cloudExists: false,    // 云端是否有这台车的备份
+    cloudUpdatedAt: '',
+    cloudAppVersion: '',
+    busy: false,           // 是否有网络动作在跑
+    busyKind: '',          // check / setup / upload / restore
+    checked: false,        // 本次打开是否已查过云端
+    promptRestore: false   // 云端有备份但本机没口令 → 是重装/换机，需要提示恢复
   },
   
   // 全国实时油价与调价窗口状态
@@ -775,6 +792,113 @@ export function importFuelBackup(fileName) {
     console.error('importFuelBackup error', e);
     return { ok: false, msg: '导入失败' };
   }
+}
+
+// ═══════════════ 加油台账云备份（车主 2026-12-10）═══════════════
+// 车机恢复出厂后重装助手，用同一台车的车架号认出是您，再凭口令把台账找回来。
+// 云端只存密文：口令不上传、不落盘，忘了口令谁也解不开。
+
+/** 读本机云备份状态（不联网） */
+export function refreshFuelCloudStatus() {
+  try {
+    const raw = bridge.call('getFuelCloudStatus');
+    const s = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (s && s.ok) {
+      store.fuelCloud.vinOk = !!s.vin_ok;
+      store.fuelCloud.configured = !!s.configured;
+      store.fuelCloud.enabled = !!s.enabled;
+      store.fuelCloud.lastSync = s.last_sync || '';
+    }
+    return s;
+  } catch (e) {
+    console.error('refreshFuelCloudStatus error', e);
+    return null;
+  }
+}
+
+function startFuelCloud(kind, method, ...args) {
+  if (store.fuelCloud.busy) return false;
+  store.fuelCloud.busy = true;
+  store.fuelCloud.busyKind = kind;
+  bridge.call(method, ...args);
+  return true;
+}
+
+/** 查云端有没有这台车的备份（不泄露内容） */
+export function checkFuelCloud() {
+  return startFuelCloud('check', 'checkFuelCloud');
+}
+
+/** 设置备份口令并立刻上传第一份 */
+export function setupFuelCloud(pass) {
+  return startFuelCloud('setup', 'setupFuelCloud', String(pass || ''));
+}
+
+/** 用已保存的口令立刻备份一次 */
+export function uploadFuelCloud() {
+  return startFuelCloud('upload', 'uploadFuelCloud');
+}
+
+/** 凭口令从云端恢复（会覆盖本地台账，原生侧先自动留一份保险备份） */
+export function restoreFuelCloud(pass) {
+  return startFuelCloud('restore', 'restoreFuelCloud', String(pass || ''));
+}
+
+/** 关闭云备份（只停本机自动同步，云端已有的备份不动） */
+export function disableFuelCloud() {
+  bridge.call('disableFuelCloud');
+  refreshFuelCloudStatus();
+  showToast('云备份已关闭，云端已有的备份仍然保留', 'info');
+}
+
+function applyFuelCloudResult(kind, raw) {
+  let res = raw;
+  try {
+    if (typeof raw === 'string') res = JSON.parse(raw);
+  } catch (e) {
+    res = { ok: false, msg: '云端返回的数据看不懂' };
+  }
+  if (!res) res = { ok: false, msg: '云端没有回应，请检查车机网络' };
+  store.fuelCloud.busy = false;
+  store.fuelCloud.busyKind = '';
+
+  if (kind === 'check') {
+    store.fuelCloud.checked = true;
+    store.fuelCloud.cloudExists = !!(res.ok && res.exists);
+    store.fuelCloud.cloudUpdatedAt = res.ok ? (res.updated_at || '') : '';
+    store.fuelCloud.cloudAppVersion = res.ok ? (res.app_version || '') : '';
+    // 云端有备份、本机却没有口令 —— 说明车机被恢复出厂或助手重装过，提示车主恢复
+    store.fuelCloud.promptRestore = store.fuelCloud.cloudExists && !store.fuelCloud.configured;
+    if (!res.ok && res.msg) showToast(res.msg, 'danger');
+    return;
+  }
+
+  if (res.ok) {
+    refreshFuelCloudStatus();
+    if (kind === 'setup') {
+      store.fuelCloud.cloudExists = true;
+      store.fuelCloud.promptRestore = false;
+      showToast(res.msg || '云备份已开启', 'success');
+    } else if (kind === 'upload') {
+      showToast(res.msg || '已备份到云端', 'success');
+    } else if (kind === 'restore') {
+      store.fuelCloud.promptRestore = false;
+      loadFuelData();
+      showToast(`已从云端恢复 ${res.records || 0} 笔加油记录`, 'success');
+      if (res.safety) {
+        setTimeout(() => showToast(`恢复前的记录已备份为 ${res.safety}`, 'info'), 1200);
+      }
+    }
+  } else {
+    showToast(res.msg || '操作失败，请重试', 'danger');
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.onFuelCloudChecked = (r) => applyFuelCloudResult('check', r);
+  window.onFuelCloudSetup = (r) => applyFuelCloudResult('setup', r);
+  window.onFuelCloudUploaded = (r) => applyFuelCloudResult('upload', r);
+  window.onFuelCloudRestored = (r) => applyFuelCloudResult('restore', r);
 }
 
 export function clearFuelRecords() {
