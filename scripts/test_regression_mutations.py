@@ -88,8 +88,6 @@ _m['web/src/theme/themes.js']=_src
 results.append({'id':'theme-switch-no-transition-gate-missing','caught':'theme-switch-no-transition-gate-missing' in evaluate(_m)})
 _m=dict(files); _m['web/src/App.vue']=files['web/src/App.vue'].replace('.tb-no-transition','.tb-removed-gate')
 results.append({'id':'theme-switch-no-transition-css-missing','caught':'theme-switch-no-transition-css-missing' in evaluate(_m)})
-_m=dict(files); _m['web/src/components/SubTabs.vue']=files['web/src/components/SubTabs.vue'].replace('suppressTransitionsBriefly','voidFn')
-results.append({'id':'subtabs-no-transition-gate-missing','caught':'subtabs-no-transition-gate-missing' in evaluate(_m)})
 # 【2026-12-07】日志分类收敛后「启动耗时」已归入「电源与系统」，锚点改为只动正文「段2」，
 # 与分类名解耦，确保该变异仍能被门禁咬住（否则门禁静默失效）
 _m=dict(files); _m[JAVA+'MainActivity.java']=files[JAVA+'MainActivity.java'].replace('段2 启动画面与主题应用','seg2 启动画面与主题应用')

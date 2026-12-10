@@ -32,7 +32,7 @@ public class VoicePreemptRegressionTest {
         @Override public void engineStop() { stopCalls++; }
 
         @Override public void enginePlay(String voiceFileName, String fallbackText) {
-            plays.add(voiceFileName != null ? voiceFileName : "tts");
+            plays.add(voiceFileName);
         }
 
         int playCount() { return plays.size(); }

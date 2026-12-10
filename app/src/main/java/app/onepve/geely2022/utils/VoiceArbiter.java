@@ -10,7 +10,7 @@ import java.util.Deque;
  * 1. 单线程调度：所有仲裁状态变更只发生在主线程 (Looper.getMainLooper())，
  *    外部线程调用一律 post 到主线程串行执行，彻底消灭并发竞态。
  * 2. generation 单调代数：每次 stop/抢占/销毁 generation++；所有异步回调
- *    (MediaPlayer completion / TTS onDone / TTS 超时) 必须携带发起时的
+ *    (MediaPlayer completion / 准备期看门狗超时) 必须携带发起时的
  *    generation，与当前代不匹配直接丢弃 —— 彻底修复「过期回调错清新会话」。
  * 3. 准备占位：play() 入口即占用通道 (state=ACTIVE + currentPriority)，
  *    即便底层 MediaPlayer 还在 prepare()，高优先级抢占也照常生效；
@@ -43,8 +43,8 @@ final class VoiceArbiter {
 
     /** 播放请求 (不可变值对象) */
     static final class Request {
-        final String voiceFileName;   // 可为 null (纯 TTS 文本)
-        final String fallbackText;    // 可为 null (纯音频)
+        final String voiceFileName;   // 必填：本车只播内置 MP3，没有纯文本播报
+        final String fallbackText;    // 必填：仅用于日志里的中文可读标签
         final int priority;
         final long enqueueAt;        // 单调时钟毫秒 (由 clock 提供)
 
@@ -58,11 +58,8 @@ final class VoiceArbiter {
         boolean sameAs(Request other) {
             if (other == null) return false;
             if (this == other) return true;
-            boolean sameFile = (this.voiceFileName == null && other.voiceFileName == null)
-                    || (this.voiceFileName != null && this.voiceFileName.equals(other.voiceFileName));
-            boolean sameText = (this.fallbackText == null && other.fallbackText == null)
-                    || (this.fallbackText != null && this.fallbackText.equals(other.fallbackText));
-            return sameFile && sameText;
+            return this.voiceFileName.equals(other.voiceFileName)
+                    && this.fallbackText.equals(other.fallbackText);
         }
     }
 
@@ -71,7 +68,7 @@ final class VoiceArbiter {
         /** 立即物理停止当前播报 (同步安全，内部自处理线程) */
         void engineStop();
 
-        /** 按解析结果真实启动播报 */
+        /** 按解析结果真实启动播报 (fallbackText 只进日志，不参与发声) */
         void enginePlay(String voiceFileName, String fallbackText);
     }
 
@@ -105,7 +102,7 @@ final class VoiceArbiter {
 
     static final long P2_TTL_MS = 5000L;
     static final long DEQUEUE_GAP_MS = 150L; // 出队自然间隔
-    static final long TTS_PLAY_TIMEOUT_MS = 6000L;
+    static final long PREPARE_TIMEOUT_MS = 6000L;
 
     VoiceArbiter(Engine engine, Environment environment, Clock clock, Listener listener) {
         this.engine = engine;
@@ -208,7 +205,7 @@ final class VoiceArbiter {
         return false;
     }
 
-    /** 底层真正开始发声 (MediaPlayer start 或 TTS speak 受理) 回调 */
+    /** 底层真正开始发声 (MediaPlayer start) 回调 */
     synchronized void onEngineStarted(long gen) {
         if (gen != generation) {
             emit("stale-start gen=" + gen);
@@ -299,7 +296,7 @@ final class VoiceArbiter {
     }
 
     /**
-     * 启动准备期看门狗：TTS_PLAY_TIMEOUT_MS 内若引擎既没报开始也没报结束，
+     * 启动准备期看门狗：PREPARE_TIMEOUT_MS 内若引擎既没报开始也没报结束，
      * 判定回调丢失，强制把通道释放回 IDLE，避免永久占道。
      */
     private void armWatchdogLocked(final long gen, final Request req) {
@@ -307,7 +304,7 @@ final class VoiceArbiter {
             @Override
             public void run() {
                 try {
-                    Thread.sleep(TTS_PLAY_TIMEOUT_MS);
+                    Thread.sleep(PREPARE_TIMEOUT_MS);
                 } catch (InterruptedException ignored) {
                     return;
                 }
@@ -338,8 +335,6 @@ final class VoiceArbiter {
     }
 
     private static String safeName(Request r) {
-        if (r == null) return "(null)";
-        String n = r.voiceFileName != null ? r.voiceFileName : r.fallbackText;
-        return n != null ? n : "(empty)";
+        return r == null ? "(null)" : r.voiceFileName;
     }
 }

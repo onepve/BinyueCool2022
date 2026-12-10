@@ -39,7 +39,6 @@ CONTRACTS = [
   [r'HTTP/1\.1 204 No Content'], [r'Access-Control-Allow-Origin', r'Access-Control-Allow-Methods', r'Access-Control-Allow-Headers']),
  ('webserver-incomplete-data-check', JAVA+'server/WebServer.java', 'private void handleApiUploadChunk(InputStream in, int length, Map<String, String> headers, String queryString, OutputStream out)',
   [r'totalWritten\s*<\s*length', r'incomplete_data'], []),
- ('unlock-prewarm', JAVA+'services/VehicleAutomationService.java', 'if (bootReason == 0 || bootReason == 1)', [r'voicePlayer.ensureTtsReady\(\)'], []),
  ('screen-not-poweroff', JAVA+'services/VehicleAutomationService.java', 'private void registerPowerStateReceiver()',
   [r'boolean realPowerOff\s*=[^;]+;', r'else if\s*\(screenOff\)'], [r'boolean realPowerOff\s*=[^;]*ACTION_SCREEN_OFF']),
  ('screen-no-reset', JAVA+'services/VehicleAutomationService.java', 'else if (screenOff)', [], [r'lastPowerMode\s*=',r'resetState\(',r'voicePlayer.play\(']),
@@ -370,10 +369,6 @@ def evaluate(files):
     app_vue = files.get('web/src/App.vue', '')
     if not re.search(r'\.tb-no-transition', app_vue):
         failures.append('theme-switch-no-transition-css-missing')
-    # 切页签同样要闸住（整块 v-if 面板重建上百个元素）
-    subtabs = files.get('web/src/components/SubTabs.vue', '')
-    if not re.search(r'suppressTransitionsBriefly', subtabs):
-        failures.append('subtabs-no-transition-gate-missing')
     # 启动分段打点：旧日志只有「界面启动完成」一个总耗时，无法定位卡在哪一段
     main_act = files.get(JAVA+'MainActivity.java', '')
     for seg in ('段1', '段2', '段3', '段4'):

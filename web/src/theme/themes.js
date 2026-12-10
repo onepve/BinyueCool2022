@@ -147,18 +147,6 @@ function beginNoTransition(root) {
   if (noTransitionTimer) clearTimeout(noTransitionTimer);
 }
 
-/**
- * 对外暴露的「瞬时切换」闸门：切 Tab / 切大区 / 打开弹窗时复用同一套。
- * 这些操作都会整块挂载上百个元素，若让它们带着 transition-all 从初始值补间到目标值，
- * 车机上就是「画面慢慢自己画出来」。闸住两个 rAF，让浏览器一次性提交最终样式。
- */
-export function suppressTransitionsBriefly() {
-  if (typeof document === 'undefined') return;
-  const root = document.documentElement;
-  beginNoTransition(root);
-  endNoTransition(root);
-}
-
 function endNoTransition(root) {
   if (noTransitionTimer) clearTimeout(noTransitionTimer);
   const release = () => {

@@ -2382,8 +2382,6 @@ public class VehicleAutomationService extends Service {
             if (bootReason == 0 || bootReason == 1) {
                 // 用户上电或解锁 -> 默认认为主驾将登车，座椅状态机准备
                 doorStateManager.markDriverMayEnter();
-                // QQ 音乐解锁即预载同款：解锁/上电瞬间提前预热 TTS，点火后首条语音秒出
-                if (voicePlayer != null) voicePlayer.ensureTtsReady();
                 // 铁律：蓝牙靠近唤醒/解锁绝不等于发动机点火，绝对严禁标记 lastPowerMode = 1，防止车外空响！
             }
             return;

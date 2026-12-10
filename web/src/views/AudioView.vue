@@ -157,10 +157,16 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import FeatureCard from '../components/FeatureCard.vue';
 import HelpDot from '../components/HelpDot.vue';
 import { store, bridge, openModal, showToast, getInstalledMusicAppsCached } from '../store';
+
+// 本页挂在 BodyView 的页签面板里，面板常驻但可能处于隐藏状态。
+// 昂贵的蓝牙/WiFi 轮询只在页签真正可见时才跑，隐藏时一律停表。
+const props = defineProps({
+  active: { type: Boolean, default: true }
+});
 
 function showBluetoothCoexistHelp() {
   openModal('confirm', {
@@ -493,9 +499,8 @@ function testBluetoothAudio() {
 }
 
 // 切页首帧优先：桥调用一律延后到首帧绘制之后执行。
-// getTtsEngineInfo（内部 checkAndReloadTtsIfNeeded 要读系统首选 TTS 引擎）与
 // getConnectivityStatus（内部 5+ 次蓝牙/WiFi binder IPC，含昂贵的 getBondedDevices）
-// 都是同步 JSBridge，写在 onMounted 里会阻塞「本页首次绘制」，
+// 是同步 JSBridge，写在 onMounted 里会阻塞「本页首次绘制」，
 // 车主观感就是「点一下语音，要等一小会才切过去」。延后一帧后画面先出、数据随后到。
 function afterFirstPaint(fn) {
   if (typeof requestAnimationFrame === 'function') {
@@ -505,9 +510,22 @@ function afterFirstPaint(fn) {
   }
 }
 
-// 轮询句柄必须持有：本页由 App.vue 的 v-if 销毁重建，若不清理，
-// 每进一次「语音」页就永久多留一条 4 秒同步跨端轮询（越用越卡的实测铁证）。
+// 轮询句柄必须持有：漏清就会多留一条同步跨端轮询（越用越卡的实测铁证）。
 let connectivityTimer = null;
+
+function stopConnectivityPolling() {
+  if (connectivityTimer) {
+    clearInterval(connectivityTimer);
+    connectivityTimer = null;
+  }
+}
+
+function startConnectivityPolling() {
+  stopConnectivityPolling();
+  // 连接状态变化很慢，10 秒一次足够；间隔拉长是为了让昂贵的 binder IPC
+  // 少打断车主正在进行的操作。
+  connectivityTimer = setInterval(refreshConnectivity, 10000);
+}
 
 function showAudioHelp() {
   openModal('confirm', {
@@ -520,7 +538,8 @@ function showAudioHelp() {
 }
 
 onMounted(() => {
-  // 2. 异步分片调度：延后 30ms 执行，彻底不阻断组件首帧挂载与绘制
+  // 2. 异步分片调度：延后 30ms 执行，彻底不阻断组件首帧挂载与绘制。
+  //    有本地缓存就不重扫 —— 扫描是全量应用查询，老车机上很贵。
   setTimeout(() => {
     if (!_globalMediaAppsCache || _globalMediaAppsCache.length <= 1) {
       loadMediaApps();
@@ -530,16 +549,21 @@ onMounted(() => {
   // 3. 蓝牙/WiFi 连接状态是昂贵 Binder IPC，进一步错峰延后 100ms
   setTimeout(() => {
     refreshConnectivity();
-    if (connectivityTimer) clearInterval(connectivityTimer);
-    connectivityTimer = setInterval(refreshConnectivity, 5000);
+    if (props.active) startConnectivityPolling();
   }, 100);
 });
 
-onBeforeUnmount(() => {
-  if (connectivityTimer) {
-    clearInterval(connectivityTimer);
-    connectivityTimer = null;
+watch(() => props.active, (on) => {
+  if (on) {
+    refreshConnectivity();
+    startConnectivityPolling();
+  } else {
+    stopConnectivityPolling();
   }
+});
+
+onBeforeUnmount(() => {
+  stopConnectivityPolling();
   if (window.onSystemVolumeChanged) {
     delete window.onSystemVolumeChanged;
   }

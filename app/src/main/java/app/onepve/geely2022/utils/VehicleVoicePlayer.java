@@ -28,7 +28,7 @@ import android.util.Log;
  *  - isPlaying() 在 prepare 阶段抛 IllegalStateException (不再参与仲裁判断)
  *  - 准备中的请求不占位 (PREPARING 态占位，抢占照常生效)
  *  - 过期队列回调会错清新会话 (generation 单调代数校验)
- *  - TTS 任意 onDone 都释放当前焦点 (onDone 与 generation 绑定，仅当前代生效)
+ *  - 过期引擎回调任意 onDone 都释放当前焦点 (onDone 与 generation 绑定，仅当前代生效)
  *  - 6s 超时把错误当完成 (超时是失败兜底，按 finish 处理并记录日志，出队照常衔接)
  *
  * 外部流避让：
@@ -292,7 +292,6 @@ public class VehicleVoicePlayer {
                 currentMediaPlayer = null;
             }
         }
-        Mp3SoftAudioPlayer.stopCurrent();
         abandonAudioFocus();
     }
 
@@ -745,12 +744,8 @@ public class VehicleVoicePlayer {
                             }
                             abandonAudioFocus();
                             try { mediaPlayer.release(); } catch (Exception ignored) {}
-                            // 若系统 mediaserver 报解码器异常 (-2147483648)，无缝自动回退到 JLayer 纯软解二次兜底播放
-                            if (file != null && file.exists() && file.getName().toLowerCase().endsWith(".mp3")) {
-                                Log.i(TAG, "MediaPlayer decoder error, seamless fallback to Mp3SoftAudioPlayer: " + file.getName());
-                                playViaSoftDecode(file, voiceType, sessionId, arbiterGen);
-                                return true;
-                            }
+                            // 本车型系统解码器直接播 MP3，实测从未报错，不设第二条播放链。
+                            // 出错就老实放掉通道，绝不让仲裁器卡在占位态。
                             notifyArbiterFinishedIfCurrent(arbiterGen);
                             return true;
                         }
@@ -803,12 +798,6 @@ public class VehicleVoicePlayer {
                     synchronized (playerLock) {
                         if (currentMediaPlayer == mp) currentMediaPlayer = null;
                     }
-                    // 异常时若为 MP3 也尝试纯软解兜底
-                    if (file != null && file.exists() && file.getName().toLowerCase().endsWith(".mp3")) {
-                        Log.i(TAG, "Exception during MediaPlayer, falling back to Mp3SoftAudioPlayer: " + file.getName());
-                        playViaSoftDecode(file, voiceType, sessionId, arbiterGen);
-                        return;
-                    }
                     // 准备失败也要通知仲裁器结束，否则通道永久卡死
                     notifyArbiterFinishedIfCurrent(arbiterGen);
                 }
@@ -816,46 +805,8 @@ public class VehicleVoicePlayer {
         }).start();
     }
 
-    private void playViaSoftDecode(final File file, final String voiceType, final int sessionId, final long arbiterGen) {
-        try {
-            requestAudioFocus(voiceType);
-            AudioAttributes attrs = null;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                attrs = getVoiceAudioAttributes(context, voiceType);
-            }
-            Mp3SoftAudioPlayer.play(context, file, voiceType, attrs, playSessionId, sessionId, new Mp3SoftAudioPlayer.PlayCallback() {
-                @Override
-                public void onStarted() {
-                    notifyArbiterStarted(arbiterGen);
-                    AppLogger.i("专车语音", "纯软解播放启动[JLayer]: " + file.getName());
-                }
-
-                @Override
-                public void onFinished() {
-                    abandonAudioFocus();
-                    notifyArbiterFinishedIfCurrent(arbiterGen);
-                }
-
-                @Override
-                public void onError(String message) {
-                    abandonAudioFocus();
-                    notifyArbiterFinishedIfCurrent(arbiterGen);
-                    AppLogger.w("专车语音", "纯软解播放异常: " + message);
-                }
-            });
-        } catch (Throwable t) {
-            Log.e(TAG, "playViaSoftDecode failed: " + t.getMessage(), t);
-            abandonAudioFocus();
-            notifyArbiterFinishedIfCurrent(arbiterGen);
-        }
-    }
-
     private void playAudioFile(final File file) {
         playAudioFile(file, null);
-    }
-
-    public void ensureTtsReady() {
-        // Pure MP3 mode: TTS stripped
     }
 
     private void requestAudioFocus(String voiceType) {

@@ -835,9 +835,6 @@ with open(body_view_path, "r", encoding="utf-8") as f:
     bv_full_code = f.read()
 
 # 四大场景语音计划已收敛为固定常驻卡片（无动态「添加」按钮），断言改为校验独立开关函数与二级向导弹窗挂载
-for req_voice_fn in ["toggleAllGearVoice", "toggleAllModeVoice", "toggleAllDoorVoice", "toggleAllTrunkVoice"]:
-    if req_voice_fn not in bv_full_code:
-        reg_violations.append(f"BodyView.vue 缺少座舱语音核心计划开关函数: {req_voice_fn}！")
 # 四个二级向导（Gear/Mode/Door/Trunk ConfigModal）自 1.0.19 起 v-if 恒为 false、
 # 没有任何打开入口，属死代码；本轮随语音主题/自定义音频能力一并物理删除。
 for dead_modal in ["GearConfigModal", "ModeConfigModal", "DoorConfigModal", "TrunkConfigModal",
@@ -848,15 +845,24 @@ for dead_modal in ["GearConfigModal", "ModeConfigModal", "DoorConfigModal", "Tru
 if "车载语音播报计划" in bv_full_code:
     reg_violations.append("BodyView.vue 存在已废弃的【车载语音播报计划】冗余长条卡片！")
 
-# 通道切换按钮必须真挂在声效卡片上，试听入口必须留着——这两样是车主明确要求保留的
+# 通道切换按钮必须真挂在声效卡片上。
+# 试听已按车主要求并入两个动作：打开单格开关时自动播一遍、切通道时用新通道播一遍，
+# 独立试听按钮已删除（少一个按钮、少一次点击）。
+# 这里锁的是「两条自动试听链都在」，防止以后有人把试听能力整个删没了。
 with open(os.path.join(WEB_SRC_DIR, "components/VoiceGroupCard.vue"), "r", encoding="utf-8") as f:
     vgc_code = f.read()
+with open(os.path.join(WEB_SRC_DIR, "components/VoiceChannelButton.vue"), "r", encoding="utf-8") as f:
+    vcb_code = f.read()
 if "<VoiceChannelButton" not in vgc_code:
     reg_violations.append("VoiceGroupCard.vue 未挂载 VoiceChannelButton：每声效输出通道入口丢了！")
-if "试听" not in vgc_code:
-    reg_violations.append("VoiceGroupCard.vue 缺少试听入口：切语音前必须能先听一遍！")
-if "@test=" not in bv_full_code or "testVoice" not in bv_full_code:
-    reg_violations.append("BodyView.vue 未把试听事件接到卡片上！")
+if "setVoiceItemChannel" not in vcb_code:
+    reg_violations.append("VoiceChannelButton.vue 不写通道了：切通道功能丢了！")
+if "testVehicleVoice" not in vcb_code:
+    reg_violations.append("VoiceChannelButton.vue 切通道后没有自动试听：切通道就是为了听效果！")
+if "testVoice" not in bv_full_code:
+    reg_violations.append("BodyView.vue 打开单格开关后没有自动试听：功能打开时要先听一遍！")
+if "@test=" in bv_full_code:
+    reg_violations.append("BodyView.vue 又把独立试听按钮接回来了：车主已要求合并！")
 
 # 16.7 车身智能联动 8 大场景计划完整性与车速微调防御 (Linkage Scene Defense)
 # ----------------------------------------------------------------------

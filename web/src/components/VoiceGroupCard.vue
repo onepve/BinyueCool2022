@@ -102,16 +102,9 @@
 
         <div class="text-[12.5px] text-car-sub font-bold leading-snug mb-2">{{ item.line }}</div>
 
-        <div class="flex items-center space-x-2">
-          <button
-            type="button"
-            @click.stop="emit('test', item.voiceKey)"
- class="flex-1 h-[50px] rounded-xl bg-car-card text-car-text font-black text-[13px] cursor-pointer active:scale-95 "
-          >
-            试听
-          </button>
-          <VoiceChannelButton :voice-key="item.voiceKey" />
-        </div>
+        <!-- 试听已并入两个动作：打开开关时自动播一遍、切通道时用新通道播一遍。
+             单独一个试听按钮等于让车主多点一次，这里不再保留。 -->
+        <VoiceChannelButton :voice-key="item.voiceKey" />
       </div>
     </div>
 
@@ -149,7 +142,7 @@ const props = defineProps({
   compact: { type: Boolean, default: false }
 });
 
-const emit = defineEmits(['masterToggle', 'toggleItem', 'test', 'pickMode']);
+const emit = defineEmits(['masterToggle', 'toggleItem', 'pickMode']);
 
 const anyActive = computed(() => props.items.some((i) => !!i.active));
 

@@ -4,7 +4,7 @@
     <SubTabs :tabs="voiceTabs" v-model="activeTab" />
 
     <!-- Tab 1: 换挡语音 — 顶部全车语音总闸 + 1 张分组卡（卡头=换挡总开关，卡内四挡各自独立） -->
-    <div v-if="activeTab === 'gear'" class="flex flex-col space-y-4">
+    <div v-if="mountedTabs.gear" v-show="activeTab === 'gear'" class="flex flex-col space-y-4">
       <!-- 全车语音播报总闸：唯一入口，置于 Tab1 顶部便于一键静音；
            只放 Tab1，绝不做成全 Tab 常驻（否则会把功能卡片挤到屏幕外） -->
       <div
@@ -50,7 +50,6 @@
         :items="gearItems"
         @masterToggle="toggleGearAll"
         @toggleItem="toggleItemByVoiceKey"
-        @test="testVoice"
       />
 
       <!-- 驾驶模式紧跟换挡语音下方（v1.8.33.12 合并）：两者都是「车在动才播」的即时提示，
@@ -62,12 +61,11 @@
         :items="modeItems"
         @masterToggle="toggleModeAll"
         @toggleItem="toggleItemByVoiceKey"
-        @test="testVoice"
       />
     </div>
 
     <!-- Tab 3: 车门语音 — 模式卡(二选一) + 门卡 -->
-    <div v-if="activeTab === 'door'" class="flex flex-col space-y-[24px]">
+    <div v-if="mountedTabs.door" v-show="activeTab === 'door'" class="flex flex-col space-y-[24px]">
       <!-- 第一层：选播报方式，二选一，不套娃 -->
       <VoiceGroupCard
         title="车门播报方式"
@@ -87,7 +85,6 @@
         :items="doorUniversalItems"
         @masterToggle="toggleDoorUniversalAll"
         @toggleItem="toggleItemByVoiceKey"
-        @test="testVoice"
       />
 
       <!-- 第二层：独立分门 → 一扇门一张卡，卡头=该门总开关 -->
@@ -102,13 +99,12 @@
           :items="doorItemsOf(d.pos)"
           @masterToggle="toggleDoorAll(d.pos)"
           @toggleItem="toggleItemByVoiceKey"
-          @test="testVoice"
-        />
+          />
       </div>
     </div>
 
     <!-- Tab: 尾门与引擎盖（v1.8.33.12 合并）——两张卡上下排列，报文观察收成引擎盖卡内小按钮 -->
-    <div v-if="activeTab === 'body'" class="flex flex-col space-y-4">
+    <div v-if="mountedTabs.body" v-show="activeTab === 'body'" class="flex flex-col space-y-4">
       <VoiceGroupCard
         title="电动尾门"
         tag="后备箱"
@@ -116,7 +112,6 @@
         :items="trunkItems"
         @masterToggle="toggleTrunkAll"
         @toggleItem="toggleItemByVoiceKey"
-        @test="testVoice"
       />
 
       <VoiceGroupCard
@@ -126,7 +121,6 @@
         :items="hoodItems"
         @masterToggle="toggleHoodAll"
         @toggleItem="toggleItemByVoiceKey"
-        @test="testVoice"
       >
         <!-- 报文学习观察：从独立大卡收成卡内一枚小按钮。
              它只是给开发者看的诊断入口，不该和播报开关平起平坐占一整张大卡。 -->
@@ -149,8 +143,8 @@
     </div>
 
     <!-- Tab 6: 音乐音源优先级与回退调度 -->
-    <div v-if="activeTab === 'media'" class="flex flex-col space-y-4">
-      <AudioView />
+    <div v-if="mountedTabs.media" v-show="activeTab === 'media'" class="flex flex-col space-y-4">
+      <AudioView :active="activeTab === 'media'" />
     </div>
 
     <!-- 二级向导弹窗挂载（保持向后兼容与 CI 完整性） -->
@@ -162,7 +156,7 @@
 // BodyView — 车载声音与智能播报控制中枢
 // 架构全景压平：换挡 / 模式 / 车门合并 / 车门分门 / 尾门 独立 Tab 直达，首屏卡片整卡即开关
 // ============================================================================
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { store, bridge, showToast, openModal } from '../store';
 import SubTabs from '../components/SubTabs.vue';
 import VoiceGroupCard from '../components/VoiceGroupCard.vue';
@@ -170,6 +164,10 @@ import AudioView from './AudioView.vue';
 import { useConfigModal } from '../composables/useConfigModal';
 
 const activeTab = ref('gear');
+// 页签面板懒挂载 + 常驻：首次进入才创建节点，之后只切显示。
+// 老车机上每次切换都整块销毁重建上百个元素，是切页签慢的头号原因。
+const mountedTabs = ref({ gear: true, door: false, body: false, media: false });
+watch(activeTab, (key) => { if (key) mountedTabs.value[key] = true; });
 const voiceTabs = computed(() => [
   { id: 'gear', name: '换挡与驾驶模式' },
   { id: 'door', name: store.vehicleAuto.voice_door_mode_universal === true ? '车门合并播报' : '车门分门播报' },
@@ -180,7 +178,12 @@ const voiceTabs = computed(() => [
 const { toggleSetting, setSetting, testVoice } = useConfigModal();
 
 function onPickDoorMode(id) {
-  setDoorMode(id === 'universal');
+  const isUniversal = id === 'universal';
+  if (store.vehicleAuto.voice_door_mode_universal === isUniversal) return;
+  setDoorMode(isUniversal);
+  // 两种播报方式听起来完全不同，切换后立刻各播一条代表语音，
+  // 车主不用真的去开关门就能确认自己选对了。
+  testVoice(isUniversal ? 'door_open' : 'door_fl');
 }
 function setDoorMode(isUniversal) {
   if (store.vehicleAuto.voice_door_mode_universal === isUniversal) return;
@@ -191,26 +194,6 @@ function setDoorMode(isUniversal) {
 // 四个批量开关统一走组闸门（toggleGearAll / toggleModeAll / toggleDoorAll / toggleTrunkAll），
 // 只翻闸门、不回写子项。旧的实现把组内每个键逐个写成同一个值，会把车主调好的
 // 「只播 D 挡、不播 N 挡」一键抹成全开/全关 —— 已随本次清理彻底移除。
-function toggleAllGearVoice() {
-  toggleGearAll();
-}
-
-function toggleAllModeVoice() {
-  toggleModeAll();
-}
-
-function toggleAllDoorVoice() {
-  if (store.vehicleAuto.voice_door_mode_universal === true) {
-    toggleDoorUniversalAll();
-    return;
-  }
-  ['fl', 'fr', 'rl', 'rr'].forEach((pos) => toggleDoorAll(pos));
-}
-
-function toggleAllTrunkVoice() {
-  toggleTrunkAll();
-}
-
 function toggleVoiceMasterSwitch() {
   const next = !store.vehicleAuto.voice_master_switch;
   const ok = bridge.call('setVehicleAutomationSetting', 'voice_master_switch', next);
@@ -242,7 +225,10 @@ const VOICE_KEY_SETTING_MAP = {
   door_close: 'voice_enable_door_universal_close'
 };
 function toggleItemByVoiceKey(voiceKey) {
-  toggleSetting(VOICE_KEY_SETTING_MAP[voiceKey] || settingKeyOf(voiceKey));
+  const key = VOICE_KEY_SETTING_MAP[voiceKey] || settingKeyOf(voiceKey);
+  // 打开开关时立刻试听一遍：车主点开就是为了确认这条语音的内容和通道。
+  // 保存失败会回滚并报错，此时绝不播 —— 否则车主听到声音却没开成。
+  if (toggleSetting(key) && store.vehicleAuto[key]) testVoice(voiceKey);
 }
 
 /**
@@ -363,10 +349,39 @@ const hoodItems = computed(() => [
 ]);
 function toggleHoodAll() { setGroupAll('voice_gate_hood', !gateOn('voice_gate_hood')); }
 
+let gotoMediaHandler = null;
+let prefetchHandle = null;
+
+function cancelPrefetch() {
+  if (prefetchHandle === null) return;
+  if (window.cancelIdleCallback) window.cancelIdleCallback(prefetchHandle);
+  else window.clearTimeout(prefetchHandle);
+  prefetchHandle = null;
+}
+
 onMounted(() => {
   // 「车速达标」卡片的「唤醒歌曲设置」快捷跳转入口：切到大类后自动定位音乐音源优先级标签
-  window.addEventListener('toolbox-goto-media-priority', () => {
-    activeTab.value = 'media';
-  });
+  gotoMediaHandler = () => { activeTab.value = 'media'; };
+  window.addEventListener('toolbox-goto-media-priority', gotoMediaHandler);
+
+  // 空闲预挂载：先把画面给出来，其余页签在浏览器空闲时逐个建好。
+  // 一次只挂一个、每次重新排空闲，绝不抢用户正在进行的操作。
+  const pending = ['door', 'body', 'media'];
+  const schedule = (fn) => (window.requestIdleCallback
+    ? window.requestIdleCallback(fn, { timeout: 1500 })
+    : window.setTimeout(fn, 800));
+  const step = () => {
+    prefetchHandle = null;
+    const next = pending.shift();
+    if (!next) return;
+    mountedTabs.value[next] = true;
+    prefetchHandle = schedule(step);
+  };
+  prefetchHandle = schedule(step);
+});
+
+onBeforeUnmount(() => {
+  if (gotoMediaHandler) window.removeEventListener('toolbox-goto-media-priority', gotoMediaHandler);
+  cancelPrefetch();
 });
 </script>

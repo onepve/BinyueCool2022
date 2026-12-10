@@ -2,7 +2,7 @@
   <button
     type="button"
     @click.stop="cycle"
- class="flex-1 min-w-[118px] h-[50px] px-3 rounded-xl bg-car-card text-car-sub hover:text-car-text font-black text-[13px] cursor-pointer active:scale-95"
+ class="w-full h-[50px] px-3 rounded-xl bg-car-card text-car-sub hover:text-car-text font-black text-[13px] cursor-pointer active:scale-95"
   >
     通道：{{ label }}
   </button>
@@ -37,6 +37,9 @@ function cycle() {
   const next = ORDER[(ORDER.indexOf(current.value) + 1) % ORDER.length];
   store.vehicleAuto[`channel_${props.voiceKey}`] = next;
   bridge.call('setVoiceItemChannel', props.voiceKey, next);
+  // 切通道的唯一目的就是听效果：写完通道立刻用新通道播一遍。
+  // 两者都排进同一个原生主线程队列，先写后播，读到的必定是新通道。
+  bridge.call('testVehicleVoice', props.voiceKey);
   showToast(`已切至${LABELS[next]}通道`);
 }
 </script>

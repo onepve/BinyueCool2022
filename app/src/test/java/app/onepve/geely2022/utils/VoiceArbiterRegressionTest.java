@@ -10,7 +10,7 @@ import java.util.List;
  *
  * 覆盖：
  *  1. 异步生命周期：准备中占位、过期回调 (stale gen) 不错清新会话、
- *     prepare 失败也要释放通道、TTS 任意 onDone 仅当前代生效、
+ *     prepare 失败也要释放通道、过期 onDone 仅当前代生效、
  *     6s 超时按失败兜底并正常出队。
  *  2. 优先级：P0 阻挡一切低级 (低级绝不打断 P0)、P0 清队列、
  *     同 P0 去重不重启、P1 同级最新覆盖、P1 打断 P2/P3、
@@ -37,7 +37,7 @@ public class VoiceArbiterRegressionTest {
         @Override public void engineStop() { stopCalls++; }
 
         @Override public void enginePlay(String voiceFileName, String fallbackText) {
-            plays.add((voiceFileName != null ? voiceFileName : "tts") + "|" + (fallbackText != null ? fallbackText : ""));
+            plays.add(voiceFileName + "|" + fallbackText);
         }
 
         String lastPlay() { return plays.get(plays.size() - 1); }
@@ -73,7 +73,7 @@ public class VoiceArbiterRegressionTest {
     }
 
     static VoiceArbiter.Request req(String file, int prio, FakeClock clock) {
-        return new VoiceArbiter.Request(file, file == null ? "text" : file, prio, clock.now());
+        return new VoiceArbiter.Request(file, file, prio, clock.now());
     }
 
     public static void main(String[] args) {
@@ -88,8 +88,8 @@ public class VoiceArbiterRegressionTest {
         test_preparing_state_occupies_slot();
         test_stale_callback_does_not_clear_new_session();
         test_prepare_fail_releases_channel();
-        test_tts_ondone_bound_to_generation();
-        test_tts_timeout_treated_as_failure_and_dequeues();
+        test_ondone_bound_to_generation();
+        test_prepare_timeout_treated_as_failure_and_dequeues();
         test_stop_all_clears_queue_and_invalidates_inflight();
         test_external_call_blocks_all();
         test_dequeue_rechecks_external_state();
@@ -182,53 +182,53 @@ public class VoiceArbiterRegressionTest {
         check(a.submit(next), "prepare-fail: next request accepted after failure");
     }
 
-    static void test_tts_ondone_bound_to_generation() {
+    static void test_ondone_bound_to_generation() {
         FakeClock clock = new FakeClock();
         FakeEngine engine = new FakeEngine();
         FakeEnv env = new FakeEnv();
         VoiceArbiter a = new VoiceArbiter(engine, env, clock, null);
 
-        VoiceArbiter.Request t1 = new VoiceArbiter.Request("tts:第一句", "第一句", VoiceArbiter.PRIORITY_P1_ACTION, clock.now());
+        VoiceArbiter.Request t1 = new VoiceArbiter.Request("gear_d.mp3", "前进挡", VoiceArbiter.PRIORITY_P1_ACTION, clock.now());
         a.submit(t1);
         long gen1 = a.currentGeneration();
         a.onEngineStarted(gen1);
 
-        // P1 同级最新：旧 TTS 被打断，generation 推进
-        VoiceArbiter.Request t2 = new VoiceArbiter.Request("tts:第二句", "第二句", VoiceArbiter.PRIORITY_P1_ACTION, clock.now());
+        // P1 同级最新：旧播报被打断，generation 推进
+        VoiceArbiter.Request t2 = new VoiceArbiter.Request("gear_r.mp3", "倒挡", VoiceArbiter.PRIORITY_P1_ACTION, clock.now());
         a.submit(t2);
         long gen2 = a.currentGeneration();
-        check(gen2 > gen1, "tts-ondone: generation advanced on p1-latest");
+        check(gen2 > gen1, "ondone: generation advanced on p1-latest");
 
-        // 被打断的第一句 TTS 引擎现在才回调 onDone (旧代码：任意 onDone 都释放焦点)
+        // 被打断的第一句引擎现在才回调 onDone (旧代码：任意 onDone 都释放焦点)
         a.onEngineFinished(gen1);
-        check(a.isBusy(), "tts-ondone: stale onDone does not release new session");
-        check(a.getCurrentPriority() == VoiceArbiter.PRIORITY_P1_ACTION, "tts-ondone: session still p1 t2");
+        check(a.isBusy(), "ondone: stale onDone does not release new session");
+        check(a.getCurrentPriority() == VoiceArbiter.PRIORITY_P1_ACTION, "ondone: session still p1 t2");
 
         a.onEngineFinished(gen2);
-        check(!a.isBusy(), "tts-ondone: current gen onDone releases channel");
+        check(!a.isBusy(), "ondone: current gen onDone releases channel");
     }
 
-    static void test_tts_timeout_treated_as_failure_and_dequeues() {
+    static void test_prepare_timeout_treated_as_failure_and_dequeues() {
         FakeClock clock = new FakeClock();
         FakeEngine engine = new FakeEngine();
         FakeEnv env = new FakeEnv();
         RecordingListener l = new RecordingListener();
         VoiceArbiter a = new VoiceArbiter(engine, env, clock, l);
 
-        // P1 TTS 播报 + P2 在队列里等待
-        VoiceArbiter.Request p1 = new VoiceArbiter.Request("tts:驾驶模式已切换", "驾驶模式已切换", VoiceArbiter.PRIORITY_P1_ACTION, clock.now());
+        // P1 播报 + P2 在队列里等待
+        VoiceArbiter.Request p1 = new VoiceArbiter.Request("mode_sport.mp3", "运动模式", VoiceArbiter.PRIORITY_P1_ACTION, clock.now());
         a.submit(p1);
         long gen1 = a.currentGeneration();
         VoiceArbiter.Request p2 = req("door_open.mp3", VoiceArbiter.PRIORITY_P2_DOOR, clock);
         a.submit(p2);
 
         // 6 秒超时 (引擎无任何回调)：超时按失败兜底 —— 通道释放且队列照常衔接出队
-        clock.advance(VoiceArbiter.TTS_PLAY_TIMEOUT_MS + 1);
+        clock.advance(VoiceArbiter.PREPARE_TIMEOUT_MS + 1);
         a.onEngineFinished(gen1); // 模拟超时 runnable 触发 (VehicleVoicePlayer 调 onEngineFinished(gen))
 
         check(!a.isBusy() || a.getCurrentPriority() == VoiceArbiter.PRIORITY_P2_DOOR,
-                "tts-timeout: channel moves on (queue dequeued or idle), not stuck on dead p1");
-        check(engine.plays.size() >= 1, "tts-timeout: engine actually played something");
+                "prepare-timeout: channel moves on (queue dequeued or idle), not stuck on dead p1");
+        check(engine.plays.size() >= 1, "prepare-timeout: engine actually played something");
     }
 
     static void test_dequeue_gap_is_natural_interval() {

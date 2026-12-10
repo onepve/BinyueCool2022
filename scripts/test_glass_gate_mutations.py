@@ -144,18 +144,18 @@ case("降亮动画残留",
      "@keyframes accent-dim { 0% { opacity: 1 } }\n/* 未激活态：中性边框",
      "光污染")
 
-# 15) 切 Tab 整页闪：keyframes 挂回卡片本体
-case("卡片本体挂 animation（切Tab全页闪）",
+# 15) keyframes 挂回卡片激活态：每次点亮都会自动重播一次，是被否决的光污染
+case("卡片激活态挂 animation",
      APP,
-     ".bg-car-card,\n.bg-car-item {\n  transition:",
-     ".bg-car-card.border-car-accent,\n.bg-car-item.border-car-accent {\n  animation: x .4s 1;\n}\n.bg-car-card,\n.bg-car-item {\n  transition:",
-     "全页闪")
+     ".bg-car-card,\n.bg-car-item {\n  position: relative;",
+     ".bg-car-card.border-car-accent,\n.bg-car-item.border-car-accent {\n  animation: x .4s 1;\n}\n.bg-car-card,\n.bg-car-item {\n  position: relative;",
+     "光污染")
 
 # 16) 卡片过渡误加 opacity（文字忽明忽暗）
 case("卡片过渡加了 opacity",
      APP,
-     "transition: box-shadow .30s ease-out, border-color .30s ease-out;",
-     "transition: box-shadow .30s ease-out, border-color .30s ease-out, opacity .3s;",
+     ".bg-car-card,\n.bg-car-item {\n  position: relative;",
+     ".bg-car-card,\n.bg-car-item {\n  position: relative;\n  transition: box-shadow .3s ease-out, opacity .3s;",
      "文字跟着忽明忽暗")
 
 # 17) 白天弹窗回到纯白（车主实拍里那块最大的白）

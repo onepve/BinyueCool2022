@@ -559,12 +559,12 @@ html.light body {
     linear-gradient(180deg, rgba(255, 255, 255, .10) 0%, rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, 0) 68%);
   /* 阴影强度必须跟随主题：白天用 --glass-shadow（各主题浅色投影 .18），
      夜间才是深黑影。此前硬编码 rgba(0,0,0,.46) 导致白天卡片压出一片脏灰。 */
+  /* 老车机重绘成本主要在大模糊半径与层数：每多一层大半径阴影，
+     切页签时新面板整块重新光栅化都要重算一遍。
+     只留「主投影 + 顶部内高光」两层，立体感不变，绘制量减半。 */
   box-shadow:
     0 14px 40px var(--glass-shadow, rgba(0, 0, 0, .46)),
-    0 3px 8px var(--glass-shadow-soft, rgba(0, 0, 0, .28)),
-    inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, .18)),
-    inset 0 -1px 0 var(--glass-underline, rgba(255, 255, 255, .04));
-  transition: box-shadow .18s ease, border-color .18s ease;
+    inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, .18));
 }
 
 /* 白天：卡片不能比背景更亮。
@@ -584,8 +584,6 @@ html:not(.light) .bg-car-card {
     linear-gradient(180deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, .05) 44%, rgba(255, 255, 255, 0) 72%);
   box-shadow:
     0 14px 40px var(--glass-shadow, rgba(0, 0, 0, .60)),
-    0 4px 12px var(--glass-shadow-soft, rgba(0, 0, 0, .36)),
-    0 1px 3px rgba(0, 0, 0, .45),
     inset 0 1px 0 var(--glass-highlight, rgba(255, 255, 255, .20)),
     inset 0 -14px 28px -16px rgba(0, 0, 0, .55);
 }
@@ -701,15 +699,6 @@ html:not(.light) .bg-car-card::after {
    否则整圈常亮 = 您说的视觉污染。 */
 .border-car-accent {
   border-color: var(--border-color) !important;
-}
-
-/* 点亮/点灭的反馈：只用 transition 平滑过渡边框色与投影，不播 keyframes。
-   关键：CSS 动画会在元素挂载时自动播一次 —— 切 Tab 时整页卡片重新挂载，
-   等于一页卡片全部闪一下，这是用户明确否决的光污染。
-   用 transition 则只在值真正变化（用户点击开关）时才有过渡。 */
-.bg-car-card,
-.bg-car-item {
-  transition: box-shadow .30s ease-out, border-color .30s ease-out;
 }
 
 /* 未激活态：中性边框，与按钮轨的实线、卡片轨的左侧竖条都形成明确对比 */
