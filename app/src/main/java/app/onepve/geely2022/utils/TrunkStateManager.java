@@ -61,8 +61,11 @@ public class TrunkStateManager {
         }
 
         if (trunk != currentTrunk) {
-            boolean enableOpen = PrefUtils.getBoolean(prefs, "voice_enable_trunk_open", true);
-            boolean enableClose = PrefUtils.getBoolean(prefs, "voice_enable_trunk_close", true);
+            // 组闸门：只做拦截，绝不回写子项。车主关掉整组后，每个子项的设置值原封不动，
+            // 重新打开即恢复原样（与 GearStateMachine 的 voice_gate_gear 同一套语义）。
+            boolean trunkGate = PrefUtils.getBoolean(prefs, "voice_gate_trunk", true);
+            boolean enableOpen = trunkGate && PrefUtils.getBoolean(prefs, "voice_enable_trunk_open", true);
+            boolean enableClose = trunkGate && PrefUtils.getBoolean(prefs, "voice_enable_trunk_close", true);
 
             if (trunk == 1) {
                 AppLogger.i("车门与尾门", "捕获物理跃变: 后备箱打开 -> voiceMaster=" + voiceMasterSwitch + ", enableOpen=" + enableOpen);

@@ -126,7 +126,10 @@ public class DriveModeManager {
                     boolean smartArmedAtEntry = isSmartModeArmed;
 
                     // 播报判定 (默认全开，支持双别名兼容)
-                    if (voiceMasterSwitch) {
+                    // 组闸门：只做拦截，绝不回写子项。车主关掉整组后，每个子项的设置值原封不动，
+                    // 重新打开即恢复原样（与 GearStateMachine 的 voice_gate_gear 同一套语义）。
+                    boolean modeGate = prefs.getBoolean("voice_gate_mode", true);
+                    if (voiceMasterSwitch && modeGate) {
                         boolean enableComfort = prefs.contains("voice_enable_mode_comfort") ? prefs.getBoolean("voice_enable_mode_comfort", true) : prefs.getBoolean("enable_mode_comfort", true);
                         boolean enableSport = prefs.contains("voice_enable_mode_sport") ? prefs.getBoolean("voice_enable_mode_sport", true) : prefs.getBoolean("enable_mode_sport", true);
                         boolean enableEco = prefs.contains("voice_enable_mode_eco") ? prefs.getBoolean("voice_enable_mode_eco", true) : prefs.getBoolean("enable_mode_eco", true);

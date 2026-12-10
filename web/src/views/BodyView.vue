@@ -303,8 +303,8 @@ const doorModes = computed(() => [
 // 后端 DoorStateManager 极简合并实际读 voice_enable_door_universal_open / _close，
 // 不是 voice_enable_door_open —— 后者改了不生效，是本次对账查出的真 bug。
 const doorUniversalItems = computed(() => [
-  { voiceKey: 'door_open', settingKey: 'voice_enable_door_universal_open', label: '开门播报', line: '车门已打开', active: store.vehicleAuto.voice_enable_door_universal_open !== false },
-  { voiceKey: 'door_close', settingKey: 'voice_enable_door_universal_close', label: '关门播报', line: '车门已关闭', active: store.vehicleAuto.voice_enable_door_universal_close !== false }
+  { voiceKey: 'door_open', settingKey: 'voice_enable_door_universal_open', label: '开门播报', line: '车门已打开', active: effOn('voice_gate_door_universal', 'voice_enable_door_universal_open') },
+  { voiceKey: 'door_close', settingKey: 'voice_enable_door_universal_close', label: '关门播报', line: '车门已关闭', active: effOn('voice_gate_door_universal', 'voice_enable_door_universal_close') }
 ]);
 function toggleDoorUniversalAll() { setGroupAll('voice_gate_door_universal', !gateOn('voice_gate_door_universal')); }
 
@@ -326,8 +326,8 @@ function doorItemsOf(pos) {
   const ok = 'voice_enable_door_' + pos;
   const ck = ok + '_close';
   return [
-    { voiceKey: 'door_' + pos, settingKey: ok, label: '开门', line: m.openLine, active: store.vehicleAuto[ok] !== false },
-    { voiceKey: 'door_' + pos + '_close', settingKey: ck, label: '关门', line: m.closeLine, active: store.vehicleAuto[ck] !== false }
+    { voiceKey: 'door_' + pos, settingKey: ok, label: '开门', line: m.openLine, active: effOn('voice_gate_door_' + pos, ok) },
+    { voiceKey: 'door_' + pos + '_close', settingKey: ck, label: '关门', line: m.closeLine, active: effOn('voice_gate_door_' + pos, ck) }
   ];
 }
 function toggleDoorAll(pos) {

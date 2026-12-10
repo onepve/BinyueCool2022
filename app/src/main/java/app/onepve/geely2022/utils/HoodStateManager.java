@@ -122,7 +122,10 @@ public class HoodStateManager {
         // 与 hood_open.mp3 / hood_close.mp3 台词逐字一致。
         // 开关读取顺序与车门/尾门保持一致：先看新键 voice_enable_hood_*，
         // 再兼容旧键 enable_hood_*，默认开启。
-        if (voiceMasterSwitch && voicePlayer != null) {
+        // 组闸门：只做拦截，绝不回写子项。车主关掉整组后，每个子项的设置值原封不动，
+        // 重新打开即恢复原样（与 GearStateMachine 的 voice_gate_gear 同一套语义）。
+        boolean hoodGate = PrefUtils.getBoolean(prefs, "voice_gate_hood", true);
+        if (voiceMasterSwitch && hoodGate && voicePlayer != null) {
             try {
                 boolean enabled;
                 if (hood == HOOD_OPEN) {

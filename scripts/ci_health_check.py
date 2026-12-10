@@ -864,6 +864,20 @@ if "testVoice" not in bv_full_code:
 if "@test=" in bv_full_code:
     reg_violations.append("BodyView.vue 又把独立试听按钮接回来了：车主已要求合并！")
 
+# 行车中车门打开的「安全提醒」已按车主指令整体下线：它播的 door_open.mp3 与日常
+# 「车门已打开」是同一个文件，车主根本听不出是警告；诊断包里那条 warning 计数随之恒为 0。
+# 这里锁的是「不许再接回来」，连同那条死计数一起清。
+_dsm_path = os.path.join(ROOT_DIR, "app/src/main/java/app/onepve/geely2022/utils/DoorStateManager.java")
+with open(_dsm_path, "r", encoding="utf-8") as f:
+    _dsm_code = f.read()
+if "车门未关好" in _dsm_code or "安全提示" in _dsm_code:
+    reg_violations.append("DoorStateManager 又把行车中门开安全提醒接回来了：车主已要求删除！")
+_la_path = os.path.join(ROOT_DIR, "app/src/main/java/app/onepve/geely2022/utils/LogArchive.java")
+with open(_la_path, "r", encoding="utf-8") as f:
+    _la_code = f.read()
+if "车门未关好" in _la_code:
+    reg_violations.append("LogArchive 又把恒为 0 的车门未关好计数接回来了：死计数一律不留！")
+
 # 16.7 车身智能联动 8 大场景计划完整性与车速微调防御 (Linkage Scene Defense)
 # ----------------------------------------------------------------------
 # 16.7 联动场景任务完整性防御
@@ -1626,6 +1640,41 @@ try:
         passed = False
     else:
         print("  [PASS] every voice_gate_* key is exported by backend")
+
+    # 导出 ≠ 生效：每个闸门键必须真的被「会播报的那个状态机」读到。
+    # 曾真实发生：模式/尾门/车门四类闸门后端从不读，车主点卡头没反应、界面却显示
+    # 「已关闭」，车照播 —— 导出检查全绿也照样漏过。
+    _GATE_OWNERS = {
+        "voice_gate_gear": ["GearStateMachine.java"],
+        "voice_gate_mode": ["DriveModeManager.java"],
+        "voice_gate_trunk": ["TrunkStateManager.java"],
+        "voice_gate_hood": ["HoodStateManager.java", "VehicleAutomationService.java"],
+        "voice_gate_door_universal": ["DoorStateManager.java"],
+        "voice_gate_door_": ["DoorStateManager.java"],
+    }
+    _utils32 = os.path.join(ROOT_DIR, "app/src/main/java/app/onepve/geely2022/utils")
+    _svc32 = os.path.join(ROOT_DIR, "app/src/main/java/app/onepve/geely2022/services/VehicleAutomationService.java")
+    _unread32 = []
+    for _g, _owners in _GATE_OWNERS.items():
+        _hit = False
+        for _o in _owners:
+            _p = _svc32 if _o == "VehicleAutomationService.java" else os.path.join(_utils32, _o)
+            try:
+                _src = open(_p, encoding="utf-8").read()
+            except Exception:
+                continue
+            # 必须既读到闸门键、又确实会播报，否则「读了但没用来拦播放」照样漏
+            if _g in _src and "voicePlayer.play(" in _src:
+                _hit = True
+                break
+        if not _hit:
+            _unread32.append(_g)
+    if _unread32:
+        print("  [FAIL] gate keys exported but never read by a playing state manager: %s"
+              % ", ".join(_unread32))
+        passed = False
+    else:
+        print("  [PASS] every voice_gate_* key is actually read by its playing state manager")
 except Exception as _e32:
     print("  [FAIL] Gate 32 error: %s" % _e32)
     passed = False

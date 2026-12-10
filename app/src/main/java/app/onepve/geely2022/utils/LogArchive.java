@@ -751,7 +751,6 @@ public class LogArchive {
             JSONObject doorStats = new JSONObject();
             doorStats.put("opened", FileScan.countMatches(all, "车门已打开"));
             doorStats.put("closed", FileScan.countMatches(all, "车门已关闭") + FileScan.countMatches(all, "车门已关好"));
-            doorStats.put("warning", FileScan.countMatches(all, "车门未关好"));
             summary.put("doorStats", doorStats);
         } catch (Exception ignored) {}
         return summary;

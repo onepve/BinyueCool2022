@@ -238,28 +238,24 @@ public class DoorStateManager {
         }
         lastVoiceTime.put(voiceKey, now);
 
-        // 1. 行车中门开判定 (挂入前进挡、倒车挡或车速大于0) -> 最高优先级紧急报警
-        boolean isDriving = (VehicleAutomationService.lastGearPos == 2 || VehicleAutomationService.lastGearPos == 4 || VehicleAutomationService.currentSpeedKmH > 0);
+        // 组闸门：只做拦截，绝不回写子项。车主关掉整组后，每个子项的设置值原封不动，
+        // 重新打开即恢复原样（与 GearStateMachine 的 voice_gate_gear 同一套语义）。
+        // 极简合并模式读 voice_gate_door_universal，分门模式读该门自己的闸门。
+        boolean groupGate = universalMode
+                ? PrefUtils.getBoolean(prefs, "voice_gate_door_universal", true)
+                : PrefUtils.getBoolean(prefs, "voice_gate_door_" + doorCode.toLowerCase(), true);
 
         if (newSts == 1) { // ============ 【开门动作】 ============
-            if (isDriving) {
-                AppLogger.w("车门与尾门", "【安全提示】行车中 " + doorName + "车门打开！触发安全提醒");
-                if (voiceMasterSwitch && voicePlayer != null) {
-                    voicePlayer.play("door_open.mp3", doorName + "车门未关好");
-                }
-                return;
-            }
-
             AppLogger.i("车门与尾门", doorName + "车门已打开 | 即将触发迎宾音");
 
             if (universalMode) {
-                boolean enableOpen = PrefUtils.getBoolean(prefs, "voice_enable_door_universal_open", true);
+                boolean enableOpen = groupGate && PrefUtils.getBoolean(prefs, "voice_enable_door_universal_open", true);
                 if (voiceMasterSwitch && enableOpen && voicePlayer != null) {
                     voicePlayer.play("door_open.mp3", "车门已打开");
                 }
             } else {
                 String openKey = "voice_enable_door_" + doorCode.toLowerCase();
-                boolean enableOpen = PrefUtils.getBoolean(prefs, openKey, true);
+                boolean enableOpen = groupGate && PrefUtils.getBoolean(prefs, openKey, true);
                 if (voiceMasterSwitch && enableOpen && voicePlayer != null) {
                     // v1.8.32.13：分门语音统一成「<位置>车门已打开」的固定句，
                     // 与音频文件台词逐字一致，副驾不再播「欢迎乘车」这种带感情色彩的多余描述。
@@ -282,14 +278,14 @@ public class DoorStateManager {
             AppLogger.i("车门与尾门", doorName + "车门已关闭");
 
             if (universalMode) {
-                boolean enableClose = PrefUtils.getBoolean(prefs, "voice_enable_door_universal_close", true);
+                boolean enableClose = groupGate && PrefUtils.getBoolean(prefs, "voice_enable_door_universal_close", true);
                 if (voiceMasterSwitch && enableClose && voicePlayer != null) {
                     voicePlayer.play("door_close.mp3", "车门已关好");
                 }
             } else {
                 // 独立分门模式
                 String closeKey = "voice_enable_door_" + doorCode.toLowerCase() + "_close";
-                boolean enableClose = PrefUtils.getBoolean(prefs, closeKey, true);
+                boolean enableClose = groupGate && PrefUtils.getBoolean(prefs, closeKey, true);
                 if (voiceMasterSwitch && enableClose && voicePlayer != null) {
                     // v1.8.32.13：与开门句对称，统一成「<位置>车门已关闭」。
                     String soundFile = "door_fl_close.mp3";
