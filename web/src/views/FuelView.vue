@@ -92,7 +92,7 @@
       </FeatureCard>
 
       <!-- 油箱测算卡：全宽长条，内部左右双测算 -->
-      <div class="flex flex-col space-y-4 pb-6">
+      <div class="flex flex-col space-y-4">
         <div class="p-4 rounded-3xl bg-car-card border-2 border-car-border shadow-xl flex flex-col">
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center space-x-2 min-w-0 mr-2">
