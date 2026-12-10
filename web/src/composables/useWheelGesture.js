@@ -54,18 +54,16 @@ function getActionOptions(keyName) {
 }
 
 export function useWheelGesture() {
-  const isBeta = computed(() => {
-    // 与安装包版本号彻底脱钩：仅当在「关于」连续点击版本号 11 次解锁内测特权后才展示双击/长按
-    const isTesterUnlocked = localStorage.getItem('geely_tester_unlocked') === 'true';
-    const useBetaChannel = localStorage.getItem('geely_use_beta_channel') === 'true';
-    return isTesterUnlocked || useBetaChannel;
-  });
+  // 仅当在「关于」连续点击版本号 11 次解锁内测特权后才展示双击/长按。
+  // 【2026-12-10】原先还并联了「测试发版通道开启」这一个条件，通道已整体删除，
+  // 现在只看内测特权一项；功能本身一个不少。
+  const isTesterUnlocked = computed(() => localStorage.getItem('geely_tester_unlocked') === 'true');
 
   const gestureList = computed(() => {
     const list = [
       { id: 'single', name: '单击', shortName: '单击' }
     ];
-    if (isBeta.value) {
+    if (isTesterUnlocked.value) {
       list.push({ id: 'double', name: '双击', shortName: '双击' });
       const sec = parseFloat(((store.vehicleAuto.wheel_long_press_ms || 1500) / 1000).toFixed(1));
       list.push({ id: 'long', name: `长按 (${sec}s)`, shortName: `长按${sec}s` });

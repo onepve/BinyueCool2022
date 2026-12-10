@@ -953,79 +953,62 @@ else:
 
     # 统一版本契约公式（与 .github/workflows/ci.yml / publish_r2.py / check_release_version_gate.py 同源）：
     #   专用版自有产品线从 1.0.0 从头起算
-    #   (主*10000 + 次*100 + 修订) * 100 + 序号
-    #   正式版 binyue-cool-vX.Y.Z       → 序号 99（versionName 形如 "1.0.0"）
-    #   测试版 binyue-cool-beta-vX.Y.Z.N → 序号 N=1~98（versionName 形如 "1.0.0-beta.1"）
+    #   (主*10000 + 次*100 + 修订) * 100 + 序号，正式版序号恒为 99
+    #   【2026-12-10】测试版通道已整体删除：versionName 只允许 X.Y.Z 三段正式版格式。
     def _calc_code(maj, mi, pa, rev):
         return (maj * 10000 + mi * 100 + pa) * 100 + rev
 
     def _parse_gradle_name(name):
-        """解析 build.gradle 的 versionName，返回 (code, 基准号, 是否测试版) 或 None。"""
-        m2 = re.match(r'^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$', name.strip())
+        """解析 build.gradle 的 versionName，返回 (code, 基准号) 或 None。"""
+        m2 = re.match(r'^(\d+)\.(\d+)\.(\d+)$', name.strip())
         if not m2:
             return None
         maj, mi, pa = int(m2.group(1)), int(m2.group(2)), int(m2.group(3))
-        if m2.group(4) is None:
-            return _calc_code(maj, mi, pa, 99), f"{maj}.{mi}.{pa}", False
-        return _calc_code(maj, mi, pa, int(m2.group(4))), f"{maj}.{mi}.{pa}", True
+        return _calc_code(maj, mi, pa, 99), f"{maj}.{mi}.{pa}"
 
     parsed = _parse_gradle_name(g_name)
     ok = True
     if parsed is not None:
-        expected, base_ver, is_g_beta = parsed
+        expected, base_ver = parsed
         if g_code != expected:
-            print(f"[FAIL] build.gradle 版本契约失衡: versionName {g_name} 要求 versionCode={expected}，实际 versionCode={g_code}（公式 (主*10000+次*100+修订)*100+序号，正式版序号 99 / 测试版 1~98）")
-            ok = False
-        elif is_g_beta and not 1 <= int(g_name.rsplit('.', 1)[-1]) <= 98:
-            print(f"[FAIL] build.gradle 测试版序号越界（必须 1~98）: {g_name}")
+            print(f"[FAIL] build.gradle 版本契约失衡: versionName {g_name} 要求 versionCode={expected}，实际 versionCode={g_code}（公式 (主*10000+次*100+修订)*100+99）")
             ok = False
         else:
             print(f"[PASS] build.gradle 语义版本与 versionCode 公式一致: {g_name} -> code {g_code}")
     else:
-        print(f"[FAIL] build.gradle versionName 格式非法: {g_name}（应为 X.Y.Z 或 X.Y.Z-beta.N）")
+        print(f"[FAIL] build.gradle versionName 格式非法: {g_name}（本库只发正式版，必须为 X.Y.Z 三段号）")
         ok = False
 
     # CI tag 环境强校验（Inject 步骤已前置到健康检查之前，此处应完全对齐）
     ref = os.environ.get("GITHUB_REF", "")
     if ref.startswith("refs/tags/"):
         tag = ref[len("refs/tags/"):]
-        # 本库（缤越助手专用版）只认 binyue-cool- 前缀；老库的 beta-v* / 裸 v* 一律拒收，防两库串味
-        is_beta_tag = tag.startswith("binyue-cool-beta-")
-        if is_beta_tag:
-            ver = tag[len("binyue-cool-beta-v"):]
+        # 本库（缤越助手专用版）只认 binyue-cool-vX.Y.Z 正式版前缀；
+        # 【2026-12-10】测试版通道已整体删除，binyue-cool-beta-* 一律拒收；
+        # 老库的 beta-v* / 裸 v* 同样拒收，防两库串味。
+        if tag.startswith("binyue-cool-beta-"):
+            print(f"[FAIL] 测试版发版通道已于 2026-12-10 整体删除，禁止打 {tag}；本库自用、每次只发正式版 binyue-cool-vX.Y.Z")
+            ok = False
+            ver = ""
         elif tag.startswith("binyue-cool-v"):
             ver = tag[len("binyue-cool-v"):]
         else:
-            print(f"[FAIL] Tag 前缀非法，本库必须为 binyue-cool-beta-vX.Y.Z.N 或 binyue-cool-vX.Y.Z，当前: {tag}")
+            print(f"[FAIL] Tag 前缀非法，本库只发正式版，必须为 binyue-cool-vX.Y.Z，当前: {tag}")
             ok = False
             ver = ""
         tparts = ver.split('.') if ver else []
         exp_code = None
         exp_name = None
-        if is_beta_tag:
-            # 测试版必须四段号，序号 1~98 且恒小于同版本正式版的 99
-            if len(tparts) == 4:
-                try:
-                    tmaj, tmi, tpa, trev = (int(x) for x in tparts)
-                    if 1 <= trev <= 98:
-                        exp_code = _calc_code(tmaj, tmi, tpa, trev)
-                        exp_name = f"{tmaj}.{tmi}.{tpa}-beta.{trev}"
-                except Exception:
-                    exp_code = None
-            if exp_code is None:
-                print(f"[FAIL] 测试版 Tag 必须为四段号 binyue-cool-beta-vX.Y.Z.N 且序号 1~98，当前: {tag}")
-                ok = False
-        else:
-            if len(tparts) == 3:
-                try:
-                    tmaj, tmi, tpa = (int(x) for x in tparts)
-                    exp_code = _calc_code(tmaj, tmi, tpa, 99)
-                    exp_name = f"{tmaj}.{tmi}.{tpa}"
-                except Exception:
-                    exp_code = None
-            if exp_code is None:
-                print(f"[FAIL] 正式版 Tag 必须为三段号 binyue-cool-vX.Y.Z，当前: {tag}")
-                ok = False
+        if len(tparts) == 3:
+            try:
+                tmaj, tmi, tpa = (int(x) for x in tparts)
+                exp_code = _calc_code(tmaj, tmi, tpa, 99)
+                exp_name = f"{tmaj}.{tmi}.{tpa}"
+            except Exception:
+                exp_code = None
+        if exp_code is None and ver:
+            print(f"[FAIL] 正式版 Tag 必须为三段号 binyue-cool-vX.Y.Z，当前: {tag}")
+            ok = False
 
         if ok and exp_code is not None:
             if g_code != exp_code or g_name != exp_name:

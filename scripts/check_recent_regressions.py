@@ -382,11 +382,11 @@ def evaluate(files):
     if not re.search(r'if\s*\(lastLogTime\.size\(\) > 500\)\s*\{\s*lastLogTime\.clear\(\);', logger):
         failures.append('log-dedup-bounded')
     # 发布说明必须按真实版本改动生成，严禁在发布脚本里硬编码固定文案
-    # (历史缺陷: 测试通道 changelog 写死远古版本号，每次发版都带出过期更新内容)
+    # (历史缺陷: changelog 写死远古版本号，每次发版都带出过期更新内容)
     publisher = files.get('scripts/publish_r2.py', '')
     if not re.search(r'build_changelog\(', publisher):
         failures.append('changelog-from-vcs')
-    if re.search(r'【测试通道优先体验\s*beta-v', publisher) or re.search(r'【正式版\s*v\d+\.\d+\.\d+】', publisher):
+    if re.search(r'【正式版\s*v\d+\.\d+\.\d+】', publisher):
         failures.append('changelog-no-hardcoded-version')
     builder = files.get('scripts/changelog_builder.py', '')
     if not re.search(r'def build_changelog\(', builder) or not re.search(r'def read_override\(', builder):

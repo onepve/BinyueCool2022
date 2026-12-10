@@ -104,7 +104,6 @@ INJECT_MOCK_DATA_JS = r"""(() => {
     localStorage.setItem('has_shown_welcome_donate', 'true');
     localStorage.setItem('toolbox_first_launch_done', 'true');
     localStorage.setItem('geely_tester_unlocked', 'false');
-    localStorage.setItem('geely_use_beta_channel', 'false');
     localStorage.setItem('fuel_default_type', '92#');
     localStorage.setItem('geely_oil_selected_province', '浙江');
     localStorage.setItem('geely_oil_fav_provinces', JSON.stringify(['浙江','上海','江苏','北京']));

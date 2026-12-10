@@ -38,7 +38,7 @@ cases = [
     "BinyueCool2022_v1.7.13.apk",
     "BinyueCool2022_1.7.13.apk",
     "BinyueCool2022_v1.7.13.apk",
-    " 1.7.14-beta.1 ",
+    " 1.7.14.1 ",
     "BinyueCool2022_v1.7.13.APK",
     "null",
     '""',

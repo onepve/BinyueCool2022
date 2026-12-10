@@ -2,7 +2,7 @@
   <ModalWrapper 
     :show="store.modals.about" 
     title="关于与版本信息" 
-    :badge="isBeta ? 'Beta' : '正式版'"
+    :badge="'正式版'"
     maxWidthClass="max-w-[960px]"
     @close="closeModal('about')"
   >
@@ -23,16 +23,9 @@
           <span class="text-[25px] font-black text-car-text">缤越COOL (BinyueCool2022)</span>
           <span 
             @click="handleVersionClick"
- class="text-[14px] px-3 py-1 rounded-full bg-car-card text-car-text font-black border border-car-border cursor-pointer hover:border-car-border-light shadow-sm select-none"
+class="text-[14px] px-3 py-1 rounded-full bg-car-card text-car-text font-black border border-car-border cursor-pointer hover:border-car-border-light shadow-sm select-none"
           >
             v{{ displayVersion }}
-          </span>
-          <span 
-            v-if="isBeta"
-            class="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40 font-black tracking-wider shadow-sm flex items-center"
-          >
-            <StatusDot size="xxs" color="warnSoft" class="mr-1.5" :glow="false" pulse />
-            BETA
           </span>
         </div>
 
@@ -41,45 +34,9 @@
         </span>
       </div>
 
-      <!-- 内测特权卡片 (仅在测试通道激活时展示，切回正式通道自动隐藏) -->
-      <div v-if="isTester && useBetaChannel" class="p-5 rounded-2xl bg-car-card border border-car-border flex flex-col space-y-3">
-        <div class="flex items-center justify-between">
-          <div class="flex flex-col">
-            <span class="text-[16.5px] font-black text-car-text flex items-center">
-              开发者与内测特权身份
-            </span>
-            <span class="text-[13.5px] text-car-sub font-bold mt-0.5">
-              已激活内测特权：支持在测试通道 (Beta) 与正式通道 (Release) 之间自由切换
-            </span>
-          </div>
-
-          <!-- 通道切换大按钮 -->
-          <button 
-            @click="toggleBetaChannel"
-            :class="[
- 'h-[52px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm flex items-center',
-              useBetaChannel 
-                ? 'bg-amber-500/20 border-amber-500 text-amber-400' 
-                : 'bg-car-item border-car-border text-car-sub'
-            ]"
-          >
-            <span>{{ useBetaChannel ? '测试通道 (Beta)' : '正式通道 (Release)' }}</span>
-          </button>
-        </div>
-
-        <!-- 测试通道说明与独立检查按钮 -->
-        <div v-if="useBetaChannel" class="pt-3 border-t border-car-border flex items-center justify-between">
-          <span class="text-[13.5px] text-amber-300 font-bold">
-            当前处于测试通道：将优先接收前沿功能实验固件包与内测修复。
-          </span>
-          <button 
-            @click="checkBetaUpdateManually"
- class="h-[52px] px-6 rounded-2xl bg-car-item border-2 border-car-accent text-car-text font-black text-[16px] cursor-pointer hover:bg-car-card shrink-0"
-          >
-            检查测试通道更新
-          </button>
-        </div>
-      </div>
+      <!-- 【2026-12-10 已删除】内测特权卡片（通道切换大按钮 + 测试通道说明 + 检查测试通道更新按钮）
+           车主定案：自用软件不需要测试发版通道，一律正式版。11 连击隐藏解锁本身保留，
+           它现在只解锁「高级定制手势」，不再牵连任何发版通道。 -->
 
       <!-- 永久免费承诺与安全免责底线 (原开屏说明完整常驻收纳) -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -176,16 +133,11 @@ import { store, bridge, closeModal, showToast } from '../../store';
 
 const autoCheckUpdateEnabled = ref(localStorage.getItem('geely_auto_check_update') !== 'false');
 const isTester = ref(localStorage.getItem('geely_tester_unlocked') === 'true');
-const useBetaChannel = ref(localStorage.getItem('geely_use_beta_channel') === 'true');
 
 let versionClickCount = 0;
 let lastVersionClickTime = 0;
 
 const displayVersion = computed(() => store.deviceInfo.version || __APP_VERSION__);
-const isBeta = computed(() => {
-  const ver = (store.deviceInfo.version || '').toLowerCase();
-  return ver.includes('beta');
-});
 
 // 真实屏幕参数：屏幕参数是固定值 —— 每次车机上电 Java 侧只采集一次（2026-09-18 用户定案），
 // 弹窗响应式跟进显示 + localStorage 缓存秒显（重启也能立刻显示上次参数），严禁反复轮询
@@ -247,37 +199,11 @@ function handleVersionClick() {
     isTester.value = true;
     store.isTester = true;
     localStorage.setItem('geely_tester_unlocked', 'true');
-    useBetaChannel.value = true;
-    localStorage.setItem('geely_use_beta_channel', 'true');
-    showToast('👑 恭喜解锁内测特权！已开启高级定制手势与测试通道', 'success');
+    showToast('👑 恭喜解锁内测特权！已开启高级定制手势', 'success');
   } else if (versionClickCount >= NEED_TOTAL - REMAIN_THRESHOLD) {
     const left = NEED_TOTAL - versionClickCount;
     showToast(`再点击 ${left} 次解锁内测特权`);
   }
-}
-
-function toggleBetaChannel() {
-  if (useBetaChannel.value) {
-    useBetaChannel.value = false;
-    isTester.value = false;
-    store.isTester = false;
-    localStorage.setItem('geely_use_beta_channel', 'false');
-    localStorage.setItem('geely_tester_unlocked', 'false');
-    showToast('已恢复为【正式通道 (Release)】，特权身份已锁定隐藏');
-  } else {
-    useBetaChannel.value = true;
-    localStorage.setItem('geely_use_beta_channel', 'true');
-    showToast('已切换至【测试通道 (Beta)】');
-  }
-}
-
-function checkBetaUpdateManually() {
-  window._manualCheckUpdateActive = true;
-  setTimeout(() => { window._manualCheckUpdateActive = false; }, 15000);
-  showToast('正在向测试通道检索最新实验包...');
-  try {
-    bridge.call('checkBetaUpdate');
-  } catch (e) {}
 }
 
 function checkUpdate() {
@@ -285,18 +211,14 @@ function checkUpdate() {
   setTimeout(() => { window._manualCheckUpdateActive = false; }, 15000);
   showToast('正在检查最新版本...');
   try {
-    if (useBetaChannel.value) {
-      bridge.call('checkBetaUpdate');
-    } else {
-      bridge.call('checkUpdate');
-    }
+    bridge.call('checkUpdate');
   } catch (e) {}
 }
 
 function forceDownloadCurrent() {
   showToast('正在获取云端完整安装包...');
   try {
-    bridge.call('forceCheckUpdate', useBetaChannel.value);
+    bridge.call('forceCheckUpdate');
   } catch (e) {}
 }
 

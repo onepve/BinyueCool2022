@@ -104,33 +104,27 @@ def read_override(tag_name, repo_dir):
     except Exception:
         return []
     # 容错：剥离手写文件里已有的「N. 」序号前缀（序号由构建器统一加），
-    # 防止出现「1. 1. 」双序号（beta-v1.7.35.14 线上实测教训）
+    # 防止出现「1. 1. 」双序号（线上实测教训）
     lines = [re.sub(r"^\d+\s*[.、．)]\s*", "", ln) for ln in lines]
     return [ln for ln in lines if ln and not ln.startswith("#")]
 
 
 def display_version(tag_name):
     """把 Git Tag 转成车机上给车主看的版本号，不夹带任何英文仓库前缀。
-    binyue-cool-beta-v1.0.2.11 -> 1.0.2-beta.11
-    binyue-cool-v1.0.2          -> 1.0.2
+    binyue-cool-v1.0.2 -> 1.0.2
     """
     t = tag_name
-    for pref in ("binyue-cool-beta-v", "beta-v", "binyue-cool-v", "v"):
+    for pref in ("binyue-cool-v", "v"):
         if t.startswith(pref):
             t = t[len(pref):]
             break
-    if tag_name.startswith(("binyue-cool-beta-", "beta-")):
-        parts = t.split(".")
-        if len(parts) >= 4:
-            return ".".join(parts[:3]) + "-beta." + ".".join(parts[3:])
     return t
 
 
 def build_changelog(tag_name, repo_dir, prev_tag=""):
     """构建本版本的更新说明正文。永远返回与版本号一致的文案。"""
-    is_beta = tag_name.startswith(("binyue-cool-beta-", "beta-"))
-    # 标题只用中文 + 干净版本号：车机弹窗里出现 binyue-cool-beta-vX 这类英文 Tag 会显得像未同步的旧版本
-    header = f"【{'测试版' if is_beta else '正式版'} {display_version(tag_name)}】"
+    # 标题只用中文 + 干净版本号：车机弹窗里出现 binyue-cool-vX 这类英文 Tag 会显得像未同步的旧版本
+    header = f"【正式版 {display_version(tag_name)}】"
 
     items = read_override(tag_name, repo_dir)
     if not items:

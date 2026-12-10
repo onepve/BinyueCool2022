@@ -111,7 +111,7 @@ results.append({'id':'rabbit-theme-no-store-bypass','caught':'rabbit-theme-no-st
 mutated=dict(files);mutated['scripts/publish_r2.py']=files['scripts/publish_r2.py'].replace('build_changelog(','hardcoded_changelog(')
 results.append({'id':'changelog-from-vcs','caught':'changelog-from-vcs' in evaluate(mutated)})
 mutated=dict(files)
-mutated['scripts/publish_r2.py']=files['scripts/publish_r2.py']+'\nHARDCODED = "【测试通道优先体验 beta-v1.7.26.1】"\n'
+mutated['scripts/publish_r2.py']=files['scripts/publish_r2.py']+'\nHARDCODED = "【正式版 v1.7.26】"\n'
 results.append({'id':'changelog-no-hardcoded-version','caught':'changelog-no-hardcoded-version' in evaluate(mutated)})
 mutated=dict(files);mutated['scripts/changelog_builder.py']=files['scripts/changelog_builder.py'].replace('display_version(tag_name)','tag_name')
 results.append({'id':'changelog-chinese-version-header','caught':'changelog-chinese-version-header' in evaluate(mutated)})

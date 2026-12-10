@@ -1,8 +1,8 @@
 <template>
   <ModalWrapper 
     :show="showModal" 
-    :title="updateInfo?.is_beta ? '【Beta 通道】检测到新版本' : '检测到新版本发布'" 
-    :badge="updateInfo?.is_beta ? 'Beta' : 'OTA升级'"
+    title="检测到新版本发布" 
+    badge="OTA升级"
     maxWidthClass="max-w-[760px]"
     zIndexClass="z-[9998]"
     @close="closeUpdate"
@@ -12,15 +12,7 @@
       <div class="bg-car-item border border-car-border rounded-2xl p-5 flex items-center justify-between shadow-sm">
         <div class="flex items-center">
           <span class="text-[22px] font-black text-car-text mr-3">缤越COOL</span>
-          <span 
-            :class="[
-              'text-[14px] px-3 py-1 rounded-full font-extrabold border',
-              updateInfo.is_beta 
-                ? 'bg-car-item border-car-border text-car-text' 
-                : 'bg-car-card border-2 border-car-accent text-car-text font-black'
-            ]"
-            :style="updateInfo.is_beta ? { color: 'var(--status-err)', borderColor: 'var(--status-err)' } : null"
-          >
+          <span class="text-[14px] px-3 py-1 rounded-full font-extrabold border bg-car-card border-2 border-car-accent text-car-text font-black">
             v{{ updateInfo.version }}
           </span>
         </div>

@@ -2115,8 +2115,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     obj.put("screen_app_bounds", scr.optString("screen_app_bounds"));
                     obj.put("screen_wm", scr.optString("screen_wm"));
                 }
-                boolean isBeta = ver.toLowerCase().contains("beta");
-                obj.put("is_beta", isBeta);
                 obj.put("autostart", prefs.getBoolean("autostart_enabled", true));
                 obj.put("floating_enabled", prefs.getBoolean("floating_enabled", false));
                 obj.put("adb_master_switch", prefs.getBoolean(PrivilegedExec.KEY_ADB_MASTER_SWITCH, true));
@@ -2898,29 +2896,21 @@ public void importVoiceZipFromDownload(final String fileName) {
         // 更新检查、助手自更新、应用下载与安装。
         // ==========================================================================
 
-        @JavascriptInterface
-        public void forceCheckUpdate(final boolean isBetaChannel) {
-            checkUpdateInternal(false, isBetaChannel, true);
-        }
+        // 【2026-12-10 已删除】测试版发版通道（checkBetaUpdate / 带通道参数的 forceCheckUpdate 与
+        //   checkUpdateSilently 重载 / version-beta.json 端点 / is_beta 字段 / 通道名提示）
+        //   车主定案：自用软件不需要测试通道，每次发版一律正式版。原先带通道参数的两个重载
+        //   在删除前已无任何 Java 侧调用者（前端只在通道开启时传参），属死重载。
         @JavascriptInterface
         public void forceCheckUpdate() {
-            checkUpdateInternal(false, false, true);
-        }
-        @JavascriptInterface
-        public void checkBetaUpdate() {
-            checkUpdateInternal(false, true, false);
+            checkUpdateInternal(false, true);
         }
         @JavascriptInterface
         public void checkUpdate() {
-            checkUpdateInternal(false, false, false);
+            checkUpdateInternal(false, false);
         }
         @JavascriptInterface
         public void checkUpdateSilently() {
-            checkUpdateInternal(true, false, false);
-        }
-        @JavascriptInterface
-        public void checkUpdateSilently(final boolean isBetaChannel) {
-            checkUpdateInternal(true, isBetaChannel, false);
+            checkUpdateInternal(true, false);
         }
         @JavascriptInterface
         public void startToolboxSelfUpdate(final String downloadUrl, final String rawVer) {
@@ -3852,20 +3842,12 @@ public void importVoiceZipFromDownload(final String fileName) {
         // 【2026-12-07 已删除】setVehicleTrim
         //   前端与 Java 内部均无人调用的死接口（车型配置已由 VehicleConfigHelper 统一负责）。
         // ==================== 闲置自动屏保（主页面闲置 N 秒后自动进入原厂屏保） ====================
-        private void checkUpdateInternal(final boolean silent) {
-            checkUpdateInternal(silent, false, false);
-        }
-        private void checkUpdateInternal(final boolean silent, final boolean isBetaChannel) {
-            checkUpdateInternal(silent, isBetaChannel, false);
-        }
-        private void checkUpdateInternal(final boolean silent, final boolean isBetaChannel, final boolean forceShow) {
+        private void checkUpdateInternal(final boolean silent, final boolean forceShow) {
             new Thread(new Runnable() {
                 @Override
                 public void run() {
                     try {
-                        String endpoint = isBetaChannel
-                                ? "https://dl.onepve.com/BinyueCool2022/version-beta.json?t=" + System.currentTimeMillis()
-                                : "https://dl.onepve.com/BinyueCool2022/version.json?t=" + System.currentTimeMillis();
+                        String endpoint = "https://dl.onepve.com/BinyueCool2022/version.json?t=" + System.currentTimeMillis();
                         java.net.URL url = new java.net.URL(endpoint);
                         java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
                         conn.setConnectTimeout(6000);
@@ -3878,7 +3860,6 @@ public void importVoiceZipFromDownload(final String fileName) {
                             while ((line = reader.readLine()) != null) sb.append(line);
                             reader.close();
                             final JSONObject json = new JSONObject(sb.toString());
-                            json.put("is_beta", isBetaChannel);
                             final String remoteVer = json.optString("version", "1.0.0");
                             final int remoteCode = json.optInt("version_code", 7000);
                             int currentCode = 7000;
@@ -3894,8 +3875,7 @@ public void importVoiceZipFromDownload(final String fileName) {
                                         String script = "if(window.showToolboxUpdateModal){window.showToolboxUpdateModal(" + json.toString() + ");}";
                                         webView.evaluateJavascript(script, null);
                                     } else if (!silent) {
-                                        String channelName = isBetaChannel ? "测试通道" : "正式通道";
-                                        showToast(channelName + "当前已是最新版本 v" + remoteVer + " (๑•̀ㅂ•́)و");
+                                        showToast("当前已是最新版本 v" + remoteVer + " (๑•̀ㅂ•́)و");
                                     }
                                 }
                             });

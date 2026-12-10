@@ -451,12 +451,7 @@ function doCheckUpdate() {
   setTimeout(() => { window._manualCheckUpdateActive = false; }, 15000);
   showToast('正在检查最新版本...');
   try {
-    const beta = localStorage.getItem('geely_use_beta_channel') === 'true';
-    if (beta) {
-      bridge.call('checkBetaUpdate');
-    } else {
-      bridge.call('checkUpdate');
-    }
+    bridge.call('checkUpdate');
   } catch (e) {}
 }
 

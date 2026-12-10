@@ -78,14 +78,13 @@ def fetch_remote_manifest(url):
 
 
 def get_dynamic_version_info():
-    """动态获取最新正式版、最新测试版及完整发版链条，绝不硬编码"""
+    """动态获取最新正式版及完整发版链条，绝不硬编码。
+    【2026-12-10】测试版通道已整体删除，不再拉取任何 beta 清单。
+    """
     import time
     ts = int(time.time())
     rel_meta = fetch_remote_manifest(f"https://dl.onepve.com/Geely2022/version.json?t={ts}")
     latest_release = rel_meta.get("version", "").lstrip("v") if rel_meta else ""
-    
-    beta_meta = fetch_remote_manifest(f"https://dl.onepve.com/Geely2022/version-beta.json?t={ts}")
-    latest_beta = beta_meta.get("version", "").lstrip("v") if beta_meta else ""
 
     history = []
     try:
@@ -94,7 +93,7 @@ def get_dynamic_version_info():
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=2)
         if res.returncode == 0 and res.stdout.strip():
             history = [t.replace("binyue-cool-v", "").strip() for t in res.stdout.splitlines()
-                       if t.strip() and "beta" not in t.lower()]
+                       if t.strip()]
     except Exception:
         pass
 
@@ -109,7 +108,6 @@ def get_dynamic_version_info():
 
     return {
         "latest_release": latest_release,
-        "latest_beta": latest_beta,
         "release_history": history
     }
 
@@ -118,27 +116,16 @@ def evaluate_version_gate(detected_model, version_str):
     """
     版本基准与门禁判定 (全部动态计算，绝无写死版本号)：
     - 统一基线：缤越 COOL 2022 款日常正常使用线上最新正式版；
-    - 落后门禁：运行落后 >= 2 个版本的旧版时直接拦截淘汰，引导在【设置 ➔ 关于 ➔ 检查更新】升级到最新正式版；
-    - 定向测试版通道：如果车主运行的是带有 beta 的测试版，判定为我们正在一对一排错的测试车主，免阻断放行分析。
+    - 落后门禁：运行落后 >= 2 个版本的旧版时直接拦截淘汰，引导在【设置 ➔ 关于 ➔ 检查更新】升级到最新正式版。
+    【2026-12-10】测试版发版通道已整体删除，原「定向测试版通道免阻断放行」分支一并移除。
     """
     v_info = get_dynamic_version_info()
     latest_rel = v_info["latest_release"]
     history = v_info["release_history"]
-    latest_beta = v_info["latest_beta"]
 
-    is_beta = bool(version_str and ("beta" in version_str.lower() or "rc" in version_str.lower()))
     clean_ver = re.sub(r'^[vV]', '', version_str or '').strip()
 
-    # 1. 定向测试版放行
-    if is_beta:
-        return {
-            "track": f"定向测试版通道 (Beta: 线上参考 {latest_beta or '专属通道'})",
-            "status": "PASS",
-            "reason": f"车机运行的是定向测试版 [{version_str}] (一对一专属排错)",
-            "guidance": "属于定向跟踪测试车主，进入深度时序与堆栈分析。"
-        }
-
-    # 2. 正式版基线评估（所有车型统一标准）
+    # 正式版基线评估（所有车型统一标准）
     track_name = f"正式版基准 (Release: 线上最新 {latest_rel})"
     if not clean_ver or clean_ver not in history:
         return {
@@ -377,7 +364,7 @@ def analyze_log(lines, meta=None):
     re_voice = re.compile(r"Playing voice.*(gear|drive_mode|door|warning|welcome)[^,\n]*", re.I)
 
     # 硬件与系统特征嗅探正则
-    re_app_ver = re.compile(r"软件版本[:\s]+([v0-9.-]+|beta[0-9.-]+)", re.I)
+    re_app_ver = re.compile(r"软件版本[:\s]+([v0-9.-]+)", re.I)
     re_plat = re.compile(r"车型平台[:\s]+([^\n\r]+)")
     re_prop_model = re.compile(r"ro\.product\.model[=\s]+([^\n\r]+)|ro\.car\.model[=\s]+([^\n\r]+)|\"\$model\"\s*:\s*\"([^\"]+)\"")
     re_ihu_hw = re.compile(r"getIHUHardwareVersion:\s*([A-Za-z0-9_]+)")

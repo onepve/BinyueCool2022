@@ -313,7 +313,6 @@ async def run_audit():
                     if (window.forceShowUpdateModal) {{
                         window.forceShowUpdateModal({{
                             version: '1.0.0',
-                            is_beta: false,
                             size: '1.24 MB',
                             changelog: '1. 左右双列网格强制等高对齐 2. 彻底拉开上下安全间距杜绝贴脸'
                         }});

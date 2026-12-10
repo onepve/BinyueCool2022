@@ -5,8 +5,8 @@ on:
     branches:
       - main
     tags:
+      # 【2026-12-10】测试版发版通道已整体删除，只认三段号正式 Tag。
       - 'binyue-cool-v*'
-      - 'binyue-cool-beta-v*'
   workflow_dispatch:
 
 permissions:
@@ -80,41 +80,36 @@ jobs:
       - name: Voice Idle Sync Gate (语音升级检测必须在空闲时做 · 禁抢首次播报资源)
         run: python3 scripts/check_voice_idle_sync.py
 
-      - name: Inject Tag Version & VersionCode (Tag-Driven, Dual Channel)
+      - name: Inject Tag Version & VersionCode (Tag-Driven · 仅正式版)
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           TAG_RAW="${GITHUB_REF#refs/tags/}"
-          IS_BETA=false
-          REV=99
+          # 【2026-12-10】测试版发版通道已整体删除：只认 binyue-cool-vX.Y.Z 三段号正式 Tag。
           if [[ "$TAG_RAW" == binyue-cool-beta-* ]]; then
-            IS_BETA=true
-            TAG_VER="${TAG_RAW#binyue-cool-beta-v}"
-            # 测试版必须使用四段号 beta-vX.Y.Z.N（N = 1~98 测试序号），严禁与正式版同码
-            IFS='.' read -r MAJ MIN PATCH REVISION <<< "$TAG_VER"
-            if [[ -z "$REVISION" ]]; then
-              echo "!! [FAIL] 测试版 Tag 必须为四段号 beta-vX.Y.Z.N（如 beta-v1.7.8.1），当前: ${TAG_RAW}"; exit 1
-            fi
-            REV="$REVISION"
-            if (( REV < 1 || REV > 98 )); then
-              echo "!! [FAIL] 测试序号必须为 1~98（beta-vX.Y.Z.N），当前: ${REV}"; exit 1
-            fi
-            BASE_VER="${MAJ}.${MIN}.${PATCH}"
-            VNAME="${BASE_VER}-beta.${REV}"
-          else
-            TAG_VER="${TAG_RAW#binyue-cool-v}"
-            IFS='.' read -r MAJ MIN PATCH <<< "$TAG_VER"
-            BASE_VER="${TAG_VER}"
-            VNAME="${TAG_VER}"
+            echo "!! [FAIL] 测试版发版通道已于 2026-12-10 整体删除，禁止打 ${TAG_RAW}；本库自用、每次只发正式版 binyue-cool-vX.Y.Z"; exit 1
           fi
-          # 版本号体系（专用版自有产品线，从头起算：1.0.0，测试版 1.0.0-beta.N）
-          #   versionName：正式版 X.Y.Z，测试版 X.Y.Z-beta.N
-          #   versionCode = (主*10000 + 次*100 + 修订)*100 + 序号
-          #   正式版序号固定 99，测试版序号 1~98（同版本测试号恒小于正式号）
+          if [[ "$TAG_RAW" != binyue-cool-v* ]]; then
+            echo "!! [FAIL] 本库只发正式版，Tag 必须以 binyue-cool-v 开头，当前: ${TAG_RAW}"; exit 1
+          fi
+          TAG_VER="${TAG_RAW#binyue-cool-v}"
+          IFS='.' read -r MAJ MIN PATCH EXTRA <<< "$TAG_VER"
+          if [[ -z "$MAJ" || -z "$MIN" || -z "$PATCH" || -n "$EXTRA" ]]; then
+            echo "!! [FAIL] 正式版 Tag 必须为三段号 binyue-cool-vX.Y.Z，当前: ${TAG_RAW}"; exit 1
+          fi
+          if ! [[ "$MAJ" =~ ^[0-9]+$ && "$MIN" =~ ^[0-9]+$ && "$PATCH" =~ ^[0-9]+$ ]]; then
+            echo "!! [FAIL] 正式版 Tag 号段含非数字: ${TAG_RAW}"; exit 1
+          fi
+          REV=99
+          BASE_VER="${TAG_VER}"
+          VNAME="${TAG_VER}"
+          # 版本号体系（专用版自有产品线，从头起算：1.0.0）
+          #   versionName：正式版 X.Y.Z
+          #   versionCode = (主*10000 + 次*100 + 修订)*100 + 99（正式版序号固定 99）
           VCODE=$(( (MAJ*10000 + MIN*100 + PATCH) * 100 + REV ))
           echo "Injecting tag-driven version: ${VNAME} (versionCode ${VCODE}, base ${BASE_VER}, rev ${REV})"
           # 只替换真正的赋值行：全局 sed 会把注释里出现的 "versionCode /versionName" 也
           # 补上一个号（[0-9]* 允许零位），凭空造出第二行 versionCode，
-          # 导致下面 grep -oP 取回两行、校验必然失败（beta-v1.8.33.1 实测踩到）。
+          # 导致下面 grep -oP 取回两行、校验必然失败（线上实测踩到）。
           sed -i -E "s/^([[:space:]]*versionCode )[0-9]+/\1${VCODE}/" app/build.gradle
           sed -i -E "s/^([[:space:]]*versionName )\"[^\"]*\"/\1\"${VNAME}\"/" app/build.gradle
           grep -nE '^[[:space:]]*version(Name|Code)' app/build.gradle
@@ -126,10 +121,9 @@ jobs:
           fi
           echo "[PASS] build.gradle now: ${GOT_NAME} (code ${GOT_CODE}) — matches publish_r2.py formula"
 
-      # 发版版本单调性门禁（防降级双通道）：在昂贵 gradle 构建前 fail-fast，
-      # 拦截「候选 versionCode < 线上正式版」的降级 Tag（如正式 1.8.20 后误打 beta-v1.8.20.1）。
-      # 正式版与测试版分开校验，规则见 scripts/check_release_version_gate.py。
-      - name: Release Version Monotonicity Gate (Anti-Downgrade · Dual Channel)
+      # 发版版本单调性门禁（防降级）：在昂贵 gradle 构建前 fail-fast，
+      # 拦截「候选 versionCode < 线上正式版」的降级 Tag。规则见 scripts/check_release_version_gate.py。
+      - name: Release Version Monotonicity Gate (Anti-Downgrade · 仅正式版)
         if: startsWith(github.ref, 'refs/tags/')
         run: python3 scripts/check_release_version_gate.py --tag "${GITHUB_REF#refs/tags/}"
 
@@ -214,7 +208,7 @@ jobs:
 
             # APK 直接通过 R2 和 GitHub Release 分发，免占用 Actions Artifact 存储配额
 
-            # 🌟 分流推送：正式版 Tag (v*) 更新正式版，测试版 Tag (beta-v*) 仅更新测试通道
+            # 🌟 单一通道推送：本库自用，每次发版一律正式版（测试版通道已于 2026-12-10 整体删除）
       - name: Push APK & Metadata to R2 on Tag
         if: startsWith(github.ref, 'refs/tags/')
         run: |
@@ -237,24 +231,16 @@ jobs:
           BUCKET="s3://downloads/BinyueCool2022/"
 
           # 统一由独立 Python 脚本生成规范元数据，彻底避免 shell heredoc 缩进问题
-          # 【专用版】脚本只生成自身 version.json / version-beta.json，
+          # 【专用版】脚本只生成自身 version.json（测试版通道已于 2026-12-10 整体删除）；
           # 商城 apps.json 仍是两版共享资产（由老库「缤越助手」维护）；
           # 全国油价自 v1.0.2.3 起改为专用版自拉自读，落在自己的 BinyueCool2022/ 目录，与老库互不干扰。
           python3 scripts/publish_r2.py
 
-          if [[ "$TAG_NAME" == binyue-cool-beta-* ]]; then
-            echo "⚡ 正在同步【测试通道】至 R2..."
-            aws s3 cp output/BinyueCool2022.apk "${BUCKET}BinyueCool2022-beta.apk" \
-              --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
-            aws s3 cp /tmp/version-beta.json "${BUCKET}version-beta.json" \
-              --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
-          else
-            echo "🚀 正在同步【正式通道】至 R2..."
-            aws s3 cp output/BinyueCool2022.apk "${BUCKET}BinyueCool2022.apk" \
-              --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
-            aws s3 cp /tmp/version.json "${BUCKET}version.json" \
-              --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
-          fi
+          echo "🚀 正在同步【正式版】至 R2..."
+          aws s3 cp output/BinyueCool2022.apk "${BUCKET}BinyueCool2022.apk" \
+            --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
+          aws s3 cp /tmp/version.json "${BUCKET}version.json" \
+            --endpoint-url "${{ secrets.R2_ENDPOINT }}" --no-progress
 
       - name: Purge Cloudflare CDN Cache
         env:
@@ -267,9 +253,7 @@ jobs:
               -H "Content-Type: application/json" \
               --data '{"files":[
                 "https://dl.onepve.com/BinyueCool2022/version.json",
-                "https://dl.onepve.com/BinyueCool2022/version-beta.json",
-                "https://dl.onepve.com/BinyueCool2022/BinyueCool2022.apk",
-                "https://dl.onepve.com/BinyueCool2022/BinyueCool2022-beta.apk"
+                "https://dl.onepve.com/BinyueCool2022/BinyueCool2022.apk"
               ]}' || true
             echo ">> Cloudflare CDN 刷新指令已下发！"
           fi
@@ -279,12 +263,8 @@ jobs:
         id: rel_meta
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          VER="${TAG#binyue-cool-beta-v}"; VER="${VER#binyue-cool-v}"
-          if [[ "$TAG" == binyue-cool-beta-* ]]; then
-            echo "title=缤越COOL 专用版 ${VER} 测试版" >> "$GITHUB_OUTPUT"
-          else
-            echo "title=缤越COOL 专用版 ${VER} 正式版" >> "$GITHUB_OUTPUT"
-          fi
+          VER="${TAG#binyue-cool-v}"
+          echo "title=缤越COOL 专用版 ${VER} 正式版" >> "$GITHUB_OUTPUT"
 
       - name: Publish Official Release on Tag
         if: startsWith(github.ref, 'refs/tags/')
@@ -295,51 +275,34 @@ jobs:
           files: |
             output/BinyueCool2022.apk
           draft: false
-          prerelease: ${{ startsWith(github.ref, 'refs/tags/binyue-cool-beta-') }}
+          prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # 发正式版时自动销毁所有旧测试版 Release与Tag；发测试版时仅替换旧测试版，历史正式版永久保留
-      - name: Cleanup Old Releases & Tags on Tag
+      # 每次正式发版：历史正式版 Release 与 Tag 永久归档保留；
+      # 同时把 2026-12-10 之前遗留的历史测试版 Release 与 Tag 一并销毁清空（通道已整体删除）。
+      - name: Cleanup Legacy Beta Releases & Tags on Tag
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           set +e
           CURRENT_TAG="${{ github.ref_name }}"
           echo ">> 执行 Release & Tag 生命周期管控 (当前: $CURRENT_TAG)..."
+          echo "1. 历史正式版永久归档保留；全面销毁测试版通道遗留的历史 Release 与 Tag..."
 
-          if [[ "$CURRENT_TAG" != binyue-cool-beta-* ]]; then
-            echo "1. 当前为【正式版发版】：历史正式版永久归档保留，全面销毁所有历史临时测试版..."
-            gh release list -R "${{ github.repository }}" --exclude-drafts=false --limit 100 --json tagName -q ".[].tagName" | grep '^binyue-cool-beta-' | while read -r tag; do
-              if [ -n "$tag" ]; then
-                echo "销毁临时测试版 Release: $tag"
-                gh release delete "$tag" -R "${{ github.repository }}" -y 2>/dev/null || true
-              fi
-            done
+          gh release list -R "${{ github.repository }}" --exclude-drafts=false --limit 100 --json tagName -q ".[].tagName" | grep '^binyue-cool-beta-' | while read -r tag; do
+            if [ -n "$tag" ]; then
+              echo "销毁遗留测试版 Release: $tag"
+              gh release delete "$tag" -R "${{ github.repository }}" -y 2>/dev/null || true
+            fi
+          done
 
-            git ls-remote --tags origin | awk '{print $2}' | sed 's@refs/tags/@@' | grep -v '\^{}' | grep '^binyue-cool-beta-' | while read -r tag; do
-              if [ -n "$tag" ]; then
-                echo "删除临时测试版 Git Tag: $tag"
-                git push origin --delete "$tag" 2>/dev/null || true
-              fi
-            done
-            echo ">> 正式版归档完成，历史测试版已全量销毁清空。"
-          else
-            echo "2. 当前为【测试版发版】：严禁触碰正式版，仅自动清理除当前测试版外的旧测试版..."
-            gh release list -R "${{ github.repository }}" --exclude-drafts=false --limit 100 --json tagName -q ".[].tagName" | grep '^binyue-cool-beta-' | while read -r tag; do
-              if [ -n "$tag" ] && [ "$tag" != "$CURRENT_TAG" ]; then
-                echo "清理旧测试版 Release: $tag"
-                gh release delete "$tag" -R "${{ github.repository }}" -y 2>/dev/null || true
-              fi
-            done
-
-            git ls-remote --tags origin | awk '{print $2}' | sed 's@refs/tags/@@' | grep -v '\^{}' | grep '^binyue-cool-beta-' | while read -r tag; do
-              if [ -n "$tag" ] && [ "$tag" != "$CURRENT_TAG" ]; then
-                echo "清理旧测试版 Git Tag: $tag"
-                git push origin --delete "$tag" 2>/dev/null || true
-              fi
-            done
-            echo ">> 测试通道更新完成，历史正式版完好无损。"
-          fi
+          git ls-remote --tags origin | awk '{print $2}' | sed 's@refs/tags/@@' | grep -v '\^{}' | grep '^binyue-cool-beta-' | while read -r tag; do
+            if [ -n "$tag" ]; then
+              echo "删除遗留测试版 Git Tag: $tag"
+              git push origin --delete "$tag" 2>/dev/null || true
+            fi
+          done
+          echo ">> 正式版归档完成，历史测试版遗留已全量销毁清空。"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

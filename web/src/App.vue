@@ -421,10 +421,9 @@ onMounted(() => {
   try {
     const autoCheck = localStorage.getItem('geely_auto_check_update');
     if (autoCheck !== 'false') {
-      const isBetaChannel = localStorage.getItem('geely_use_beta_channel') === 'true';
       // 延迟至开机 30 秒网络与系统完全稳定后再静默检测更新，避开前台初始化黄金期
       setTimeout(() => {
-        bridge.call('checkUpdateSilently', isBetaChannel);
+        bridge.call('checkUpdateSilently');
       }, 30000);
     }
   } catch (e) {}
