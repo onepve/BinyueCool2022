@@ -18,6 +18,11 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKeyFactory;
@@ -55,6 +60,23 @@ public class CloudBackup {
     private static final byte[] MAGIC = "FUELBK1".getBytes(StandardCharsets.US_ASCII);
     private static final int IV_LEN = 12;
     private static final int GCM_TAG_BITS = 128;
+
+    // ===================== 自动上传的节奏（车主 2026-12-10 要求） =====================
+    // 手工校准台账要反复改好几次，改一次传一次会撞车：几条上传同时跑，云端可能停在旧版本。
+    // 所以改成「改完先等着」+「下次点火再补传」：
+    //   1. 每次改动只记一个「有改动待传」标记，不立刻上传；
+    //   2. 距离最后一次改动满 IDLE_UPLOAD_MS 仍没再改，才自动上传一次；
+    //   3. 点火时如果还有待传改动，且上次改动已过去 STARTUP_MIN_AGE_MS，立刻补传。
+    /** 改完台账后静默这么久没再改，才自动上传 */
+    private static final long IDLE_UPLOAD_MS = 30 * 60 * 1000L;
+    /** 点火补传：上次改动距今超过这么久，才认定是「上一段行程改的」，点火时立即补传 */
+    private static final long STARTUP_MIN_AGE_MS = 10 * 60 * 1000L;
+
+    /** 同一时刻只允许一条上传在跑，杜绝并发互相覆盖 */
+    private static final AtomicBoolean UPLOADING = new AtomicBoolean(false);
+    /** 静默上传的延时任务（每次改动都重置计时） */
+    private static final ScheduledExecutorService IDLE_EXECUTOR = Executors.newSingleThreadScheduledExecutor();
+    private static ScheduledFuture<?> idleTask;
 
     /** 异步结果回调（调用方负责切回主线程通知前端） */
     public interface Callback {
@@ -166,6 +188,7 @@ public class CloudBackup {
             ret.put("configured", !prefs(ctx).getString("auth", "").isEmpty());
             ret.put("enabled", prefs(ctx).getBoolean("enabled", false));
             ret.put("last_sync", prefs(ctx).getString("last_sync", ""));
+            ret.put("pending", prefs(ctx).getBoolean("dirty", false));
         } catch (Throwable t) {
             try { ret.put("ok", false); } catch (Throwable ignored) {}
         }
@@ -268,6 +291,7 @@ public class CloudBackup {
                 }
 
                 saveKeys(ctx, auth, ek, sha256Hex(json));
+                clearDirty(ctx);
                 ret.put("ok", true);
                 ret.put("size", blob.length);
                 ret.put("msg", "云备份已开启，台账已上传");
@@ -282,10 +306,18 @@ public class CloudBackup {
         }).start();
     }
 
-    /** 用已保存的凭证立即上传一次 */
+    /** 用已保存的凭证立即上传一次（手动「立即备份」按钮） */
     public static void uploadNow(Context ctx, Callback cb) {
         new Thread(() -> {
             JSONObject ret = new JSONObject();
+            if (!UPLOADING.compareAndSet(false, true)) {
+                try {
+                    ret.put("ok", false);
+                    ret.put("msg", "正在上传中，请稍候再试");
+                } catch (Throwable ignored) {}
+                cb.onResult(ret.toString());
+                return;
+            }
             try {
                 String auth = prefs(ctx).getString("auth", "");
                 String ekB64 = prefs(ctx).getString("ek", "");
@@ -314,6 +346,7 @@ public class CloudBackup {
                 int code = uploadSync(ctx, h, auth, blob);
                 if (code == 200) {
                     saveKeys(ctx, auth, Base64.decode(ekB64, Base64.NO_WRAP), sha256Hex(json));
+                    clearDirty(ctx);
                     ret.put("ok", true);
                     ret.put("size", blob.length);
                     ret.put("msg", "已备份到云端");
@@ -329,6 +362,8 @@ public class CloudBackup {
                     ret.put("ok", false);
                     ret.put("msg", "上传云端失败，请检查车机网络");
                 } catch (Throwable ignored) {}
+            } finally {
+                UPLOADING.set(false);
             }
             cb.onResult(ret.toString());
         }).start();
@@ -406,6 +441,7 @@ public class CloudBackup {
                 JSONObject r = new JSONObject(result);
                 if (r.optBoolean("ok", false)) {
                     saveKeys(ctx, auth, ek, sha256Hex(json));
+                    clearDirty(ctx);
                     AppLogger.i("行程油耗", "台账已从云端恢复（" + r.optInt("records", 0) + " 笔）");
                 }
                 cb.onResult(result);
@@ -424,43 +460,102 @@ public class CloudBackup {
     public static void disable(Context ctx) {
         prefs(ctx).edit()
                 .remove("auth").remove("ek").remove("fingerprint")
+                .remove("dirty").remove("dirty_since")
                 .putBoolean("enabled", false)
                 .apply();
+        synchronized (CloudBackup.class) {
+            if (idleTask != null) idleTask.cancel(false);
+            idleTask = null;
+        }
         AppLogger.i("行程油耗", "云备份已关闭（云端已有备份保留）");
     }
 
     /**
-     * 后台自动同步：台账内容没变就什么都不做，变了才上传。
-     * 记账、改记录、删记录后都会被调用，车主不用记得手动备份。
+     * 台账有改动时调用（记账、改记录、删记录、导入备份之后）。
+     * 只记一个「有改动待传」标记并重置延时计时，绝不立刻上传 ——
+     * 手工校准要反复改好几次，改一次传一次会撞车。
      */
     public static void maybeSyncInBackground(Context ctx) {
         if (!prefs(ctx).getBoolean("enabled", false)) return;
         if (prefs(ctx).getString("auth", "").isEmpty()) return;
-        new Thread(() -> {
-            try {
-                String h = vehicleHash(ctx);
-                if (h.isEmpty()) return;
-                String json = FuelManager.buildBackupJson(ctx);
-                if (json == null) return;
-                String fp = sha256Hex(json);
-                if (fp.equals(prefs(ctx).getString("fingerprint", ""))) return;
+        Context app = ctx.getApplicationContext();
+        prefs(app).edit()
+                .putBoolean("dirty", true)
+                .putLong("dirty_since", System.currentTimeMillis())
+                .apply();
+        scheduleIdleUpload(app);
+    }
 
-                String auth = prefs(ctx).getString("auth", "");
-                String ekB64 = prefs(ctx).getString("ek", "");
-                if (auth.isEmpty() || ekB64.isEmpty()) return;
+    /** 点火 / 助手启动时调用：还有待传改动就补传一次 */
+    public static void onVehicleStart(Context ctx) {
+        try {
+            if (!prefs(ctx).getBoolean("enabled", false)) return;
+            if (!prefs(ctx).getBoolean("dirty", false)) return;
+            long since = prefs(ctx).getLong("dirty_since", 0L);
+            long age = System.currentTimeMillis() - since;
+            // 刚改完没多久（还在校准）就点火，先不凑热闹，交给延时任务
+            if (age < STARTUP_MIN_AGE_MS) return;
+            Context app = ctx.getApplicationContext();
+            new Thread(() -> syncIfDirty(app, "点火补传")).start();
+        } catch (Throwable t) {
+            Log.w(TAG, "onVehicleStart 失败", t);
+        }
+    }
 
-                byte[] blob = encrypt(json.getBytes(StandardCharsets.UTF_8), Base64.decode(ekB64, Base64.NO_WRAP));
-                int code = uploadSync(ctx, h, auth, blob);
-                if (code == 200) {
-                    prefs(ctx).edit().putString("fingerprint", fp).apply();
-                    AppLogger.diag("行程油耗", "台账已自动同步到云端（" + blob.length + " 字节）");
-                } else {
-                    AppLogger.diag("行程油耗", "云端自动同步失败（" + code + "），下次再试");
-                }
-            } catch (Throwable t) {
-                Log.w(TAG, "maybeSync 失败", t);
+    /** 每次改动都重置静默计时：只有真的停下来不再改了，才会上传 */
+    private static synchronized void scheduleIdleUpload(Context ctx) {
+        try {
+            if (idleTask != null) idleTask.cancel(false);
+            idleTask = IDLE_EXECUTOR.schedule(
+                    () -> syncIfDirty(ctx, "静默 " + (IDLE_UPLOAD_MS / 60000) + " 分钟"),
+                    IDLE_UPLOAD_MS, TimeUnit.MILLISECONDS);
+        } catch (Throwable t) {
+            Log.w(TAG, "scheduleIdleUpload 失败", t);
+        }
+    }
+
+    /**
+     * 真正上传一次（自动与手动共用）。同一时刻只允许一条在跑。
+     * 内容没变不上传；上传失败保留待传标记，等下一次点火或延时再试。
+     */
+    private static void syncIfDirty(Context ctx, String reason) {
+        if (!UPLOADING.compareAndSet(false, true)) {
+            AppLogger.diag("行程油耗", "云端上传已在进行，本次（" + reason + "）跳过");
+            return;
+        }
+        try {
+            if (!prefs(ctx).getBoolean("enabled", false)) return;
+            if (!prefs(ctx).getBoolean("dirty", false)) return;
+            String auth = prefs(ctx).getString("auth", "");
+            String ekB64 = prefs(ctx).getString("ek", "");
+            if (auth.isEmpty() || ekB64.isEmpty()) return;
+            String h = vehicleHash(ctx);
+            if (h.isEmpty()) return;
+            String json = FuelManager.buildBackupJson(ctx);
+            if (json == null) return;
+            String fp = sha256Hex(json);
+            if (fp.equals(prefs(ctx).getString("fingerprint", ""))) {
+                clearDirty(ctx);
+                return;
             }
-        }).start();
+            byte[] blob = encrypt(json.getBytes(StandardCharsets.UTF_8), Base64.decode(ekB64, Base64.NO_WRAP));
+            int code = uploadSync(ctx, h, auth, blob);
+            if (code == 200) {
+                saveKeys(ctx, auth, Base64.decode(ekB64, Base64.NO_WRAP), fp);
+                clearDirty(ctx);
+                AppLogger.diag("行程油耗", "台账已自动同步到云端（" + reason + "，" + blob.length + " 字节）");
+            } else {
+                AppLogger.diag("行程油耗", "云端自动同步失败（" + code + "），改动仍保留待传，下次再试");
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "syncIfDirty 失败", t);
+        } finally {
+            UPLOADING.set(false);
+        }
+    }
+
+    private static void clearDirty(Context ctx) {
+        prefs(ctx).edit().putBoolean("dirty", false).apply();
     }
 
     // ===================== 内部 =====================

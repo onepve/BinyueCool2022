@@ -264,6 +264,13 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         super.onCreate(savedInstanceState);
         currentActivity = new WeakReference<>(this);
         AppLogger.init(this);
+        // 加油台账云备份补传：车主手动打开助手时也顺手补一次。
+        // 内部自己判断开关、口令、车架号和改动时间，不满足直接返回、不开线程。
+        try {
+            CloudBackup.onVehicleStart(this);
+        } catch (Throwable t) {
+            Log.w(TAG, "fuel cloud startup sync failed: " + t.getMessage());
+        }
         // 1) 进程被拉起 → onCreate 入口之间耗掉的时间：dex 加载、类校验、资源预加载都在这里。
         //    之前只有「界面启动完成」一个总耗时，无法区分「进程加载慢」与「onCreate 慢」。
         try {

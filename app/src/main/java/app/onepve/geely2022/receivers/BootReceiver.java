@@ -13,6 +13,7 @@ import app.onepve.geely2022.MainActivity;
 import app.onepve.geely2022.services.FloatingWindowService;
 import app.onepve.geely2022.services.VehicleAutomationService;
 import app.onepve.geely2022.utils.AppLogger;
+import app.onepve.geely2022.utils.CloudBackup;
 import app.onepve.geely2022.utils.ThemePatcher;
 import app.onepve.geely2022.utils.SystemGuard;
 
@@ -116,6 +117,15 @@ public class BootReceiver extends BroadcastReceiver {
         if (context == null || intent == null) return;
         String action = intent.getAction();
         Log.i(TAG, "Received broadcast action: " + action);
+
+        // 加油台账云备份补传：上一段行程改过台账但还没传上去的，趁这次点火/唤醒补传一次。
+        // 内部自己判断开关、口令、车架号和改动时间，不满足直接返回、不开线程；
+        // 刚改完还在手工校准的也先不凑热闹，交给延时任务。
+        try {
+            CloudBackup.onVehicleStart(context);
+        } catch (Throwable t) {
+            Log.w(TAG, "fuel cloud startup sync failed: " + t.getMessage());
+        }
 
         // 场景 A：本应用热更新覆盖完成 (ACTION_MY_PACKAGE_REPLACED)
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
