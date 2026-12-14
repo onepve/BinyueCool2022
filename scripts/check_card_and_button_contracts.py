@@ -49,13 +49,17 @@ CARD_BUTTON_CONTRACTS = [
     # ==========================================
     # 1. 【车身联动卡片】(Door & Body Linkage)
     # ==========================================
+    # 【2026-12-14 授权改动 · 日志 509706】车主明确批准「按 1+2 动手」，第 1 项即删除本方法内
+    # gearStateMachine.updateGear(2,false) 的静默改基准：它会在车速过 15km/h 时把空挡滑行谎报成前进挡，
+    # 随后真正的 D 挡报文被判「无变化」整条丢弃，车主永远听不到「前进挡」。
+    # 现改为只放行「车速自启」门禁、不写挡位状态机；本方法其余逻辑与卡片交互零改动，哈希按本次授权重新基线。
     (
         "车身联动卡片", "车速达标行程闭锁完整逻辑硬哈希锁死 (processVehicleSpeedAutomation)",
         os.path.join(JAVA_BASE, "services/VehicleAutomationService.java"),
         "private void processVehicleSpeedAutomation",
         [r"speedAutoplayTriggeredInTrip = true;", r"isEngineRunning\(\)"],
         [],
-        "defe6c2ba46341bd55dc0aebf79027ae4c1131b9901d8914f4e80eb787885734"
+        "25265004a664c88fae468a549da25f442e64105e218129f2663bdc93fd9345f9"
     ),
     (
         "车身联动卡片", "音乐唤醒与方向盘下一曲派发完整实现硬哈希锁死 (triggerMusicAutoplay)",
