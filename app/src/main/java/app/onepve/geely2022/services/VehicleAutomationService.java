@@ -162,6 +162,10 @@ public class VehicleAutomationService extends Service {
     private volatile long gearFastLastFrameMs = 0;
     /** 已处理的最新挡位帧的日志时间戳（毫秒），用来挡掉迟到的旧帧，绝不让它把挡位倒灌回上一个挡 */
     private volatile long gearLastAcceptedStampMs = 0;
+    // 【2026-12-15 日志 807315 降噪】「换挡报文高位非零」原来每 3 秒一条（167 条/10 分钟，占 guard.log 45%）。
+    // 高位 0x1 的四种形态（0x12 前进 / 0x13 空挡 / 0x14 倒车 / 0x15 驻车）已实测确认，
+    // 同一原始值在本次开机内只留痕一次；以后若出现没见过的原始值仍会照常记一条，留痕能力不丢。
+    private static final java.util.BitSet gearHighNibbleLogged = new java.util.BitSet(256);
 
     // ═══ Logcat 通道稳定性治理 (v1.8.32-beta.3) ═══
     // 历史故障：-b all 让 logcat 子进程约 20ms 就退出，外层 while 每 2 秒无脑重建，
@@ -1336,7 +1340,9 @@ public class VehicleAutomationService extends Service {
                             }
                             gearFastLastFrameMs = android.os.SystemClock.elapsedRealtime();
                             long frameLagMs = gearStampLagMs(line);
-                            if (frameLagMs > 300) {
+                            // 【2026-12-15 日志 807315 降噪】阈值 300→1000ms：300ms 档 10 分钟记了 18 条，都是常规波动；
+                            // 只留真正离谱的滞后（>1 秒）做告警。
+                            if (frameLagMs > 1000) {
                                 AppLogger.i("挡位与模式", "挡位帧到手滞后 " + frameLagMs + "ms（车机日志时间 vs 本机时间），已按最新帧立即处理");
                             }
                             parseLogLine(line);
@@ -1861,9 +1867,18 @@ public class VehicleAutomationService extends Service {
                         // 改为「记录但不阻塞」：照常按低 4 位识别挡位，同时把完整原始值留痕，
                         // 等实车采到更多形态后即可凭日志判断高位到底是不是状态位。
                         if ((rawHex & 0xF0) != 0) {
-                            AppLogger.i("挡位与模式", "换挡报文高位非零(原始值=" + hexStr + "，高位=0x"
-                                    + Integer.toHexString((rawHex >> 4) & 0x0F) + ")：按低 4 位识别为【"
-                                    + (gearVal > 0 ? String.valueOf(gearVal) : "无效") + "】，高位语义未知仅留痕不拦截");
+                            // 【2026-12-15 日志 807315 降噪】同一原始值本次开机只记一次，避免每 3 秒一条刷屏
+                            boolean firstSeen;
+                            synchronized (gearHighNibbleLogged) {
+                                firstSeen = !gearHighNibbleLogged.get(rawHex & 0xFF);
+                                if (firstSeen) gearHighNibbleLogged.set(rawHex & 0xFF);
+                            }
+                            if (firstSeen) {
+                                AppLogger.i("挡位与模式", "换挡报文高位非零(原始值=" + hexStr + "，高位=0x"
+                                        + Integer.toHexString((rawHex >> 4) & 0x0F) + ")：按低 4 位识别为【"
+                                        + (gearVal > 0 ? String.valueOf(gearVal) : "无效") + "】，高位语义未知仅留痕不拦截"
+                                        + "（本次开机同一原始值只记这一条）");
+                            }
                         }
                     }
                 }
