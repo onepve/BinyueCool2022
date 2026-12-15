@@ -18,6 +18,11 @@ import app.onepve.geely2022.services.VehicleAutomationService;
  * （三份实车包 grep MCULog 共命中 0 条挡位行，仓库内也零解析路径），属误导性死注释，已删除。
  * 挡位只有 VehId=Vehicle_Gear 一条来源，请勿再向本文件添加第二信号源注释。
  *
+ * 【2026-12-15 日志 358742 补充】VehicleAutomationService 在快速通道里另补了一路
+ * 车机 VehicleManager/InteractiveServiceImpl 的 onDrivingStatusChanged driveMode:X档 作为补充信源
+ * （实车 14 次换挡 14 次全报、3~120ms 到手；Vehicle_Gear 快速连拨时会缺帧且晚到 1~4 秒）。
+ * 该解析与旧帧拦截都在 VehicleAutomationService 完成，本状态机仍只吃 gear 整数，不关心来源。
+ *
  * 【L4 更正】原类注释声称本类内置「有人感知状态机」，并把 isGearVoiceArmed 描述成播报开关。
  * 实测该字段只被赋值与打日志，从未参与任何播报判定；P 挡播报的真实判据是防抖任务内
  * 「从非 P 挡切回 P 挡(prevGear != 5)」。本字段保留为诊断留痕（门禁契约要求 updateGear 内含该标记），

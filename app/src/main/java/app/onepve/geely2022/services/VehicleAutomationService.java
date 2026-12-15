@@ -160,6 +160,8 @@ public class VehicleAutomationService extends Service {
     private Thread gearFastThread;
     private volatile Process gearFastProcess;
     private volatile long gearFastLastFrameMs = 0;
+    /** 已处理的最新挡位帧的日志时间戳（毫秒），用来挡掉迟到的旧帧，绝不让它把挡位倒灌回上一个挡 */
+    private volatile long gearLastAcceptedStampMs = 0;
 
     // ═══ Logcat 通道稳定性治理 (v1.8.32-beta.3) ═══
     // 历史故障：-b all 让 logcat 子进程约 20ms 就退出，外层 while 每 2 秒无脑重建，
@@ -1315,17 +1317,17 @@ public class VehicleAutomationService extends Service {
                         // 时间栅栏：只放行「本通道开流之后」的挡位帧，禁止回放环形缓冲里的旧挡位
                         final String streamStartStamp = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US)
                                 .format(new java.util.Date(System.currentTimeMillis()));
-                        ProcessBuilder pb = new ProcessBuilder("logcat", "-v", "time", "-b", "all", "-s", "ecarx_avm_state:V");
+                        ProcessBuilder pb = new ProcessBuilder("logcat", "-v", "time", "-b", "all", "-s", "ecarx_avm_state:V", "InteractiveServiceImpl:V");
                         pb.redirectErrorStream(true);
                         p = pb.start();
                         gearFastProcess = p;
-                        AppLogger.i("挡位与模式", "挡位快速通道已建立就绪（ecarx_avm_state，优先级最高）");
+                        AppLogger.i("挡位与模式", "挡位快速通道已建立就绪（ecarx_avm_state + InteractiveServiceImpl，优先级最高）");
 
                         BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()), 512);
                         String line;
                         boolean drained = false;
                         while (isRunning && (line = reader.readLine()) != null) {
-                            if (line.indexOf("Vehicle_Gear") < 0) continue;
+                            if (line.indexOf("Vehicle_Gear") < 0 && line.indexOf("onDrivingStatusChanged") < 0) continue;
                             if (!drained) {
                                 if (line.length() >= 18 && line.charAt(2) == '-' && line.charAt(5) == ' ') {
                                     if (line.substring(0, 18).compareTo(streamStartStamp) < 0) continue;
@@ -1394,6 +1396,51 @@ public class VehicleAutomationService extends Service {
             return lag;
         } catch (Exception e) {
             return -1L;
+        }
+    }
+
+    /**
+     * 挡位旧帧拦截（【2026-12-15 日志 358742】）：日志帧自带的时间戳早于「已处理过的最新挡位帧」就丢弃，
+     * 绝不让迟到的老帧把挡位倒灌回上一个挡。
+     * 背景：ecarx_avm_state 的 Vehicle_Gear 帧实测会晚到 1~4 秒；快速通道把 VehicleManager 的
+     * driveMode 实时源先处理完（D 已播报），这批老帧后到只会把 D 拉回 N/R，必须挡掉。
+     * 时钟回拨超过 1 分钟（手动校准时间）时视为改基准、整行不作旧帧，避免永远拒收。
+     * 返回 true 表示本行是旧帧、应当丢弃。
+     */
+    private boolean isStaleGearFrame(String line) {
+        try {
+            if (line.length() < 18 || line.charAt(2) != '-' || line.charAt(5) != ' ') return false;
+            int month = Integer.parseInt(line.substring(0, 2));
+            int day = Integer.parseInt(line.substring(3, 5));
+            int hour = Integer.parseInt(line.substring(6, 8));
+            int minute = Integer.parseInt(line.substring(9, 11));
+            int second = Integer.parseInt(line.substring(12, 14));
+            int milli = Integer.parseInt(line.substring(15, 18));
+            long now = System.currentTimeMillis();
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTimeInMillis(now);
+            c.set(java.util.Calendar.MONTH, month - 1);
+            c.set(java.util.Calendar.DAY_OF_MONTH, day);
+            c.set(java.util.Calendar.HOUR_OF_DAY, hour);
+            c.set(java.util.Calendar.MINUTE, minute);
+            c.set(java.util.Calendar.SECOND, second);
+            c.set(java.util.Calendar.MILLISECOND, milli);
+            long stampMs = c.getTimeInMillis();
+            if (stampMs - now > 86400000L) stampMs -= 31536000000L; // 跨年同 gearStampLagMs
+            if (stampMs < gearLastAcceptedStampMs - 60000L) {
+                // 时钟往回拨了 1 分钟以上：重建基准，不判旧帧
+                gearLastAcceptedStampMs = stampMs;
+                return false;
+            }
+            if (stampMs < gearLastAcceptedStampMs) {
+                AppLogger.i("挡位与模式", "挡位旧帧晚到已丢弃：帧时间比已处理帧早 "
+                        + (gearLastAcceptedStampMs - stampMs) + "ms，不回退挡位");
+                return true;
+            }
+            gearLastAcceptedStampMs = stampMs;
+            return false;
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -1827,7 +1874,25 @@ public class VehicleAutomationService extends Service {
             }
         }
 
+        // 【2026-12-15 日志 358742】挡位第二信源：车机 VehicleManager/InteractiveServiceImpl 的
+        // onDrivingStatusChanged driveMode:X档。实车日志里 14 次真实换挡它 14 次全报、3~120ms 到本机；
+        // 反观 ecarx_avm_state 的 Vehicle_Gear 同时段 14 次只报 7 次（R→N→D 快速连拨的 N、D 直接缺帧），
+        // 还会晚到 1~4 秒 —— 这就是「倒车档快速到 N 再到前进档，前进档播报很慢」的根子。
+        // 只做补充信源，ecarx Vehicle_Gear 仍是主真源；主通道同样让路，交给快速通道即时处理。
+        if (gearVal <= 0 && line.contains("onDrivingStatusChanged") && line.contains("driveMode:")) {
+            if (Thread.currentThread() != gearFastThread && line.contains("InteractiveServiceImpl")
+                    && isGearFastChannelFresh()) {
+                return;
+            }
+            if (line.contains("driveMode:D档")) gearVal = 2;       // 前进挡
+            else if (line.contains("driveMode:N档")) gearVal = 3;  // 空挡
+            else if (line.contains("driveMode:R档")) gearVal = 4;  // 倒车挡
+            else if (line.contains("driveMode:P档")) gearVal = 5;  // 驻车挡
+            else if (line.contains("driveMode:S档")) gearVal = 6;  // 运动挡
+        }
+
         if (gearVal > 0) {
+            if (isStaleGearFrame(line)) return;
             handleGearSignal(gearVal);
             return;
         }
