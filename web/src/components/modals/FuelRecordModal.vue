@@ -1355,13 +1355,18 @@ function onQuickAmountSelect(record, amt, mode) {
   const discount = Number(record.discount || 10);
   const price = Number(record.price || 0);
 
-  // 设定原价总额为 amt (如 240 元)
-  let paid = amt;
+  // 设定原价总额为 amt (如 240 元)：实付已填时实付保持不动、优惠=原价×折扣−实付；实付还没填时按老口径反算
+  const paidBefore = Number(record.actual_paid || 0);
+  let baseAmt = amt;
   if (discount > 0 && discount < 10) {
-    paid = amt * (discount / 10.0);
+    baseAmt = amt * (discount / 10.0);
   }
-  paid = Math.max(0, parseFloat((paid - coupon).toFixed(1)));
-  record.actual_paid = paid;
+  if (paidBefore > 0) {
+    record.coupon = Math.max(0, parseFloat((baseAmt - paidBefore).toFixed(1)));
+    record.actual_paid = paidBefore;
+  } else {
+    record.actual_paid = Math.max(0, parseFloat((baseAmt - coupon).toFixed(1)));
+  }
 
   if (price > 0) {
     record.liters = parseFloat((amt / price).toFixed(2));
@@ -1452,17 +1457,21 @@ function onInputKey(record, char, mode) {
     const nextTotal = parseFloat(nextStr) || 0;
     record.total_amount = nextStr.endsWith('.') ? nextStr : nextTotal;
     
-    // 换算: 保持优惠券与折扣不变，反算实付与升数
+    // 换算: 原价是本次输入，实付保持不动，优惠 = 原价×折扣 − 实付；实付还没填时按老口径反算实付
     const coupon = Number(record.coupon || 0);
     const discount = Number(record.discount || 10);
     const price = Number(record.price || 0);
+    const paidBefore = Number(record.actual_paid || 0);
 
-    let nextPaid = nextTotal;
+    let baseAmt = nextTotal;
     if (discount > 0 && discount < 10) {
-      nextPaid = nextTotal * (discount / 10.0);
+      baseAmt = nextTotal * (discount / 10.0);
     }
-    nextPaid = Math.max(0, parseFloat((nextPaid - coupon).toFixed(1)));
-    record.actual_paid = nextPaid;
+    if (paidBefore > 0) {
+      record.coupon = Math.max(0, parseFloat((baseAmt - paidBefore).toFixed(1)));
+    } else {
+      record.actual_paid = Math.max(0, parseFloat((baseAmt - coupon).toFixed(1)));
+    }
 
     if (price > 0 && nextTotal > 0) {
       record.liters = parseFloat((nextTotal / price).toFixed(2));
@@ -1528,16 +1537,21 @@ function onBackspace(record, mode) {
     const nextTotal = parseFloat(curVal) || 0;
     record.total_amount = nextTotal;
 
+    // 换算: 原价是本次输入，实付保持不动，优惠 = 原价×折扣 − 实付；实付还没填时按老口径反算实付
     const coupon = Number(record.coupon || 0);
     const discount = Number(record.discount || 10);
     const price = Number(record.price || 0);
+    const paidBefore = Number(record.actual_paid || 0);
 
-    let nextPaid = nextTotal;
+    let baseAmt = nextTotal;
     if (discount > 0 && discount < 10) {
-      nextPaid = nextTotal * (discount / 10.0);
+      baseAmt = nextTotal * (discount / 10.0);
     }
-    nextPaid = Math.max(0, parseFloat((nextPaid - coupon).toFixed(1)));
-    record.actual_paid = nextPaid;
+    if (paidBefore > 0) {
+      record.coupon = Math.max(0, parseFloat((baseAmt - paidBefore).toFixed(1)));
+    } else {
+      record.actual_paid = Math.max(0, parseFloat((baseAmt - coupon).toFixed(1)));
+    }
 
     if (price > 0 && nextTotal > 0) {
       record.liters = parseFloat((nextTotal / price).toFixed(2));
@@ -1677,12 +1691,20 @@ function handleFieldCalculation(record, field, mode) {
     if (mode === 'edit') emit('edit-paid-change');
     else emit('new-paid-change');
   } else if (field === 'actual_paid') {
-    // 用户主动修改了实付金额，反推原价与升数
-    let total = paid + coupon;
-    if (discount > 0 && discount < 10) {
-      total = total / (discount / 10.0);
+    // 用户主动修改了实付金额：原价(表显)保持不动，优惠 = 原价×折扣 − 实付；原价还没填时按实付兜底反推
+    let total = Number(record.total_amount !== undefined && record.total_amount !== null ? record.total_amount : 0);
+    if (total <= 0) {
+      total = paid + coupon;
+      if (discount > 0 && discount < 10) {
+        total = total / (discount / 10.0);
+      }
+      record.total_amount = parseFloat(total.toFixed(1));
     }
-    record.total_amount = parseFloat(total.toFixed(1));
+    let baseAmt = total;
+    if (discount > 0 && discount < 10) {
+      baseAmt = total * (discount / 10.0);
+    }
+    record.coupon = Math.max(0, parseFloat((baseAmt - paid).toFixed(1)));
     if (price > 0 && total > 0) {
       record.liters = parseFloat((total / price).toFixed(2));
     }

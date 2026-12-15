@@ -1115,7 +1115,8 @@ function onEditProvinceChange() {
 
     // 智能联动实付金额与加注升数
     const coupon = Number(editingRecord.value.coupon) || 0;
-    const total = (Number(editingRecord.value.actual_paid) || 0) + coupon;
+    // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
+    const total = Number(editingRecord.value.total_amount) || ((Number(editingRecord.value.actual_paid) || 0) + coupon);
     if (editingRecord.value.price > 0 && total > 0) {
       editingRecord.value.liters = Math.round((total / editingRecord.value.price) * 100) / 100;
     }
@@ -1128,7 +1129,8 @@ function onEditFuelTypeChange() {
 
 function onEditPaidChange() {
   const coupon = Number(editingRecord.value.coupon) || 0;
-  const total = (Number(editingRecord.value.actual_paid) || 0) + coupon;
+  // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
+  const total = Number(editingRecord.value.total_amount) || ((Number(editingRecord.value.actual_paid) || 0) + coupon);
   if (editingRecord.value.price > 0 && total > 0) {
     editingRecord.value.liters = Math.round((total / editingRecord.value.price) * 100) / 100;
   }
@@ -1144,7 +1146,8 @@ function onEditLitersChange() {
 
 function onEditPriceChange() {
   const coupon = Number(editingRecord.value.coupon) || 0;
-  const total = (Number(editingRecord.value.actual_paid) || 0) + coupon;
+  // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
+  const total = Number(editingRecord.value.total_amount) || ((Number(editingRecord.value.actual_paid) || 0) + coupon);
   if (editingRecord.value.price > 0 && total > 0) {
     editingRecord.value.liters = Math.round((total / editingRecord.value.price) * 100) / 100;
   }
@@ -1285,7 +1288,8 @@ function onNewProvinceChange() {
     else newRecord.value.price = pData.p92 || 7.55;
 
     if (newRecord.value.price > 0) {
-      const total = (Number(newRecord.value.actual_paid) || 0) + (Number(newRecord.value.coupon) || 0);
+      // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
+      const total = Number(newRecord.value.total_amount) || ((Number(newRecord.value.actual_paid) || 0) + (Number(newRecord.value.coupon) || 0));
       if (total > 0) {
         newRecord.value.liters = Math.round((total / newRecord.value.price) * 100) / 100;
       }
@@ -1299,7 +1303,8 @@ function onNewFuelTypeChange() {
 
 function onNewPaidChange() {
   const coupon = Number(newRecord.value.coupon) || 0;
-  const total = (Number(newRecord.value.actual_paid) || 0) + coupon;
+  // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
+  const total = Number(newRecord.value.total_amount) || ((Number(newRecord.value.actual_paid) || 0) + coupon);
   if (newRecord.value.price > 0 && total > 0) {
     newRecord.value.liters = Math.round((total / newRecord.value.price) * 100) / 100;
   }
@@ -1315,7 +1320,8 @@ function onNewLitersChange() {
 
 function onNewPriceChange() {
   const coupon = Number(newRecord.value.coupon) || 0;
-  const total = (Number(newRecord.value.actual_paid) || 0) + coupon;
+  // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
+  const total = Number(newRecord.value.total_amount) || ((Number(newRecord.value.actual_paid) || 0) + coupon);
   if (newRecord.value.price > 0 && total > 0) {
     newRecord.value.liters = Math.round((total / newRecord.value.price) * 100) / 100;
   }
