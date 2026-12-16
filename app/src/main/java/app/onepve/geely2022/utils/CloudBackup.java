@@ -25,9 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.crypto.Cipher;
-import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
@@ -37,11 +35,10 @@ import javax.crypto.spec.SecretKeySpec;
  *  1. 地址：完整车架号 + 固定盐 → SHA-256。车架号本身不上传，云端只见到一串哈希。
  *     读不到真实完整车架号时直接禁用云备份 —— 绝不用硬件码、芯片序列号之类的
  *     兜底值，否则两台不同车会算出同一个地址、互相覆盖备份。
- *  2. 密钥：车主口令经 PBKDF2（10 万轮）派生出主密钥，再拆成两把：
- *       加密密钥 —— 只留在车机本地，用来把台账加密成密文；
- *       登录凭证 —— 传给云端当「密码」，云端只存它的 SHA-256。
- *     口令本身既不上传、也不落盘；云端既不知道口令，也解不开密文。
- *  3. 限速：云端对同一台车连错 5 次锁 15 分钟。
+ *  2. 加密钥匙：由车架号哈希直接派生（SHA-256），车机与网页下载页都能算出来，
+ *     所以换车后从网页把台账解密下载、拷到新车导入即可。云端拿不到车架号原文。
+ *  3. 口令：只当「下载门」，4～8 位。云端只存它的 SHA-256，不存明文；
+ *     车机本地存一份，方便车主查看 / 重设。口令错 5 次云端锁 1 小时。
  */
 public class CloudBackup {
     private static final String TAG = "FuelCloud";
@@ -53,11 +50,12 @@ public class CloudBackup {
             + "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
     private static final String SALT = "onepve-fuel-cloud-v1";
-    private static final int PBKDF2_ROUNDS = 100000;
-    private static final int KEY_BITS = 256;
-    private static final int MIN_PASS_LEN = 6;
+    private static final int MIN_PASS_LEN = 4;
+    private static final int MAX_PASS_LEN = 8;
+    /** 当前备份格式；旧版（FUELBK1 / 口令派生钥匙）需要重新设一次口令升级 */
+    private static final String FMT = "2";
 
-    private static final byte[] MAGIC = "FUELBK1".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] MAGIC = "FUELBK2".getBytes(StandardCharsets.US_ASCII);
     private static final int IV_LEN = 12;
     private static final int GCM_TAG_BITS = 128;
 
@@ -96,18 +94,19 @@ public class CloudBackup {
         return sha256Hex(SALT + ":" + vin);
     }
 
-    private static byte[] masterKey(char[] pass, String hash) throws Exception {
-        SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
-        PBEKeySpec spec = new PBEKeySpec(pass,
-                (SALT + ":" + hash + ":mk").getBytes(StandardCharsets.UTF_8), PBKDF2_ROUNDS, KEY_BITS);
-        return factory.generateSecret(spec).getEncoded();
+    /** 加密钥匙：只看车架号哈希，网页下载页用同样的算法（SHA-256(SALT + ":enc:" + h)） */
+    private static byte[] encKey(String hash) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        md.update((SALT + ":enc:" + hash).getBytes(StandardCharsets.UTF_8));
+        return md.digest();
     }
 
-    private static byte[] subKey(byte[] master, String label) throws Exception {
-        MessageDigest md = MessageDigest.getInstance("SHA-256");
-        md.update(master);
-        md.update(label.getBytes(StandardCharsets.UTF_8));
-        return md.digest();
+    private static boolean passOk(String pass) {
+        return pass != null && pass.length() >= MIN_PASS_LEN && pass.length() <= MAX_PASS_LEN;
+    }
+
+    private static String passErrMsg() {
+        return "备份口令要 " + MIN_PASS_LEN + "～" + MAX_PASS_LEN + " 位";
     }
 
     private static String sha256Hex(String text) {
@@ -189,6 +188,10 @@ public class CloudBackup {
             ret.put("enabled", prefs(ctx).getBoolean("enabled", false));
             ret.put("last_sync", prefs(ctx).getString("last_sync", ""));
             ret.put("pending", prefs(ctx).getBoolean("dirty", false));
+            ret.put("has_pass", !prefs(ctx).getString("auth", "").isEmpty());
+            // 旧版云备份（口令派生的钥匙）：需要重新设一次口令升级到新版
+            ret.put("legacy", !prefs(ctx).getString("auth", "").isEmpty()
+                    && !FMT.equals(prefs(ctx).getString("fmt", "")));
         } catch (Throwable t) {
             try { ret.put("ok", false); } catch (Throwable ignored) {}
         }
@@ -216,6 +219,7 @@ public class CloudBackup {
                     ret.put("updated_at", o.optString("updatedAt", ""));
                     ret.put("app_version", o.optString("appVersion", ""));
                     ret.put("size", o.optLong("size", 0));
+                    ret.put("v", o.optString("v", "1"));
                     if (code != 200) ret.put("msg", "查询云端备份失败（" + code + "）");
                 }
             } catch (Throwable t) {
@@ -245,22 +249,21 @@ public class CloudBackup {
                     cb.onResult(ret.toString());
                     return;
                 }
-                if (pass == null || pass.length() < MIN_PASS_LEN) {
+                if (!passOk(pass)) {
                     ret.put("ok", false);
-                    ret.put("msg", "备份口令至少 " + MIN_PASS_LEN + " 位");
+                    ret.put("msg", passErrMsg());
                     cb.onResult(ret.toString());
                     return;
                 }
 
-                byte[] mk = masterKey(pass.toCharArray(), h);
-                String auth = toHex(subKey(mk, "auth"));
-                byte[] ek = subKey(mk, "enc");
+                String auth = pass;
+                byte[] ek = encKey(h);
 
-                // 云端已有备份时，必须是本机凭证才允许覆盖
+                // 云端已有新版备份时，必须是本机口令才允许覆盖；旧版（v=1）允许升级覆盖
                 HttpURLConnection checkConn = open("/fuel/check?h=" + h, "GET");
                 if (checkConn.getResponseCode() == 200) {
                     JSONObject o = new JSONObject(new String(readAll(checkConn.getInputStream()), StandardCharsets.UTF_8));
-                    if (o.optBoolean("exists", false)) {
+                    if (o.optBoolean("exists", false) && "2".equals(o.optString("v", "1"))) {
                         String localAuth = prefs(ctx).getString("auth", "");
                         if (localAuth.isEmpty() || !localAuth.equals(auth)) {
                             ret.put("ok", false);
@@ -284,7 +287,7 @@ public class CloudBackup {
                 if (code != 200) {
                     ret.put("ok", false);
                     ret.put("msg", code == 401 ? "口令与云端已有的备份对不上"
-                            : code == 429 ? "尝试太频繁，已被暂时锁定，请 15 分钟后再试"
+                            : code == 429 ? "口令试错太频繁，已被锁定，请 1 小时后再试"
                             : "上传云端失败（" + code + "）");
                     cb.onResult(ret.toString());
                     return;
@@ -320,7 +323,6 @@ public class CloudBackup {
             }
             try {
                 String auth = prefs(ctx).getString("auth", "");
-                String ekB64 = prefs(ctx).getString("ek", "");
                 String h = vehicleHash(ctx);
                 if (h.isEmpty()) {
                     ret.put("ok", false);
@@ -329,7 +331,7 @@ public class CloudBackup {
                     cb.onResult(ret.toString());
                     return;
                 }
-                if (auth.isEmpty() || ekB64.isEmpty()) {
+                if (auth.isEmpty()) {
                     ret.put("ok", false);
                     ret.put("msg", "还没设置备份口令");
                     cb.onResult(ret.toString());
@@ -342,10 +344,11 @@ public class CloudBackup {
                     cb.onResult(ret.toString());
                     return;
                 }
-                byte[] blob = encrypt(json.getBytes(StandardCharsets.UTF_8), Base64.decode(ekB64, Base64.NO_WRAP));
+                byte[] ek = encKey(h);
+                byte[] blob = encrypt(json.getBytes(StandardCharsets.UTF_8), ek);
                 int code = uploadSync(ctx, h, auth, blob);
                 if (code == 200) {
-                    saveKeys(ctx, auth, Base64.decode(ekB64, Base64.NO_WRAP), sha256Hex(json));
+                    saveKeys(ctx, auth, ek, sha256Hex(json));
                     clearDirty(ctx);
                     ret.put("ok", true);
                     ret.put("size", blob.length);
@@ -353,7 +356,7 @@ public class CloudBackup {
                 } else {
                     ret.put("ok", false);
                     ret.put("msg", code == 401 ? "口令与云端备份对不上，请重新设置口令"
-                            : code == 429 ? "尝试太频繁，已被暂时锁定，请 15 分钟后再试"
+                            : code == 429 ? "口令试错太频繁，已被锁定，请 1 小时后再试"
                             : "上传云端失败（" + code + "）");
                 }
             } catch (Throwable t) {
@@ -385,16 +388,15 @@ public class CloudBackup {
                     cb.onResult(ret.toString());
                     return;
                 }
-                if (pass == null || pass.length() < MIN_PASS_LEN) {
+                if (!passOk(pass)) {
                     ret.put("ok", false);
-                    ret.put("msg", "备份口令至少 " + MIN_PASS_LEN + " 位");
+                    ret.put("msg", passErrMsg());
                     cb.onResult(ret.toString());
                     return;
                 }
 
-                byte[] mk = masterKey(pass.toCharArray(), h);
-                String auth = toHex(subKey(mk, "auth"));
-                byte[] ek = subKey(mk, "enc");
+                String auth = pass;
+                byte[] ek = encKey(h);
 
                 HttpURLConnection conn = open("/fuel/download?h=" + h, "GET");
                 conn.setRequestProperty("X-Auth", auth);
@@ -407,7 +409,7 @@ public class CloudBackup {
                 }
                 if (code == 429) {
                     ret.put("ok", false);
-                    ret.put("msg", "口令试错太频繁，已被暂时锁定，请 15 分钟后再试");
+                    ret.put("msg", "口令试错太频繁，已被锁定，请 1 小时后再试");
                     cb.onResult(ret.toString());
                     return;
                 }
@@ -456,12 +458,136 @@ public class CloudBackup {
         }).start();
     }
 
+    /** 查看本机保存的备份口令（只给本机车主看，不联网） */
+    public static String revealPassword(Context ctx) {
+        JSONObject ret = new JSONObject();
+        try {
+            String pass = prefs(ctx).getString("auth", "");
+            ret.put("ok", !pass.isEmpty());
+            ret.put("pass", pass);
+            if (pass.isEmpty()) ret.put("msg", "还没设置备份口令");
+        } catch (Throwable t) {
+            try { ret.put("ok", false); } catch (Throwable ignored) {}
+        }
+        return ret.toString();
+    }
+
+    /** 重设口令：只换下载门的口令，云端密文与内容一字不动 */
+    public static void changePassword(Context ctx, String newPass, Callback cb) {
+        new Thread(() -> {
+            JSONObject ret = new JSONObject();
+            try {
+                String h = vehicleHash(ctx);
+                if (h.isEmpty()) {
+                    ret.put("ok", false);
+                    ret.put("code", "no_vin");
+                    ret.put("msg", "这台车机读不到完整车架号，无法使用云备份");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                if (!passOk(newPass)) {
+                    ret.put("ok", false);
+                    ret.put("msg", passErrMsg());
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                String old = prefs(ctx).getString("auth", "");
+                if (old.isEmpty()) {
+                    ret.put("ok", false);
+                    ret.put("msg", "还没设置备份口令");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                HttpURLConnection conn = open("/fuel/rekey?h=" + h, "POST");
+                conn.setDoOutput(true);
+                conn.setRequestProperty("X-Auth", old);
+                conn.setRequestProperty("X-New-Auth", newPass);
+                conn.getOutputStream().close();
+                int code = conn.getResponseCode();
+                readAll(code < 400 ? conn.getInputStream() : conn.getErrorStream());
+                if (code == 200) {
+                    prefs(ctx).edit().putString("auth", newPass).apply();
+                    ret.put("ok", true);
+                    ret.put("msg", "口令已重设");
+                } else {
+                    ret.put("ok", false);
+                    ret.put("msg", code == 401 ? "云端没有这台车的备份，或口令已失效"
+                            : code == 429 ? "口令试错太频繁，已被锁定，请 1 小时后再试"
+                            : code == 404 ? "云端没有这台车的备份"
+                            : "重设口令失败（" + code + "）");
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "changePassword 失败", t);
+                try {
+                    ret.put("ok", false);
+                    ret.put("msg", "重设口令失败，请检查车机网络");
+                } catch (Throwable ignored) {}
+            }
+            cb.onResult(ret.toString());
+        }).start();
+    }
+
+    /** 删除云端备份（车主自己选，本机配置一起清掉） */
+    public static void deleteCloud(Context ctx, String pass, Callback cb) {
+        new Thread(() -> {
+            JSONObject ret = new JSONObject();
+            try {
+                String h = vehicleHash(ctx);
+                if (h.isEmpty()) {
+                    ret.put("ok", false);
+                    ret.put("code", "no_vin");
+                    ret.put("msg", "这台车机读不到完整车架号");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                String use = (pass == null || pass.isEmpty()) ? prefs(ctx).getString("auth", "") : pass;
+                if (!passOk(use)) {
+                    ret.put("ok", false);
+                    ret.put("msg", "请输入 4～8 位备份口令再删除");
+                    cb.onResult(ret.toString());
+                    return;
+                }
+                HttpURLConnection conn = open("/fuel/delete?h=" + h, "POST");
+                conn.setDoOutput(true);
+                conn.setRequestProperty("X-Auth", use);
+                conn.getOutputStream().close();
+                int code = conn.getResponseCode();
+                readAll(code < 400 ? conn.getInputStream() : conn.getErrorStream());
+                if (code == 200) {
+                    prefs(ctx).edit()
+                            .remove("auth").remove("ek").remove("fingerprint")
+                            .remove("dirty").remove("dirty_since").remove("fmt")
+                            .putBoolean("enabled", false)
+                            .apply();
+                    synchronized (CloudBackup.class) {
+                        if (idleTask != null) idleTask.cancel(false);
+                        idleTask = null;
+                    }
+                    ret.put("ok", true);
+                    ret.put("msg", "云端备份已删除");
+                    AppLogger.i("行程油耗", "云端备份已删除（车主主动）");
+                } else {
+                    ret.put("ok", false);
+                    ret.put("msg", code == 401 ? "备份口令不对，无法删除"
+                            : code == 429 ? "口令试错太频繁，已被锁定，请 1 小时后再试"
+                            : "删除云端备份失败（" + code + "）");
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "deleteCloud 失败", t);
+                try {
+                    ret.put("ok", false);
+                    ret.put("msg", "删除云端备份失败，请检查车机网络");
+                } catch (Throwable ignored) {}
+            }
+            cb.onResult(ret.toString());
+        }).start();
+    }
+
     /** 关闭云备份（只停本机自动同步，云端已有的备份不动） */
     public static void disable(Context ctx) {
         prefs(ctx).edit()
-                .remove("auth").remove("ek").remove("fingerprint")
-                .remove("dirty").remove("dirty_since")
                 .putBoolean("enabled", false)
+                .remove("dirty").remove("dirty_since")
                 .apply();
         synchronized (CloudBackup.class) {
             if (idleTask != null) idleTask.cancel(false);
@@ -527,8 +653,7 @@ public class CloudBackup {
             if (!prefs(ctx).getBoolean("enabled", false)) return;
             if (!prefs(ctx).getBoolean("dirty", false)) return;
             String auth = prefs(ctx).getString("auth", "");
-            String ekB64 = prefs(ctx).getString("ek", "");
-            if (auth.isEmpty() || ekB64.isEmpty()) return;
+            if (auth.isEmpty()) return;
             String h = vehicleHash(ctx);
             if (h.isEmpty()) return;
             String json = FuelManager.buildBackupJson(ctx);
@@ -538,10 +663,11 @@ public class CloudBackup {
                 clearDirty(ctx);
                 return;
             }
-            byte[] blob = encrypt(json.getBytes(StandardCharsets.UTF_8), Base64.decode(ekB64, Base64.NO_WRAP));
+            byte[] ek = encKey(h);
+            byte[] blob = encrypt(json.getBytes(StandardCharsets.UTF_8), ek);
             int code = uploadSync(ctx, h, auth, blob);
             if (code == 200) {
-                saveKeys(ctx, auth, Base64.decode(ekB64, Base64.NO_WRAP), fp);
+                saveKeys(ctx, auth, ek, fp);
                 clearDirty(ctx);
                 AppLogger.diag("行程油耗", "台账已自动同步到云端（" + reason + "，" + blob.length + " 字节）");
             } else {
@@ -583,12 +709,8 @@ public class CloudBackup {
                 .putString("last_sync", new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
                         .format(new java.util.Date()))
                 .putBoolean("enabled", true)
+                .putString("fmt", FMT)
                 .apply();
     }
 
-    private static String toHex(byte[] data) {
-        StringBuilder sb = new StringBuilder();
-        for (byte b : data) sb.append(String.format(Locale.US, "%02x", b));
-        return sb.toString();
-    }
 }

@@ -2459,7 +2459,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         }
 
         // ═══ 加油台账云备份（车主 2026-12-10 要求：车机恢复出厂后重装助手即可找回台账）═══
-        // 云端只存密文，口令既不上传也不落盘；网络动作全走后台线程，结果回传前端。
+        // 云端只存密文；口令只当下载门（4～8 位），本机存一份便于查看/重设；网络动作全走后台线程。
         @JavascriptInterface
         public String getFuelCloudStatus() {
             return safeCall("{\"ok\":false,\"vin_ok\":false,\"configured\":false,\"enabled\":false}",
@@ -2484,6 +2484,18 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         @JavascriptInterface
         public void disableFuelCloud() {
             CloudBackup.disable(MainActivity.this);
+        }
+        @JavascriptInterface
+        public String revealFuelCloudPass() {
+            return safeCall("{\"ok\":false,\"pass\":\"\"}", () -> CloudBackup.revealPassword(MainActivity.this));
+        }
+        @JavascriptInterface
+        public void changeFuelCloudPass(String newPass) {
+            CloudBackup.changePassword(MainActivity.this, newPass, json -> notifyWeb("onFuelCloudRekeyed", json));
+        }
+        @JavascriptInterface
+        public void deleteFuelCloud(String pass) {
+            CloudBackup.deleteCloud(MainActivity.this, pass, json -> notifyWeb("onFuelCloudDeleted", json));
         }
 
         /** 云端异步结果回传前端（统一切回主线程） */

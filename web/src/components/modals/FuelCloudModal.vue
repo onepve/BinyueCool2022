@@ -24,16 +24,20 @@
           <div class="flex items-center space-x-3.5">
             <span
               class="w-3.5 h-3.5 rounded-full shrink-0"
-              :class="store.fuelCloud.configured ? 'bg-car-accent' : 'bg-car-sub'"
+              :class="(store.fuelCloud.configured && store.fuelCloud.enabled) ? 'bg-car-accent' : 'bg-car-sub'"
             ></span>
             <div class="flex flex-col">
-              <span class="text-[17.5px] font-black text-car-text">
-                {{ store.fuelCloud.configured ? '云备份已开启' : '云备份还没开启' }}
-              </span>
+              <span class="text-[17.5px] font-black text-car-text">{{ statusTitle }}</span>
               <span class="text-[14px] text-car-sub font-bold mt-0.5">
-                <template v-if="store.fuelCloud.configured">
+                <template v-if="store.fuelCloud.legacy">
+                  云端是旧版备份，请重设一次口令，台账会自动按新格式重新上传
+                </template>
+                <template v-else-if="store.fuelCloud.configured && store.fuelCloud.enabled">
                   记一笔、改一笔、删一笔之后都会自动同步
                   <template v-if="store.fuelCloud.lastSync"> · 上次同步 {{ store.fuelCloud.lastSync }}</template>
+                </template>
+                <template v-else-if="store.fuelCloud.configured">
+                  云端备份还在（{{ store.fuelCloud.cloudUpdatedAt || '时间未知' }}），重新开启即可继续自动同步
                 </template>
                 <template v-else-if="store.fuelCloud.cloudExists">
                   云端有一份备份（{{ store.fuelCloud.cloudUpdatedAt || '时间未知' }}），输入口令即可找回
@@ -52,7 +56,7 @@
         </div>
 
         <!-- 已开启：三个动作 -->
-        <div v-if="store.fuelCloud.configured" class="grid grid-cols-3 gap-3">
+        <div v-if="store.fuelCloud.configured && store.fuelCloud.enabled" class="grid grid-cols-3 gap-3">
           <button
             @click="onUploadNow"
             :disabled="store.fuelCloud.busy"
@@ -76,28 +80,108 @@
           </button>
         </div>
 
-        <!-- 还没设置口令：开启面板 -->
-        <div v-else class="bg-car-item border border-car-border rounded-2xl p-5 flex flex-col space-y-4">
+        <!-- 已关闭：重新开启 + 删除云端备份（并排，防误删要二次确认） -->
+        <div v-else-if="store.fuelCloud.configured && !store.fuelCloud.enabled && !store.fuelCloud.legacy" class="grid grid-cols-2 gap-3">
+          <button
+            @click="onUploadNow"
+            :disabled="store.fuelCloud.busy"
+            class="min-h-[64px] px-4 rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[16px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm disabled:opacity-50"
+          >
+            {{ store.fuelCloud.busyKind === 'upload' ? '开启中…' : '重新开启云备份' }}
+          </button>
+          <button
+            @click="onDeleteCloud"
+            :disabled="store.fuelCloud.busy"
+            class="min-h-[64px] px-4 rounded-2xl bg-car-card border-2 border-rose-500/50 text-rose-400 font-black text-[16px] cursor-pointer hover:bg-rose-500/15 shadow-sm disabled:opacity-50"
+          >
+            {{ store.fuelCloud.busyKind === 'delete' ? '删除中…' : '删除云端备份' }}
+          </button>
+        </div>
+
+        <!-- 口令卡片：查看 / 重设 -->
+        <div
+          v-if="store.fuelCloud.configured && !store.fuelCloud.legacy"
+          class="bg-car-item border border-car-border rounded-2xl p-4 flex items-center justify-between"
+        >
+          <div class="flex items-center space-x-3">
+            <span class="text-[14px] font-black text-car-sub">备份口令</span>
+            <span class="text-[20px] font-mono font-black text-car-text tracking-widest">{{ passShown ? shownPass : '••••' }}</span>
+            <button
+              @click="togglePass"
+              class="min-h-[50px] px-3 rounded-xl border border-car-border bg-car-card text-car-sub hover:text-car-text hover:border-car-accent text-[13px] font-bold cursor-pointer"
+            >{{ passShown ? '隐藏' : '显示' }}</button>
+          </div>
+          <button
+            @click="toggleRekey"
+            class="min-h-[50px] px-4 rounded-xl border-2 border-car-border bg-car-card text-car-text hover:border-car-accent text-[14px] font-black cursor-pointer"
+          >重设口令</button>
+        </div>
+
+        <!-- 重设口令面板 -->
+        <div
+          v-if="showRekey"
+          class="bg-car-card border-2 border-car-border rounded-2xl p-5 flex flex-col space-y-4"
+        >
+          <div class="flex flex-col space-y-1.5">
+            <span class="text-[16px] font-black text-car-text">重设备份口令</span>
+            <span class="text-[14px] text-car-sub font-bold leading-relaxed">
+              只换下载口令，云端那份台账不动，也不用重新上传。
+            </span>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="flex flex-col space-y-1.5">
+              <span class="text-[13.5px] text-car-sub font-bold">新口令（4～8 位）</span>
+              <input
+                v-model="newPass1"
+                type="password"
+                maxlength="8"
+                placeholder="4～8 位"
+                class="h-[52px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text font-bold text-[16px] focus:border-car-accent outline-none"
+              />
+            </div>
+            <div class="flex flex-col space-y-1.5">
+              <span class="text-[13.5px] text-car-sub font-bold">再输一遍确认</span>
+              <input
+                v-model="newPass2"
+                type="password"
+                maxlength="8"
+                placeholder="请再输一遍"
+                class="h-[52px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text font-bold text-[16px] focus:border-car-accent outline-none"
+              />
+            </div>
+          </div>
+          <button
+            @click="onRekey"
+            :disabled="store.fuelCloud.busy"
+            class="min-h-[56px] w-full rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[16px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm disabled:opacity-50"
+          >
+            {{ store.fuelCloud.busyKind === 'rekey' ? '重设中…' : '确认重设口令' }}
+          </button>
+        </div>
+
+        <!-- 还没设置口令（或旧版需升级）：开启面板 -->
+        <div v-if="!store.fuelCloud.configured || store.fuelCloud.legacy" class="bg-car-item border border-car-border rounded-2xl p-5 flex flex-col space-y-4">
           <div class="flex flex-col space-y-2">
-            <span class="text-[16px] font-black text-car-text">开启前请先看清楚</span>
+            <span class="text-[16px] font-black text-car-text">{{ store.fuelCloud.legacy ? '升级云备份：请设一个新口令' : '开启前请先看清楚' }}</span>
             <span class="text-[14px] text-car-sub font-bold leading-relaxed">
               账本会先在这台车机上加密，再传到云端。服务器上存的是一堆乱码，谁也看不懂您的加油记录。
             </span>
             <span class="text-[14px] text-car-sub font-bold leading-relaxed">
-              备份口令只有您自己知道：助手不会把它存在车上，也不会传给服务器。
+              口令只是下载时用的一把门钥匙，4～8 位就行，不用搞得太复杂；本机会存一份，忘了可以点「显示」看一眼。
             </span>
-            <span class="text-[14.5px] font-black text-car-text leading-relaxed">
-              忘了口令，云端那份备份就再也打不开了，请一定记牢。
+            <span class="text-[14px] text-car-sub font-bold leading-relaxed">
+              换车也不用愁：在日志网页用旧车架号和口令把台账解密下载，拷到新车上导入就行。
             </span>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
             <div class="flex flex-col space-y-1.5">
-              <span class="text-[13.5px] text-car-sub font-bold">设置备份口令（至少 6 位）</span>
+              <span class="text-[13.5px] text-car-sub font-bold">设置备份口令（4～8 位）</span>
               <input
                 v-model="pass1"
                 type="password"
-                placeholder="请输入口令"
+                maxlength="8"
+                placeholder="4～8 位"
                 class="h-[52px] px-4 rounded-xl bg-car-card border-2 border-car-border text-car-text font-bold text-[16px] focus:border-car-accent outline-none"
               />
             </div>
@@ -106,6 +190,7 @@
               <input
                 v-model="pass2"
                 type="password"
+                maxlength="8"
                 placeholder="请再输一遍"
                 class="h-[52px] px-4 rounded-xl bg-car-card border-2 border-car-border text-car-text font-bold text-[16px] focus:border-car-accent outline-none"
               />
@@ -138,7 +223,8 @@
               <input
                 v-model="restorePass"
                 type="password"
-                placeholder="请输入备份口令"
+                maxlength="8"
+                placeholder="请输入 4～8 位备份口令"
                 class="h-[52px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text font-bold text-[16px] focus:border-car-accent outline-none"
               />
             </div>
@@ -150,8 +236,9 @@
               {{ store.fuelCloud.busyKind === 'restore' ? '恢复中…' : '开始恢复' }}
             </button>
           </div>
-          <span class="text-[13px] text-car-sub font-bold">
-            口令连错 5 次会被暂时锁定 15 分钟，这是为了防止有人乱试您的备份。
+          <span class="text-[13px] text-car-sub font-bold leading-relaxed">
+            想不起口令：如果本机还开着云备份，关掉这个面板点「显示」就能看到；如果车机恢复出厂了，口令想不起来就只能请本机重设后重新上传。
+            口令连错 5 次会被锁定 1 小时。
           </span>
         </div>
       </template>
@@ -172,7 +259,7 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import ModalWrapper from './ModalWrapper.vue';
 import {
   store,
@@ -184,13 +271,32 @@ import {
   setupFuelCloud,
   uploadFuelCloud,
   restoreFuelCloud,
-  disableFuelCloud
+  disableFuelCloud,
+  revealFuelCloudPass,
+  changeFuelCloudPass,
+  deleteFuelCloud
 } from '../../store';
 
 const pass1 = ref('');
 const pass2 = ref('');
 const restorePass = ref('');
+const newPass1 = ref('');
+const newPass2 = ref('');
 const showRestore = ref(false);
+const showRekey = ref(false);
+const passShown = ref(false);
+const shownPass = ref('');
+
+const statusTitle = computed(() => {
+  if (store.fuelCloud.legacy) return '云备份需要升级';
+  if (store.fuelCloud.configured && store.fuelCloud.enabled) return '云备份已开启';
+  if (store.fuelCloud.configured) return '云备份已关闭';
+  return '云备份还没开启';
+});
+
+function passOk(p) {
+  return typeof p === 'string' && p.length >= 4 && p.length <= 8;
+}
 
 function refreshAll() {
   refreshFuelCloudStatus();
@@ -204,6 +310,10 @@ watch(
       pass1.value = '';
       pass2.value = '';
       restorePass.value = '';
+      newPass1.value = '';
+      newPass2.value = '';
+      passShown.value = false;
+      showRekey.value = false;
       // 云端有备份但本机没口令 → 是重装过的车，直接把恢复面板摊开
       showRestore.value = store.fuelCloud.cloudExists && !store.fuelCloud.configured;
       refreshAll();
@@ -223,9 +333,29 @@ function toggleRestore() {
   showRestore.value = !showRestore.value;
 }
 
+function toggleRekey() {
+  showRekey.value = !showRekey.value;
+  newPass1.value = '';
+  newPass2.value = '';
+}
+
+function togglePass() {
+  if (passShown.value) {
+    passShown.value = false;
+    return;
+  }
+  const p = revealFuelCloudPass();
+  if (!p) {
+    showToast('本机没有存着口令', 'info');
+    return;
+  }
+  shownPass.value = p;
+  passShown.value = true;
+}
+
 function onSetup() {
-  if (pass1.value.length < 6) {
-    showToast('备份口令至少 6 位', 'danger');
+  if (!passOk(pass1.value)) {
+    showToast('备份口令要 4～8 位', 'danger');
     return;
   }
   if (pass1.value !== pass2.value) {
@@ -240,13 +370,32 @@ function onSetup() {
   }
 }
 
+function onRekey() {
+  if (!passOk(newPass1.value)) {
+    showToast('新口令要 4～8 位', 'danger');
+    return;
+  }
+  if (newPass1.value !== newPass2.value) {
+    showToast('两遍口令不一样，请重新输入', 'danger');
+    return;
+  }
+  const ok = changeFuelCloudPass(newPass1.value);
+  if (!ok) showToast('上一个操作还没完成，请稍等', 'info');
+  else {
+    newPass1.value = '';
+    newPass2.value = '';
+    showRekey.value = false;
+    passShown.value = false;
+  }
+}
+
 function onUploadNow() {
   if (!uploadFuelCloud()) showToast('上一个操作还没完成，请稍等', 'info');
 }
 
 function onRestore() {
-  if (restorePass.value.length < 6) {
-    showToast('备份口令至少 6 位', 'danger');
+  if (!passOk(restorePass.value)) {
+    showToast('备份口令要 4～8 位', 'danger');
     return;
   }
   const pass = restorePass.value;
@@ -272,6 +421,28 @@ function onDisable() {
     onConfirm: () => {
       disableFuelCloud();
       showRestore.value = false;
+    }
+  });
+}
+
+function onDeleteCloud() {
+  openModal('confirm', {
+    title: '确认删除云端备份？',
+    desc: '会把这台车在云端的备份彻底删掉，删了之后换车机、重装助手都找不回来了。\n车机上现有的台账不受影响。',
+    confirmText: '确认删除',
+    isDanger: true,
+    onConfirm: () => {
+      // 二次询问：删了就找不回来，必须再点一次
+      openModal('confirm', {
+        title: '最后确认：删除云端备份？',
+        desc: '删除后云端不留任何副本，无法恢复。确定要删吗？',
+        confirmText: '删除，不再保留',
+        isDanger: true,
+        onConfirm: () => {
+          const p = revealFuelCloudPass();
+          if (!deleteFuelCloud(p)) showToast('上一个操作还没完成，请稍等', 'info');
+        }
+      });
     }
   });
 }

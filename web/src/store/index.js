@@ -257,8 +257,11 @@ export const store = reactive({
     cloudExists: false,    // 云端是否有这台车的备份
     cloudUpdatedAt: '',
     cloudAppVersion: '',
+    cloudV: '1',           // 云端备份格式版本（"2" 为新版；"1" 需重设一次口令升级）
+    hasPass: false,        // 本机是否存着口令（新版才有；用于查看/删除）
+    legacy: false,         // 旧版云备份（口令派生钥匙）→ 需升级
     busy: false,           // 是否有网络动作在跑
-    busyKind: '',          // check / setup / upload / restore
+    busyKind: '',          // check / setup / upload / restore / rekey / delete
     checked: false,        // 本次打开是否已查过云端
     promptRestore: false   // 云端有备份但本机没口令 → 是重装/换机，需要提示恢复
   },
@@ -808,6 +811,8 @@ export function refreshFuelCloudStatus() {
       store.fuelCloud.configured = !!s.configured;
       store.fuelCloud.enabled = !!s.enabled;
       store.fuelCloud.lastSync = s.last_sync || '';
+      store.fuelCloud.hasPass = !!s.has_pass;
+      store.fuelCloud.legacy = !!s.legacy;
     }
     return s;
   } catch (e) {
@@ -844,7 +849,29 @@ export function restoreFuelCloud(pass) {
   return startFuelCloud('restore', 'restoreFuelCloud', String(pass || ''));
 }
 
-/** 关闭云备份（只停本机自动同步，云端已有的备份不动） */
+/** 查看本机保存的备份口令（不联网） */
+export function revealFuelCloudPass() {
+  try {
+    const raw = bridge.call('revealFuelCloudPass');
+    const r = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return (r && r.ok && r.pass) ? String(r.pass) : '';
+  } catch (e) {
+    console.error('revealFuelCloudPass error', e);
+    return '';
+  }
+}
+
+/** 重设口令（只换下载门，云端内容不动） */
+export function changeFuelCloudPass(newPass) {
+  return startFuelCloud('rekey', 'changeFuelCloudPass', String(newPass || ''));
+}
+
+/** 删除云端备份（连本机口令一起清掉） */
+export function deleteFuelCloud(pass) {
+  return startFuelCloud('delete', 'deleteFuelCloud', String(pass || ''));
+}
+
+/** 关闭云备份（只停本机自动同步，口令与云端已有的备份都保留） */
 export function disableFuelCloud() {
   bridge.call('disableFuelCloud');
   refreshFuelCloudStatus();
@@ -867,6 +894,7 @@ function applyFuelCloudResult(kind, raw) {
     store.fuelCloud.cloudExists = !!(res.ok && res.exists);
     store.fuelCloud.cloudUpdatedAt = res.ok ? (res.updated_at || '') : '';
     store.fuelCloud.cloudAppVersion = res.ok ? (res.app_version || '') : '';
+    store.fuelCloud.cloudV = res.ok ? (res.v || '1') : '1';
     // 云端有备份、本机却没有口令 —— 说明车机被恢复出厂或助手重装过，提示车主恢复
     store.fuelCloud.promptRestore = store.fuelCloud.cloudExists && !store.fuelCloud.configured;
     if (!res.ok && res.msg) showToast(res.msg, 'danger');
@@ -881,6 +909,12 @@ function applyFuelCloudResult(kind, raw) {
       showToast(res.msg || '云备份已开启', 'success');
     } else if (kind === 'upload') {
       showToast(res.msg || '已备份到云端', 'success');
+    } else if (kind === 'rekey') {
+      showToast(res.msg || '口令已重设', 'success');
+    } else if (kind === 'delete') {
+      store.fuelCloud.cloudExists = false;
+      store.fuelCloud.promptRestore = false;
+      showToast(res.msg || '云端备份已删除', 'success');
     } else if (kind === 'restore') {
       store.fuelCloud.promptRestore = false;
       loadFuelData();
@@ -899,6 +933,8 @@ if (typeof window !== 'undefined') {
   window.onFuelCloudSetup = (r) => applyFuelCloudResult('setup', r);
   window.onFuelCloudUploaded = (r) => applyFuelCloudResult('upload', r);
   window.onFuelCloudRestored = (r) => applyFuelCloudResult('restore', r);
+  window.onFuelCloudRekeyed = (r) => applyFuelCloudResult('rekey', r);
+  window.onFuelCloudDeleted = (r) => applyFuelCloudResult('delete', r);
 }
 
 export function clearFuelRecords() {
