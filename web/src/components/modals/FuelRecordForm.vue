@@ -12,8 +12,8 @@
             :class="[
               'min-h-[104px] px-4 py-2 rounded-2xl border-2 flex flex-col justify-center cursor-pointer select-none',
               activeField === 'total_amount'
-                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
-                : 'bg-car-card border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent'
+                : 'bg-car-item border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
             ]"
           >
             <span class="text-[14px] font-black text-car-sub">打算加</span>
@@ -30,8 +30,8 @@
             :class="[
               'min-h-[104px] px-4 py-2 rounded-2xl border-2 flex flex-col justify-center cursor-pointer select-none',
               activeField === 'actual_paid'
-                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
-                : 'bg-car-card border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent'
+                : 'bg-car-item border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
             ]"
           >
             <span class="text-[14px] font-black text-car-sub">实付</span>
@@ -74,8 +74,8 @@
             :class="[
               'flex-1 min-h-[64px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
               activeField === (discountMode === 'coupon' ? 'coupon' : 'discount')
-                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
-                : 'bg-car-card border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent'
+                : 'bg-car-item border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
             ]"
           >
             <div class="flex flex-col text-left">
@@ -97,8 +97,8 @@
           :class="[
             'min-h-[80px] px-4 py-2 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
             activeField === 'odo'
-              ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
-              : 'bg-car-card border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
+              ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent'
+              : 'bg-car-item border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
           ]"
         >
           <div class="flex items-center space-x-3">
@@ -133,8 +133,8 @@
             :class="[
               'min-h-[70px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
               activeField === 'liters'
-                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
-                : 'bg-car-card border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent'
+                : 'bg-car-item border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
             ]"
           >
             <div class="flex flex-col text-left">
@@ -153,8 +153,8 @@
             :class="[
               'min-h-[70px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
               activeField === 'price'
-                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
-                : 'bg-car-card border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent'
+                : 'bg-car-item border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
             ]"
           >
             <div class="flex flex-col text-left">
@@ -172,7 +172,7 @@
         <button
           type="button"
           @click="page = 'more'"
-          class="min-h-[72px] px-4 rounded-2xl border-2 border-car-border bg-car-card hover:border-car-accent flex items-center justify-between cursor-pointer"
+          class="min-h-[72px] px-4 rounded-2xl border-2 border-car-border bg-car-item hover:border-car-accent flex items-center justify-between cursor-pointer"
         >
           <span class="text-[15px] font-black text-car-text shrink-0">更多设置</span>
           <span class="text-[12.5px] text-car-sub font-bold truncate mx-3">{{ moreSummary }}</span>
