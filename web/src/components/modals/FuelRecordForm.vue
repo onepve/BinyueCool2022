@@ -103,11 +103,20 @@
         >
           <div class="flex items-center space-x-2">
             <span class="text-[15px]">📟</span>
-            <span class="text-[14px] font-black text-car-sub">里程表</span>
-            <span
-              class="text-[22px] font-mono font-black"
-              :class="activeField === 'odo' ? 'text-car-accent' : 'text-car-text'"
-            >{{ record.odo ? record.odo + ' km' : '未记录' }}</span>
+            <span class="text-[14px] font-black text-car-sub shrink-0">里程表</span>
+            <div
+              class="min-w-[190px] min-h-[48px] px-3 rounded-xl border-2 flex items-center justify-start space-x-1"
+              :class="activeField === 'odo'
+                ? 'border-car-accent bg-car-accent-bg'
+                : 'border-dashed border-car-border bg-car-item'"
+            >
+              <template v-if="record.odo">
+                <span class="text-[22px] font-mono font-black" :class="activeField === 'odo' ? 'text-car-accent' : 'text-car-text'">{{ record.odo }}</span>
+                <span class="text-[13px] font-bold text-car-sub">km</span>
+              </template>
+              <span v-else class="text-[13px] text-car-sub font-bold">点这里输入里程数</span>
+              <span v-if="activeField === 'odo'" class="text-[20px] font-black text-car-accent leading-none">|</span>
+            </div>
           </div>
           <div class="flex items-center space-x-2">
             <button
