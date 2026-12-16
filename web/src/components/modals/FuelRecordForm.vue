@@ -268,83 +268,156 @@
       </div>
     </div>
 
-    <!-- ================= 更多设置入口：六个大按钮，点进去各是一个独立小窗口 ================= -->
-    <div v-show="page === 'more'" class="p-4 flex flex-col space-y-3">
-      <div class="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          @click="page = 'station'"
-          class="min-h-[112px] px-5 rounded-2xl border-2 border-car-border bg-car-card hover:border-car-accent flex items-center justify-between cursor-pointer"
-        >
-          <span class="flex flex-col text-left space-y-1">
+    <!-- ================= 更多设置：全部就地可选，不跳转 ================= -->
+    <div v-show="page === 'more'" class="p-4 grid grid-cols-2 gap-3">
+      <!-- 左列：加油站 + 备注 -->
+      <div class="flex flex-col space-y-3">
+        <div class="p-3 rounded-2xl bg-car-card border-2 border-car-border flex flex-col space-y-2">
+          <div class="flex items-center justify-between">
             <span class="text-[14px] font-black text-car-sub">加油站</span>
-            <span class="text-[21px] font-black" :class="record.gas_station ? 'text-car-text' : 'text-car-sub'">{{ record.gas_station || '未选油站' }}</span>
-          </span>
-          <span class="text-[26px] text-car-accent font-black shrink-0">›</span>
-        </button>
+            <span class="text-[13px] font-black" :class="record.gas_station ? 'text-car-accent' : 'text-car-sub'">{{ record.gas_station || '未选油站' }}</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <button
+              v-for="st in STATIONS"
+              :key="st.name"
+              type="button"
+              @click="toggleStation(st.name)"
+              :class="[
+                'min-h-[58px] px-2 rounded-xl border-2 text-[15px] font-bold flex items-center justify-center space-x-1.5 cursor-pointer select-none',
+                record.gas_station === st.name
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
+                  : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
+              ]"
+            >
+              <img v-if="st.icon" :src="st.icon" alt="" class="w-5 h-5 object-contain rounded bg-car-item p-0.5 shrink-0" />
+              <span class="truncate">{{ st.name }}</span>
+            </button>
+          </div>
+          <span class="text-[12px] text-car-sub font-bold">默认不选；点已选中的可取消</span>
+        </div>
 
-        <button
-          type="button"
-          @click="page = 'fueltype'"
-          class="min-h-[112px] px-5 rounded-2xl border-2 border-car-border bg-car-card hover:border-car-accent flex items-center justify-between cursor-pointer"
-        >
-          <span class="flex flex-col text-left space-y-1">
-            <span class="text-[14px] font-black text-car-sub">油品</span>
-            <span class="text-[21px] font-black text-car-text font-mono">{{ record.fuel_type || '92#' }}</span>
-          </span>
-          <span class="text-[26px] text-car-accent font-black shrink-0">›</span>
-        </button>
-
-        <button
-          type="button"
-          @click="page = 'full'"
-          class="min-h-[112px] px-5 rounded-2xl border-2 border-car-border bg-car-card hover:border-car-accent flex items-center justify-between cursor-pointer"
-        >
-          <span class="flex flex-col text-left space-y-1">
-            <span class="text-[14px] font-black text-car-sub">是否加满</span>
-            <span class="text-[21px] font-black text-car-text">{{ record.is_full ? '已加满' : '没加满' }}</span>
-          </span>
-          <span class="text-[26px] text-car-accent font-black shrink-0">›</span>
-        </button>
-
-        <button
-          type="button"
-          @click="page = 'remark'"
-          class="min-h-[112px] px-5 rounded-2xl border-2 border-car-border bg-car-card hover:border-car-accent flex items-center justify-between cursor-pointer"
-        >
-          <span class="flex flex-col text-left space-y-1">
-            <span class="text-[14px] font-black text-car-sub">备注标签</span>
-            <span class="text-[21px] font-black text-car-text">已选 {{ selectedCount }} 个</span>
-          </span>
-          <span class="text-[26px] text-car-accent font-black shrink-0">›</span>
-        </button>
-
-        <button
-          type="button"
-          @click="page = 'province'"
-          class="min-h-[112px] px-5 rounded-2xl border-2 border-car-border bg-car-card hover:border-car-accent flex items-center justify-between cursor-pointer"
-        >
-          <span class="flex flex-col text-left space-y-1">
-            <span class="text-[14px] font-black text-car-sub">油价省份</span>
-            <span class="text-[21px] font-black text-car-text">{{ record.province || '未选' }}</span>
-          </span>
-          <span class="text-[26px] text-car-accent font-black shrink-0">›</span>
-        </button>
-
-        <button
-          type="button"
-          @click="page = 'defdiscount'"
-          class="min-h-[112px] px-5 rounded-2xl border-2 border-car-border bg-car-card hover:border-car-accent flex items-center justify-between cursor-pointer"
-        >
-          <span class="flex flex-col text-left space-y-1">
-            <span class="text-[14px] font-black text-car-sub">默认优惠方式</span>
-            <span class="text-[21px] font-black text-car-text">{{ defaultDiscountMode === 'discount' ? '折扣' : '满减' }}</span>
-          </span>
-          <span class="text-[26px] text-car-accent font-black shrink-0">›</span>
-        </button>
+        <div class="p-3 rounded-2xl bg-car-card border-2 border-car-border flex flex-col space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[14px] font-black text-car-sub">备注（可多选）· 已选 {{ selectedCount }} 个</span>
+            <button
+              type="button"
+              @click="page = 'tags'"
+              class="min-h-[50px] px-4 rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-[14px] font-black text-car-accent cursor-pointer"
+            >更多标签 ›</button>
+          </div>
+          <div class="grid grid-cols-4 gap-2">
+            <button
+              v-for="tag in NOTE_COMMON"
+              :key="tag"
+              type="button"
+              @click="toggleNoteTag(tag)"
+              :class="[
+                'min-h-[58px] rounded-xl border-2 text-[15px] font-bold cursor-pointer select-none',
+                isTagSelected(tag)
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
+                  : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
+              ]"
+            >{{ isTagSelected(tag) ? '✓ ' + tag : tag }}</button>
+          </div>
+        </div>
       </div>
 
-      <div class="sticky bottom-0 flex space-x-4 pt-2 pb-1" style="background: var(--bg-modal)">
+      <!-- 右列：油品 + 是否加满 + 默认优惠方式 + 油价省份 -->
+      <div class="flex flex-col space-y-3">
+        <div class="p-2.5 rounded-2xl bg-car-card border-2 border-car-border flex items-center space-x-2">
+          <span class="text-[14px] font-black text-car-sub shrink-0 w-[76px] text-left">油品</span>
+          <div class="flex space-x-2 flex-1">
+            <button
+              v-for="f in FUEL_TYPES"
+              :key="f"
+              type="button"
+              @click="pickFuelType(f)"
+              :class="[
+                'flex-1 min-h-[56px] rounded-xl border-2 font-mono text-[18px] font-black cursor-pointer select-none',
+                record.fuel_type === f
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
+                  : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
+              ]"
+            >{{ f }}</button>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded-2xl bg-car-card border-2 border-car-border flex items-center space-x-2">
+          <span class="text-[14px] font-black text-car-sub shrink-0 w-[76px] text-left">是否加满</span>
+          <div class="flex space-x-2 flex-1">
+            <button
+              type="button"
+              @click="record.is_full = true"
+              :class="[
+                'flex-1 min-h-[56px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
+                record.is_full
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
+                  : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
+              ]"
+            >已加满</button>
+            <button
+              type="button"
+              @click="record.is_full = false"
+              :class="[
+                'flex-1 min-h-[56px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
+                !record.is_full
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
+                  : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
+              ]"
+            >没加满</button>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded-2xl bg-car-card border-2 border-car-border flex items-center space-x-2">
+          <span class="text-[14px] font-black text-car-sub shrink-0 w-[76px] text-left">默认优惠</span>
+          <div class="flex space-x-2 flex-1">
+            <button
+              type="button"
+              @click="setDefaultMode('coupon')"
+              :class="[
+                'flex-1 min-h-[56px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
+                defaultDiscountMode === 'coupon'
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
+                  : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
+              ]"
+            >满减</button>
+            <button
+              type="button"
+              @click="setDefaultMode('discount')"
+              :class="[
+                'flex-1 min-h-[56px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
+                defaultDiscountMode === 'discount'
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
+                  : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
+              ]"
+            >折扣</button>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded-2xl bg-car-card border-2 border-car-border flex flex-col space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[14px] font-black text-car-sub">油价省份</span>
+            <span class="text-[13px] font-black text-car-accent">{{ record.province || '未选' }}</span>
+          </div>
+          <div class="grid grid-cols-11 gap-1.5">
+            <button
+              v-for="p in allProvinceNames"
+              :key="p"
+              type="button"
+              @click="pickProvince(p)"
+              :class="[
+                'min-h-[50px] rounded-lg border-2 text-[14px] font-black cursor-pointer select-none',
+                record.province === p
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
+                  : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
+              ]"
+            >{{ p }}</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-span-2 sticky bottom-0 flex space-x-4 pt-2 pb-1" style="background: var(--bg-modal)">
         <button
           type="button"
           @click="page = 'main'"
@@ -356,206 +429,6 @@
           :disabled="saving"
           class="flex-[2] min-h-[72px] rounded-2xl bg-car-solid text-white text-[20px] font-black cursor-pointer disabled:opacity-50"
         >保存入账</button>
-      </div>
-    </div>
-
-    <!-- ================= 加油站窗口 ================= -->
-    <div v-show="page === 'station'" class="p-4 flex flex-col space-y-3">
-      <div class="flex items-center justify-between">
-        <span class="text-[20px] font-black text-car-text">加油站</span>
-        <span class="text-[15px] font-black" :class="record.gas_station ? 'text-car-accent' : 'text-car-sub'">{{ record.gas_station || '未选油站' }}</span>
-      </div>
-      <div class="grid grid-cols-3 gap-3">
-        <button
-          v-for="st in STATIONS"
-          :key="st.name"
-          type="button"
-          @click="toggleStation(st.name); page = 'more'"
-          :class="[
-            'min-h-[100px] px-3 rounded-2xl border-2 text-[19px] font-bold flex items-center justify-center space-x-2 cursor-pointer select-none',
-            record.gas_station === st.name
-              ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
-              : 'border-car-border border-l-[5px] border-l-car-border bg-car-card text-car-text hover:border-car-accent'
-          ]"
-        >
-          <img v-if="st.icon" :src="st.icon" alt="" class="w-7 h-7 object-contain rounded bg-car-item p-0.5 shrink-0" />
-          <span>{{ st.name }}</span>
-        </button>
-      </div>
-      <span class="text-[13px] text-car-sub font-bold">默认不选；点已选中的可取消</span>
-      <div class="sticky bottom-0 pt-2 pb-1" style="background: var(--bg-modal)">
-        <button
-          type="button"
-          @click="page = 'more'"
-          class="w-full min-h-[72px] rounded-2xl border-2 border-car-border bg-car-item text-car-text text-[19px] font-black cursor-pointer"
-        >返回</button>
-      </div>
-    </div>
-
-    <!-- ================= 油品窗口 ================= -->
-    <div v-show="page === 'fueltype'" class="p-4 flex flex-col space-y-3">
-      <span class="text-[20px] font-black text-car-text">油品</span>
-      <div class="grid grid-cols-2 gap-3">
-        <button
-          v-for="f in FUEL_TYPES"
-          :key="f"
-          type="button"
-          @click="pickFuelType(f); page = 'more'"
-          :class="[
-            'min-h-[104px] rounded-2xl border-2 font-mono text-[24px] font-black cursor-pointer select-none',
-            record.fuel_type === f
-              ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-              : 'border-car-border border-l-[5px] border-l-car-border bg-car-card text-car-text hover:border-car-accent'
-          ]"
-        >{{ f }}</button>
-      </div>
-      <div class="sticky bottom-0 pt-2 pb-1" style="background: var(--bg-modal)">
-        <button
-          type="button"
-          @click="page = 'more'"
-          class="w-full min-h-[72px] rounded-2xl border-2 border-car-border bg-car-item text-car-text text-[19px] font-black cursor-pointer"
-        >返回</button>
-      </div>
-    </div>
-
-    <!-- ================= 是否加满窗口 ================= -->
-    <div v-show="page === 'full'" class="p-4 flex flex-col space-y-3">
-      <span class="text-[20px] font-black text-car-text">这次加满了吗</span>
-      <div class="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          @click="record.is_full = true; page = 'more'"
-          :class="[
-            'min-h-[104px] rounded-2xl border-2 text-[22px] font-black cursor-pointer select-none',
-            record.is_full
-              ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-              : 'border-car-border border-l-[5px] border-l-car-border bg-car-card text-car-text hover:border-car-accent'
-          ]"
-        >已加满</button>
-        <button
-          type="button"
-          @click="record.is_full = false; page = 'more'"
-          :class="[
-            'min-h-[104px] rounded-2xl border-2 text-[22px] font-black cursor-pointer select-none',
-            !record.is_full
-              ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-              : 'border-car-border border-l-[5px] border-l-car-border bg-car-card text-car-text hover:border-car-accent'
-          ]"
-        >没加满</button>
-      </div>
-      <span class="text-[13px] text-car-sub font-bold">加满那次才能用来算百公里油耗</span>
-      <div class="sticky bottom-0 pt-2 pb-1" style="background: var(--bg-modal)">
-        <button
-          type="button"
-          @click="page = 'more'"
-          class="w-full min-h-[72px] rounded-2xl border-2 border-car-border bg-car-item text-car-text text-[19px] font-black cursor-pointer"
-        >返回</button>
-      </div>
-    </div>
-
-    <!-- ================= 油价省份窗口 ================= -->
-    <div v-show="page === 'province'" class="p-4 flex flex-col space-y-3">
-      <div class="flex items-center justify-between">
-        <span class="text-[20px] font-black text-car-text">油价省份</span>
-        <span class="text-[15px] font-black text-car-accent">{{ record.province || '未选' }}</span>
-      </div>
-      <div class="grid grid-cols-6 gap-2 overflow-y-auto max-h-[460px] pr-1">
-        <button
-          v-for="p in allProvinceNames"
-          :key="p"
-          type="button"
-          @click="pickProvince(p); page = 'more'"
-          :class="[
-            'min-h-[68px] rounded-xl border-2 text-[18px] font-black cursor-pointer select-none',
-            record.province === p
-              ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-              : 'border-car-border border-l-[5px] border-l-car-border bg-car-card text-car-text hover:border-car-accent'
-          ]"
-        >{{ p }}</button>
-      </div>
-      <div class="sticky bottom-0 pt-2 pb-1" style="background: var(--bg-modal)">
-        <button
-          type="button"
-          @click="page = 'more'"
-          class="w-full min-h-[72px] rounded-2xl border-2 border-car-border bg-car-item text-car-text text-[19px] font-black cursor-pointer"
-        >返回</button>
-      </div>
-    </div>
-
-    <!-- ================= 默认优惠方式窗口 ================= -->
-    <div v-show="page === 'defdiscount'" class="p-4 flex flex-col space-y-3">
-      <span class="text-[20px] font-black text-car-text">默认优惠方式</span>
-      <span class="text-[14px] text-car-sub font-bold">每次新记账都按这里选的来，记账时仍可临时切换</span>
-      <div class="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          @click="setDefaultMode('coupon'); page = 'more'"
-          :class="[
-            'min-h-[104px] rounded-2xl border-2 text-[22px] font-black cursor-pointer select-none',
-            defaultDiscountMode === 'coupon'
-              ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-              : 'border-car-border border-l-[5px] border-l-car-border bg-car-card text-car-text hover:border-car-accent'
-          ]"
-        >满减</button>
-        <button
-          type="button"
-          @click="setDefaultMode('discount'); page = 'more'"
-          :class="[
-            'min-h-[104px] rounded-2xl border-2 text-[22px] font-black cursor-pointer select-none',
-            defaultDiscountMode === 'discount'
-              ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-              : 'border-car-border border-l-[5px] border-l-car-border bg-car-card text-car-text hover:border-car-accent'
-          ]"
-        >折扣</button>
-      </div>
-      <div class="sticky bottom-0 pt-2 pb-1" style="background: var(--bg-modal)">
-        <button
-          type="button"
-          @click="page = 'more'"
-          class="w-full min-h-[72px] rounded-2xl border-2 border-car-border bg-car-item text-car-text text-[19px] font-black cursor-pointer"
-        >返回</button>
-      </div>
-    </div>
-
-    <!-- ================= 备注标签窗口（常用 8 个） ================= -->
-    <div v-show="page === 'remark'" class="p-4 flex flex-col space-y-3">
-      <div class="flex items-center justify-between">
-        <span class="text-[20px] font-black text-car-text">备注标签</span>
-        <span class="text-[14px] text-car-sub font-bold">已选 {{ selectedCount }} 个</span>
-      </div>
-      <div class="grid grid-cols-4 gap-2.5">
-        <button
-          v-for="tag in NOTE_COMMON"
-          :key="tag"
-          type="button"
-          @click="toggleNoteTag(tag)"
-          :class="[
-            'min-h-[76px] rounded-xl border-2 text-[18px] font-bold cursor-pointer select-none',
-            isTagSelected(tag)
-              ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
-              : 'border-car-border border-l-[5px] border-l-car-border bg-car-card text-car-text hover:border-car-accent'
-          ]"
-        >{{ isTagSelected(tag) ? '✓ ' + tag : tag }}</button>
-      </div>
-      <button
-        type="button"
-        @click="page = 'tags'"
-        class="min-h-[76px] px-5 rounded-2xl border-2 border-car-border bg-car-card hover:border-car-accent flex items-center justify-between cursor-pointer"
-      >
-        <span class="text-[18px] font-black text-car-accent">更多标签</span>
-        <span class="text-[14px] text-car-sub font-bold">4 组 32 个，点进来看 ›</span>
-      </button>
-      <div class="sticky bottom-0 flex space-x-4 pt-2 pb-1" style="background: var(--bg-modal)">
-        <button
-          type="button"
-          @click="onClearNote"
-          class="flex-1 min-h-[72px] rounded-2xl border-2 border-car-border bg-car-item text-car-text text-[19px] font-black cursor-pointer"
-        >清空</button>
-        <button
-          type="button"
-          @click="page = 'more'"
-          class="flex-[2] min-h-[72px] rounded-2xl bg-car-solid text-white text-[20px] font-black cursor-pointer"
-        >完成，返回</button>
       </div>
     </div>
 
@@ -596,7 +469,7 @@
         >清空</button>
         <button
           type="button"
-          @click="page = 'remark'"
+          @click="page = 'more'"
           class="flex-[2] min-h-[72px] rounded-2xl bg-car-solid text-white text-[20px] font-black cursor-pointer"
         >完成，返回</button>
       </div>
