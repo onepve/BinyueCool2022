@@ -294,7 +294,7 @@
           <div class="flex items-center space-x-2">
             <span v-if="isPastYearView" class="text-[13px] text-car-accent font-bold">往年已汇总归档 · 仅展示年度总览</span>
             <template v-else>
-            <!-- 这里保留「导出备份 / 导入恢复」，不放显式批量删除按钮。
+            <!-- 这里保留「手动备份 / 手动恢复」，不放显式批量删除按钮。
                  清空入口改走长按（v1.8.32.13）：车主要求「功能可以不用但不能没有」。 -->
             <button type="button"
               @click="openModal('fuelDefaults')"
@@ -748,7 +748,7 @@ function startLongPressAll() {
     }
     openModal('confirm', {
       title: '清空今年的全部流水？',
-      desc: `将删除今年全部 ${total} 笔加油记录，往年归档不受影响。此操作删完就找不回来了，建议先「导出备份」留一份。`,
+      desc: `将删除今年全部 ${total} 笔加油记录，往年归档不受影响。此操作删完就找不回来了，建议先「手动备份」留一份。`,
       confirmText: '确定全部清空',
       isDanger: true,
       onConfirm: () => {
@@ -771,7 +771,7 @@ function startLongPressMonth(m) {
     }
     openModal('confirm', {
       title: `清空【${m.month}】的流水？`,
-      desc: `将删除 ${m.month} 全部 ${m.count} 笔加油记录，其他月份不受影响。删完找不回来，建议先导出备份。`,
+      desc: `将删除 ${m.month} 全部 ${m.count} 笔加油记录，其他月份不受影响。删完找不回来，建议先手动备份。`,
       confirmText: '确定清空本月',
       isDanger: true,
       onConfirm: () => {
@@ -798,7 +798,7 @@ function startLongPressYear(yItem) {
       }
       openModal('confirm', {
         title: '清空今年的全部流水？',
-        desc: `将删除今年全部 ${total} 笔加油记录，已归档的往年数据不受影响。删完找不回来，建议先导出备份。`,
+        desc: `将删除今年全部 ${total} 笔加油记录，已归档的往年数据不受影响。删完找不回来，建议先手动备份。`,
         confirmText: '确定全部清空',
         isDanger: true,
         onConfirm: () => {

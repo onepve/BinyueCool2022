@@ -30,14 +30,14 @@
       <div class="flex flex-col space-y-3">
         <div class="text-[16px] font-black text-car-text flex items-center space-x-2">
           <span>📋 可导入的台账备份</span>
-          <span class="text-[13px] text-car-sub font-normal">(点右侧「导入恢复」即可还原)</span>
+          <span class="text-[13px] text-car-sub font-normal">(点右侧「手动恢复」即可还原)</span>
         </div>
 
         <div v-if="backupList.length === 0" class="bg-car-card border border-car-border rounded-2xl p-8 flex flex-col items-center justify-center space-y-3 text-center">
           <span class="text-[36px]">📂</span>
           <div class="text-[17px] font-black text-car-text">Download 目录里还没有台账备份</div>
           <div class="text-[14px] text-car-sub font-bold max-w-[560px] leading-relaxed">
-            先回到记油页面点一次「导出备份」，或者把手机/电脑上的备份文件传到车机 Download 目录，再回来重新扫描。
+            先回到记油页面点一次「手动备份」，或者把手机/电脑上的备份文件传到车机 Download 目录，再回来重新扫描。
           </div>
         </div>
 
@@ -63,7 +63,7 @@
               @click="onImport(bk)"
  class="h-[52px] px-5 rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[15px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm shrink-0"
             >
-              导入恢复
+              手动恢复
             </button>
           </div>
         </div>

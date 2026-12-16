@@ -14,7 +14,7 @@
       >
         <span class="text-[18px] font-black text-car-text">这台车机暂时用不了云备份</span>
         <span class="text-[14.5px] text-car-sub font-bold leading-relaxed">
-          云备份要靠完整车架号认出是同一辆车，这台车机现在读不到。可以用「导出备份」把台账存到 U 盘或手机里。
+          云备份要靠完整车架号认出是同一辆车，这台车机现在读不到。可以用「手动备份」把台账存到 U 盘或手机里。
         </span>
       </div>
 

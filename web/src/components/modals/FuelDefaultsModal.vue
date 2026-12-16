@@ -54,7 +54,7 @@
               type="number"
               inputmode="decimal"
               placeholder="例如 200"
-              class="min-h-[60px] flex-1 rounded-xl border-2 border-car-border bg-car-item px-4 text-[18px] font-black text-car-text outline-none focus:border-car-accent"
+              class="min-h-[60px] flex-1 min-w-0 w-full rounded-xl border-2 border-car-border bg-car-item px-4 text-[18px] font-black text-car-text outline-none focus:border-car-accent"
             />
             <span class="text-[16px] font-black text-car-sub shrink-0">元</span>
           </div>
@@ -62,18 +62,18 @@
 
         <!-- 备份与恢复 -->
         <div class="bg-car-card border-2 border-car-border rounded-2xl p-3 flex flex-col space-y-2">
-          <span class="text-[16px] font-black text-car-text">备份与恢复</span>
+          <span class="text-[16px] font-black text-car-text">加油台账备份与恢复</span>
           <div class="grid grid-cols-3 gap-2">
             <button
               type="button"
               @click="onExport"
               class="min-h-[60px] rounded-xl border-2 border-car-accent bg-car-item text-car-accent hover:border-car-accent-light text-[15px] font-black cursor-pointer whitespace-nowrap"
-            >导出备份</button>
+            >手动备份</button>
             <button
               type="button"
               @click="goBackup('fuelBackupImport')"
               class="min-h-[60px] rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[15px] font-black cursor-pointer whitespace-nowrap"
-            >导入恢复</button>
+            >手动恢复</button>
             <button
               type="button"
               @click="goBackup('fuelCloud')"
