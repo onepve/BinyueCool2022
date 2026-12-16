@@ -35,7 +35,7 @@
         <button 
           @click="toggleKeyEventCapture"
           :class="[
- 'min-h-[56px] px-6 rounded-2xl border-2 font-black text-[15.5px] shadow-sm flex items-center justify-center cursor-pointer',
+ 'min-h-[56px] px-6 rounded-2xl border-2 font-black text-[16.5px] shadow-sm flex items-center justify-center cursor-pointer',
             isCapturingKeys
               ? 'bg-rose-500/20 border-rose-500 text-rose-400 animate-pulse'
               : 'bg-car-card border-car-accent text-car-accent hover:border-car-accent'
@@ -46,7 +46,7 @@
         </button>
         <button 
           @click="clearOutput"
-          class="min-h-[56px] px-6 rounded-2xl bg-car-item border border-car-border text-car-sub hover:text-car-text font-bold text-[15.5px] cursor-pointer hover:border-car-border-light"
+          class="min-h-[56px] px-6 rounded-2xl bg-car-item border border-car-border text-car-sub hover:text-car-text font-bold text-[16.5px] cursor-pointer hover:border-car-border-light"
         >
           清屏
         </button>

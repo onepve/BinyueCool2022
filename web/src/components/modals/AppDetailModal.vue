@@ -123,7 +123,7 @@
             </button>
             <button 
               @click="handleInstallAction"
- class="min-h-[66px] px-6 bg-car-card border border-car-border text-car-sub hover:text-car-text rounded-2xl font-bold text-[16px] cursor-pointer shadow-sm"
+ class="min-h-[66px] px-6 bg-car-card border border-car-border text-car-sub hover:text-car-text rounded-2xl font-bold text-[17px] cursor-pointer shadow-sm"
             >
               重新下载
             </button>

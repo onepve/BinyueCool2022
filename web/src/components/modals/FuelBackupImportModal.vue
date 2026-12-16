@@ -20,7 +20,7 @@
         </div>
         <button
           @click="scanBackups"
- class="h-[60px] px-6 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-sm shrink-0"
+ class="h-[60px] px-6 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[17px] cursor-pointer hover:border-car-border-light shadow-sm shrink-0"
         >
           重新扫描
         </button>
@@ -61,7 +61,7 @@
 
             <button
               @click="onImport(bk)"
- class="h-[52px] px-5 rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[15px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm shrink-0"
+ class="h-[52px] px-5 rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[16px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm shrink-0"
             >
               手动恢复
             </button>
@@ -86,7 +86,7 @@
         <button
           type="button"
           @click="closeModal('fuelBackupImport')"
- class="min-h-[56px] px-7 rounded-2xl bg-car-item border-2 border-car-border text-car-sub font-black text-[16px] hover:text-car-text cursor-pointer"
+ class="min-h-[56px] px-7 rounded-2xl bg-car-item border-2 border-car-border text-car-sub font-black text-[17px] hover:text-car-text cursor-pointer"
         >
           关闭
         </button>

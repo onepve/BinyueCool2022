@@ -73,7 +73,7 @@
             <button 
               @click="onRefreshOilPrice"
               :disabled="store.oilPrice.isSyncing"
- class="min-h-[56px] px-5 rounded-xl border border-car-border bg-car-item text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-md flex items-center space-x-2 whitespace-nowrap"
+ class="min-h-[56px] px-5 rounded-xl border border-car-border bg-car-item text-car-text font-black text-[17px] cursor-pointer hover:border-car-border-light shadow-md flex items-center space-x-2 whitespace-nowrap"
             >
               <svg class="w-4 h-4 text-car-sub" :class="{'animate-spin text-car-accent': store.oilPrice.isSyncing}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
@@ -105,7 +105,7 @@
                 :key="f"
                 @click="onSelectDefaultFuel(f)"
                 :class="[
- 'min-h-[50px] px-3.5 rounded-lg text-[14px] font-black cursor-pointer whitespace-nowrap flex items-center justify-center',
+ 'min-h-[50px] px-3.5 rounded-lg text-[15px] font-black cursor-pointer whitespace-nowrap flex items-center justify-center',
                   defaultFuelType.includes(f.replace('#', ''))
                     ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                     : 'bg-transparent text-car-sub hover:text-car-text border-2 border-transparent'
@@ -298,12 +298,12 @@
                  清空入口改走长按（v1.8.32.13）：车主要求「功能可以不用但不能没有」。 -->
             <button type="button"
               @click="openModal('fuelDefaults')"
-class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[15px] font-black cursor-pointer whitespace-nowrap"
+class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer whitespace-nowrap"
             >
               设置
             </button>
             <button type="button"
- class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[15px] font-black cursor-pointer whitespace-nowrap" 
+ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer whitespace-nowrap" 
               v-if="selectedMonth"
               @click="openSelectedMonthManage"
             >
@@ -611,14 +611,14 @@ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-
             <button 
               type="button"
               @click="showMonthModal = false"
- class="min-h-[56px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-sub font-black text-[16px] hover:text-car-text active:scale-95 cursor-pointer"
+ class="min-h-[56px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-sub font-black text-[17px] hover:text-car-text active:scale-95 cursor-pointer"
             >
               取消
             </button>
             <button 
               type="button"
               @click="onSaveMonthAdjust"
- class="min-h-[56px] px-7 rounded-2xl border-2 border-car-accent bg-car-item text-car-accent font-black text-[16px] hover:opacity-90 active:scale-95 cursor-pointer shadow-md"
+ class="min-h-[56px] px-7 rounded-2xl border-2 border-car-accent bg-car-item text-car-accent font-black text-[17px] hover:opacity-90 active:scale-95 cursor-pointer shadow-md"
             >
               保存校准
             </button>

@@ -49,7 +49,7 @@
           <button
             @click="onRefresh"
             :disabled="store.fuelCloud.busy"
-            class="h-[52px] px-6 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-sm shrink-0 disabled:opacity-50"
+            class="h-[52px] px-6 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[17px] cursor-pointer hover:border-car-border-light shadow-sm shrink-0 disabled:opacity-50"
           >
             {{ store.fuelCloud.busyKind === 'check' ? '查询中…' : '刷新' }}
           </button>
@@ -108,12 +108,12 @@
             <span class="text-[20px] font-mono font-black text-car-text tracking-widest">{{ passShown ? shownPass : '••••' }}</span>
             <button
               @click="togglePass"
-              class="min-h-[56px] px-4 rounded-xl border border-car-border bg-car-card text-car-sub hover:text-car-text hover:border-car-accent text-[15px] font-bold cursor-pointer"
+              class="min-h-[56px] px-4 rounded-xl border border-car-border bg-car-card text-car-sub hover:text-car-text hover:border-car-accent text-[16px] font-bold cursor-pointer"
             >{{ passShown ? '隐藏' : '显示' }}</button>
           </div>
           <button
             @click="toggleRekey"
-            class="min-h-[56px] px-4 rounded-xl border-2 border-car-border bg-car-card text-car-text hover:border-car-accent text-[16px] font-black cursor-pointer"
+            class="min-h-[56px] px-4 rounded-xl border-2 border-car-border bg-car-card text-car-text hover:border-car-accent text-[17px] font-black cursor-pointer"
           >重设口令</button>
         </div>
 
@@ -222,7 +222,7 @@
             <button
               @click="onRestore"
               :disabled="store.fuelCloud.busy"
-              class="h-[52px] px-6 rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[16px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm shrink-0 disabled:opacity-50"
+              class="h-[52px] px-6 rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[17px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm shrink-0 disabled:opacity-50"
             >
               {{ store.fuelCloud.busyKind === 'restore' ? '恢复中…' : '开始恢复' }}
             </button>

@@ -67,17 +67,17 @@
             <button
               type="button"
               @click="onExport"
-              class="min-h-[60px] rounded-xl border-2 border-car-accent bg-car-item text-car-accent hover:border-car-accent-light text-[15px] font-black cursor-pointer whitespace-nowrap"
+              class="min-h-[60px] rounded-xl border-2 border-car-accent bg-car-item text-car-accent hover:border-car-accent-light text-[16px] font-black cursor-pointer whitespace-nowrap"
             >手动备份</button>
             <button
               type="button"
               @click="goBackup('fuelBackupImport')"
-              class="min-h-[60px] rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[15px] font-black cursor-pointer whitespace-nowrap"
+              class="min-h-[60px] rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer whitespace-nowrap"
             >手动恢复</button>
             <button
               type="button"
               @click="goBackup('fuelCloud')"
-              class="min-h-[60px] rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[15px] font-black cursor-pointer whitespace-nowrap"
+              class="min-h-[60px] rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer whitespace-nowrap"
             >云备份</button>
           </div>
         </div>
@@ -98,7 +98,7 @@
               type="button"
               @click="setStation(st.name)"
               :class="[
-                'min-h-[60px] px-1.5 rounded-xl border-2 text-[14px] font-bold flex items-center justify-center space-x-1 cursor-pointer select-none',
+                'min-h-[60px] px-1.5 rounded-xl border-2 text-[15px] font-bold flex items-center justify-center space-x-1 cursor-pointer select-none',
                 station === st.name
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
@@ -117,7 +117,7 @@
             <button
               type="button"
               @click="page = 'tags'"
-              class="h-[50px] px-4 rounded-lg border-2 border-car-border bg-car-item hover:border-car-accent text-[14px] font-black text-car-accent cursor-pointer select-none"
+              class="h-[50px] px-4 rounded-lg border-2 border-car-border bg-car-item hover:border-car-accent text-[15px] font-black text-car-accent cursor-pointer select-none"
             >更多标签 ›</button>
           </div>
           <div class="grid grid-cols-4 gap-2">
@@ -127,7 +127,7 @@
               type="button"
               @click="toggleNote(tag)"
               :class="[
-                'min-h-[60px] px-2 rounded-xl border-2 text-[15px] font-bold cursor-pointer select-none',
+                'min-h-[60px] px-1 rounded-xl border-2 text-[16px] font-bold cursor-pointer select-none whitespace-nowrap',
                 notes.includes(tag)
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
@@ -146,12 +146,12 @@
           <button
             type="button"
             @click="notes = []; saveNotes()"
-            class="h-[50px] px-4 rounded-lg border-2 border-car-border bg-car-item hover:border-car-accent text-[14px] font-black text-car-sub cursor-pointer select-none"
+            class="h-[50px] px-4 rounded-lg border-2 border-car-border bg-car-item hover:border-car-accent text-[15px] font-black text-car-sub cursor-pointer select-none"
           >清空</button>
           <button
             type="button"
             @click="page = 'main'"
-            class="h-[50px] px-4 rounded-lg border-2 border-car-accent bg-car-item hover:border-car-accent-light text-[14px] font-black text-car-accent cursor-pointer select-none"
+            class="h-[50px] px-4 rounded-lg border-2 border-car-accent bg-car-item hover:border-car-accent-light text-[15px] font-black text-car-accent cursor-pointer select-none"
           >完成，返回</button>
         </div>
       </div>
@@ -164,7 +164,7 @@
             type="button"
             @click="toggleNote(tag)"
             :class="[
-              'min-h-[58px] px-3 rounded-lg border-2 text-[13px] font-bold cursor-pointer select-none truncate',
+              'min-h-[58px] px-3 rounded-lg border-2 text-[15px] font-bold cursor-pointer select-none truncate',
               notes.includes(tag)
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black'
                 : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'

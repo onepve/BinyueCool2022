@@ -116,12 +116,12 @@
             <button
               type="button"
               @click.stop="emit('refresh-odo')"
-              class="min-h-[60px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text hover:border-car-accent text-[16px] font-bold cursor-pointer"
+              class="min-h-[60px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text hover:border-car-accent text-[18px] font-bold cursor-pointer"
             >⟳ 刷新</button>
             <button
               type="button"
               @click.stop="applyCurrentOdo"
-              class="min-h-[60px] px-5 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent text-[16px] font-black cursor-pointer shadow-sm"
+              class="min-h-[60px] px-5 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent text-[18px] font-black cursor-pointer shadow-sm"
             >带入实车{{ currentOdo > 0 ? ' (' + Math.round(currentOdo) + 'km)' : '' }}</button>
           </div>
         </div>
@@ -307,7 +307,7 @@
               type="button"
               @click="toggleStation(st.name)"
               :class="[
-                'min-h-[64px] px-2 rounded-xl border-2 text-[15px] font-bold flex items-center justify-center space-x-1.5 cursor-pointer select-none',
+                'min-h-[64px] px-2 rounded-xl border-2 text-[17px] font-bold flex items-center justify-center space-x-1.5 cursor-pointer select-none',
                 record.gas_station === st.name
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
@@ -326,7 +326,7 @@
             <button
               type="button"
               @click="page = 'tags'"
-              class="h-[50px] px-4 rounded-lg border-2 border-car-border bg-car-item hover:border-car-accent text-[14px] font-black text-car-accent cursor-pointer select-none"
+              class="h-[50px] px-4 rounded-lg border-2 border-car-border bg-car-item hover:border-car-accent text-[15px] font-black text-car-accent cursor-pointer select-none"
             >更多标签 ›</button>
           </div>
           <div class="grid grid-cols-4 gap-2">
@@ -336,7 +336,7 @@
               type="button"
               @click="toggleNoteTag(tag)"
               :class="[
-                'min-h-[64px] rounded-xl border-2 text-[15px] font-bold cursor-pointer select-none',
+                'min-h-[64px] rounded-xl border-2 text-[17px] font-bold cursor-pointer select-none',
                 isTagSelected(tag)
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
@@ -378,7 +378,7 @@
             type="button"
             @click="pickProvince(p)"
             :class="[
-              'min-h-[60px] rounded-lg border-2 text-[14px] font-black cursor-pointer select-none',
+              'min-h-[60px] rounded-lg border-2 text-[15px] font-black cursor-pointer select-none',
               record.province === p
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                 : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
@@ -397,7 +397,7 @@
           type="button"
           @click="emit('save')"
           :disabled="saving"
-          class="flex-[2] min-h-[72px] rounded-2xl bg-car-solid text-white text-[20px] font-black cursor-pointer disabled:opacity-50 shadow-md"
+          class="flex-[2] min-h-[72px] rounded-2xl border-2 border-car-accent bg-car-accent-bg text-car-accent hover:border-car-accent-light text-[20px] font-black cursor-pointer disabled:opacity-50 shadow-md"
         >保存入账</button>
       </div>
     </div>
@@ -422,7 +422,7 @@
             type="button"
             @click="toggleNoteTag(tag)"
             :class="[
-              'min-h-[62px] rounded-xl border-2 text-[15px] font-bold cursor-pointer select-none whitespace-nowrap',
+              'min-h-[62px] rounded-xl border-2 text-[16px] font-bold cursor-pointer select-none whitespace-nowrap',
               isTagSelected(tag)
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
                 : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
@@ -440,7 +440,7 @@
         <button
           type="button"
           @click="page = 'more'"
-          class="flex-[2] min-h-[72px] rounded-2xl bg-car-solid text-white text-[20px] font-black cursor-pointer"
+          class="flex-[2] min-h-[72px] rounded-2xl border-2 border-car-accent bg-car-accent-bg text-car-accent hover:border-car-accent-light text-[20px] font-black cursor-pointer"
         >完成，返回</button>
       </div>
     </div>
