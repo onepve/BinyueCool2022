@@ -213,12 +213,12 @@
             :key="k"
             type="button"
             @click="onInputKey(k)"
-            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent shadow-md text-car-text font-mono text-[27px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95"
+            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent shadow-md text-car-text font-mono text-[36px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95"
           >{{ k }}</button>
           <button
             type="button"
             @click="onBackspace"
-            class="min-h-[72px] rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 font-black text-[18px] flex items-center justify-center cursor-pointer kp-key active:scale-95"
+            class="min-h-[72px] rounded-xl border-2 border-rose-500/40 bg-rose-500/10 text-rose-400 font-black text-[20px] flex items-center justify-center cursor-pointer kp-key active:scale-95"
           >⌫ 退格</button>
 
           <button
@@ -226,12 +226,12 @@
             :key="k"
             type="button"
             @click="onInputKey(k)"
-            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent shadow-md text-car-text font-mono text-[27px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95"
+            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent shadow-md text-car-text font-mono text-[36px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95"
           >{{ k }}</button>
           <button
             type="button"
             @click="onClearCurrent"
-            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item text-car-sub shadow-md hover:text-car-text text-[17px] font-bold flex items-center justify-center cursor-pointer kp-key active:scale-95"
+            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item text-car-sub shadow-md hover:text-car-text text-[20px] font-bold flex items-center justify-center cursor-pointer kp-key active:scale-95"
           >清空</button>
 
           <button
@@ -239,33 +239,33 @@
             :key="k"
             type="button"
             @click="onInputKey(k)"
-            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent shadow-md text-car-text font-mono text-[27px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95"
+            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent shadow-md text-car-text font-mono text-[36px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95"
           >{{ k }}</button>
           <button
             type="button"
             @click="quickAmount(200)"
-            class="min-h-[72px] rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-mono text-[24px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95 shadow-md"
+            class="min-h-[72px] rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-mono text-[30px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95 shadow-md"
           >200</button>
 
           <button
             type="button"
             @click="onInputKey('.')"
-            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent shadow-md text-car-text font-mono text-[27px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95"
+            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent shadow-md text-car-text font-mono text-[36px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95"
           >.</button>
           <button
             type="button"
             @click="onInputKey('0')"
-            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent shadow-md text-car-text font-mono text-[27px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95"
+            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent shadow-md text-car-text font-mono text-[36px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95"
           >0</button>
           <button
             type="button"
             @click="onInputKey('00')"
-            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent shadow-md text-car-text font-mono text-[21px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95"
+            class="min-h-[72px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent shadow-md text-car-text font-mono text-[28px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95"
           >00</button>
           <button
             type="button"
             @click="quickAmount(300)"
-            class="min-h-[72px] rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-mono text-[24px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95 shadow-md"
+            class="min-h-[72px] rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-mono text-[30px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95 shadow-md"
           >300</button>
           </div>
         </div>
