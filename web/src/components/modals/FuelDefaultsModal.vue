@@ -6,7 +6,25 @@
     maxWidthClass="max-w-[1000px]"
     @close="close"
   >
-    <!-- 主页：四项默认值 + 备份与恢复 -->
+    <!-- 备份与恢复提到标题栏：用得少，放关闭按钮左边 -->
+    <template #header-actions>
+      <button
+        type="button"
+        @click="onExport"
+        class="min-h-[56px] px-4 rounded-xl border-2 border-car-accent bg-car-item text-car-accent hover:border-car-accent-light text-[16px] font-black cursor-pointer whitespace-nowrap"
+      >手动备份</button>
+      <button
+        type="button"
+        @click="goBackup('fuelBackupImport')"
+        class="min-h-[56px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer whitespace-nowrap"
+      >手动恢复</button>
+      <button
+        type="button"
+        @click="goBackup('fuelCloud')"
+        class="min-h-[56px] px-4 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer whitespace-nowrap"
+      >云备份</button>
+    </template>
+    <!-- 主页：五项默认值 -->
     <div v-if="page === 'main'" class="grid grid-cols-2 gap-3">
       <!-- 左列：钱相关的默认值 + 备份与恢复 -->
       <div class="flex flex-col space-y-3">
@@ -102,27 +120,6 @@
           </div>
         </div>
 
-        <!-- 备份与恢复 -->
-        <div class="bg-car-card border-2 border-car-border rounded-2xl p-3 flex flex-col space-y-2">
-          <span class="text-[16px] font-black text-car-text">加油台账备份与恢复</span>
-          <div class="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              @click="onExport"
-              class="min-h-[60px] rounded-xl border-2 border-car-accent bg-car-item text-car-accent hover:border-car-accent-light text-[16px] font-black cursor-pointer whitespace-nowrap"
-            >手动备份</button>
-            <button
-              type="button"
-              @click="goBackup('fuelBackupImport')"
-              class="min-h-[60px] rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer whitespace-nowrap"
-            >手动恢复</button>
-            <button
-              type="button"
-              @click="goBackup('fuelCloud')"
-              class="min-h-[60px] rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer whitespace-nowrap"
-            >云备份</button>
-          </div>
-        </div>
       </div>
 
       <!-- 右列：默认加油站 + 默认备注 -->
