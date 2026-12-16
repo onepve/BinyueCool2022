@@ -16,10 +16,10 @@
       <span class="truncate">{{ item.name }}</span>
       <span
         :class="[
-          'text-[14px] px-[7px] py-1 rounded-lg font-extrabold shrink-0 nav-badge',
+          'text-[20px] font-extrabold shrink-0 nav-badge',
           store.currentNav === item.id
-            ? 'text-car-accent font-black bg-car-accent-bg'
-            : 'bg-car-card text-car-sub opacity-75'
+            ? 'text-car-accent font-black'
+            : 'text-car-sub opacity-75'
         ]"
       >
         {{ item.badge }}

@@ -7,10 +7,7 @@
     <div class="flex items-center space-x-2.5 truncate">
       <span class="truncate">关于软件</span>
     </div>
-    <span class="text-[14px] px-[7px] py-1 rounded-lg font-extrabold bg-car-card border border-car-border text-car-sub shrink-0 flex items-center space-x-1">
-      <span>赞助作者</span>
-      <span class="text-[11px]">➔</span>
-    </span>
+    <span class="text-[20px] font-extrabold text-car-sub shrink-0">赞助作者</span>
   </div>
 </template>
 
