@@ -316,6 +316,12 @@ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-
               云备份
             </button>
             <button type="button"
+              @click="openModal('fuelDefaults')"
+class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[15px] font-black cursor-pointer whitespace-nowrap"
+            >
+              设置
+            </button>
+            <button type="button"
  class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[15px] font-black cursor-pointer whitespace-nowrap" 
               v-if="selectedMonth"
               @click="openSelectedMonthManage"

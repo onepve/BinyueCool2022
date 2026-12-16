@@ -168,19 +168,40 @@
           </div>
         </div>
 
-        <!-- 更多设置入口 -->
-        <button
-          type="button"
-          @click="page = 'more'"
-          class="min-h-[72px] px-4 rounded-2xl border-2 border-car-border bg-car-item hover:border-car-accent flex items-center justify-between cursor-pointer"
-        >
-          <span class="text-[15px] font-black text-car-text shrink-0">更多设置</span>
-          <span class="text-[12.5px] text-car-sub font-bold truncate mx-3">{{ moreSummary }}</span>
-          <span class="text-[18px] text-car-accent font-black shrink-0">›</span>
-        </button>
+        <!-- 更多设置入口 + 本次是否加满 -->
+        <div class="flex items-stretch space-x-3">
+          <button
+            type="button"
+            @click="page = 'more'"
+            class="min-h-[72px] px-6 rounded-2xl border-2 border-car-border bg-car-item hover:border-car-accent flex items-center justify-center space-x-2 cursor-pointer shrink-0"
+          >
+            <span class="text-[16px] font-black text-car-text">更多设置</span>
+            <span class="text-[18px] text-car-accent font-black">›</span>
+          </button>
+          <button
+            type="button"
+            @click="record.is_full = true"
+            :class="[
+              'flex-1 min-h-[72px] rounded-2xl border-2 text-[17px] font-black cursor-pointer select-none',
+              record.is_full
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent'
+                : 'bg-car-item border-car-border border-l-[5px] border-l-car-border text-car-text hover:border-car-accent'
+            ]"
+          >已加满</button>
+          <button
+            type="button"
+            @click="record.is_full = false"
+            :class="[
+              'flex-1 min-h-[72px] rounded-2xl border-2 text-[17px] font-black cursor-pointer select-none',
+              !record.is_full
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent'
+                : 'bg-car-item border-car-border border-l-[5px] border-l-car-border text-car-text hover:border-car-accent'
+            ]"
+          >没加满</button>
+        </div>
 
         <div class="text-[12px] text-car-sub font-bold px-1">
-          提示：双击金额框可清空 · 优惠方式默认按「更多设置」里选的方式
+          提示：双击金额框可清空 · 默认优惠方式在台账页的「设置」里改
         </div>
       </div>
 
@@ -270,7 +291,7 @@
 
     <!-- ================= 更多设置：全部就地可选，不跳转 ================= -->
     <div v-show="page === 'more'" class="p-3 flex flex-col space-y-2">
-      <div class="grid grid-cols-3 gap-3">
+      <div class="grid grid-cols-2 gap-3">
         <!-- 1 加油站 -->
         <div class="p-3 rounded-2xl bg-car-card border-2 border-car-border flex flex-col space-y-2">
           <div class="flex items-center justify-between">
@@ -321,76 +342,24 @@
             >{{ isTagSelected(tag) ? '✓ ' + tag : tag }}</button>
           </div>
         </div>
+      </div>
 
-        <!-- 3 油品 + 是否加满 / 默认优惠方式（4 个按钮并排） -->
-        <div class="flex flex-col space-y-2">
-          <div class="p-2.5 rounded-2xl bg-car-card border-2 border-car-border flex items-center space-x-2">
-            <span class="text-[14px] font-black text-car-sub shrink-0 w-[56px] text-left">油品</span>
-            <div class="flex space-x-2 flex-1">
-              <button
-                v-for="f in FUEL_TYPES"
-                :key="f"
-                type="button"
-                @click="pickFuelType(f)"
-                :class="[
-                  'flex-1 min-h-[64px] rounded-xl border-2 font-mono text-[16px] font-black cursor-pointer select-none',
-                  record.fuel_type === f
-                    ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-                    : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
-                ]"
-              >{{ f }}</button>
-            </div>
-          </div>
-
-          <div class="p-2.5 rounded-2xl bg-car-card border-2 border-car-border flex items-center space-x-2">
-            <span class="text-[14px] font-black text-car-sub shrink-0 w-[56px] text-left leading-tight">加满<br />优惠</span>
-            <div class="flex space-x-2 flex-1">
-              <button
-                type="button"
-                @click="record.is_full = true"
-                :class="[
-                  'flex-1 min-h-[64px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
-                  record.is_full
-                    ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-                    : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
-                ]"
-              >已加满</button>
-              <button
-                type="button"
-                @click="record.is_full = false"
-                :class="[
-                  'flex-1 min-h-[64px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
-                  !record.is_full
-                    ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-                    : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
-                ]"
-              >没加满</button>
-              <div class="w-px bg-car-border my-2 shrink-0"></div>
-              <button
-                type="button"
-                @click="setDefaultMode('coupon')"
-                :class="[
-                  'flex-1 min-h-[64px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
-                  defaultDiscountMode === 'coupon'
-                    ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-                    : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
-                ]"
-              >满减</button>
-              <button
-                type="button"
-                @click="setDefaultMode('discount')"
-                :class="[
-                  'flex-1 min-h-[64px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
-                  defaultDiscountMode === 'discount'
-                    ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-                    : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
-                ]"
-              >折扣</button>
-            </div>
-          </div>
-          <div class="px-1 text-[13px] text-car-sub font-bold leading-snug">
-            这里设的是默认值：以后每笔记账都按这里选的来，单笔要改在记账页直接改。
-          </div>
+      <!-- 油品：整行铺开 -->
+      <div class="p-2.5 rounded-2xl bg-car-card border-2 border-car-border flex items-center space-x-2">
+        <span class="text-[14px] font-black text-car-sub shrink-0 w-[76px] text-left">油品</span>
+        <div class="flex space-x-2 flex-1">
+          <button
+            v-for="f in FUEL_TYPES"
+            :key="f"
+            type="button"
+            @click="pickFuelType(f)"
+            :class="[
+              'flex-1 min-h-[64px] rounded-xl border-2 font-mono text-[17px] font-black cursor-pointer select-none',
+              record.fuel_type === f
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
+                : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
+            ]"
+          >{{ f }}</button>
         </div>
       </div>
 
@@ -521,7 +490,6 @@ const DISCOUNT_DEFAULT_KEY = 'fuel_discount_default';
 const readDefaultMode = () => {
   try { return localStorage.getItem(DISCOUNT_DEFAULT_KEY) === 'discount' ? 'discount' : 'coupon'; } catch (e) { return 'coupon'; }
 };
-const defaultDiscountMode = ref(readDefaultMode());
 const showProvince = ref(false);
 
 const num = (v) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
@@ -569,10 +537,6 @@ const selectedCount = computed(() => {
   return s ? s.split(/\s+/).filter(Boolean).length : 0;
 });
 
-const moreSummary = computed(() => {
-  const r = props.record;
-  return `${r.gas_station || '未选油站'} · ${r.fuel_type || '92#'} · ${r.is_full ? '已加满' : '没加满'} · 备注 ${selectedCount.value} 个`;
-});
 
 // ---------------- 金额联动：谁最后被改谁是因，优惠永远是结果 ----------------
 function sync(field) {
@@ -626,11 +590,6 @@ function setMode(m) {
   if (activeField.value === 'coupon' || activeField.value === 'discount') {
     activeField.value = m === 'coupon' ? 'coupon' : 'discount';
   }
-}
-
-function setDefaultMode(m) {
-  defaultDiscountMode.value = m;
-  try { localStorage.setItem(DISCOUNT_DEFAULT_KEY, m); } catch (e) { /* 忽略 */ }
 }
 
 function onInputKey(char) {

@@ -245,6 +245,8 @@ export const store = reactive({
     fuelBackupImport: false,
     // 加油台账云备份弹窗（车主 2026-12-10：恢复出厂后重装助手即可找回台账）
     fuelCloud: false,
+    // 加油台账设置弹窗（默认优惠方式等默认值）
+    fuelDefaults: false,
     oilPrice: false
   },
 
