@@ -12,7 +12,7 @@
             :class="[
               'min-h-[104px] px-4 py-2 rounded-2xl border-2 flex flex-col justify-center cursor-pointer select-none',
               activeField === 'total_amount'
-                ? 'bg-car-accent-light border-transparent'
+                ? 'bg-car-accent-bg border-transparent'
                 : 'bg-car-card border-car-border hover:border-car-border-light'
             ]"
           >
@@ -30,7 +30,7 @@
             :class="[
               'min-h-[104px] px-4 py-2 rounded-2xl border-2 flex flex-col justify-center cursor-pointer select-none',
               activeField === 'actual_paid'
-                ? 'bg-car-accent-light border-transparent'
+                ? 'bg-car-accent-bg border-transparent'
                 : 'bg-car-card border-car-border hover:border-car-border-light'
             ]"
           >
@@ -52,7 +52,7 @@
               :class="[
                 'w-[88px] min-h-[64px] text-[15px] font-black cursor-pointer',
                 discountMode === 'coupon'
-                  ? 'bg-car-accent-light text-car-accent'
+                  ? 'bg-car-accent-bg text-car-accent'
                   : 'bg-car-card text-car-sub'
               ]"
             >满减</button>
@@ -62,7 +62,7 @@
               :class="[
                 'w-[88px] min-h-[64px] text-[15px] font-black cursor-pointer border-l-2 border-car-border',
                 discountMode === 'discount'
-                  ? 'bg-car-accent-light text-car-accent'
+                  ? 'bg-car-accent-bg text-car-accent'
                   : 'bg-car-card text-car-sub'
               ]"
             >折扣</button>
@@ -74,7 +74,7 @@
             :class="[
               'flex-1 min-h-[64px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
               activeField === (discountMode === 'coupon' ? 'coupon' : 'discount')
-                ? 'bg-car-accent-light border-transparent'
+                ? 'bg-car-accent-bg border-transparent'
                 : 'bg-car-card border-car-border hover:border-car-border-light'
             ]"
           >
@@ -97,7 +97,7 @@
           :class="[
             'min-h-[66px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
             activeField === 'odo'
-              ? 'bg-car-accent-light border-transparent'
+              ? 'bg-car-accent-bg border-transparent'
               : 'bg-car-card border-car-border hover:border-car-border-light'
           ]"
         >
@@ -131,7 +131,7 @@
             :class="[
               'min-h-[70px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
               activeField === 'liters'
-                ? 'bg-car-accent-light border-transparent'
+                ? 'bg-car-accent-bg border-transparent'
                 : 'bg-car-card border-car-border hover:border-car-border-light'
             ]"
           >
@@ -151,7 +151,7 @@
             :class="[
               'min-h-[70px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
               activeField === 'price'
-                ? 'bg-car-accent-light border-transparent'
+                ? 'bg-car-accent-bg border-transparent'
                 : 'bg-car-card border-car-border hover:border-car-border-light'
             ]"
           >
@@ -194,7 +194,7 @@
             :key="k"
             type="button"
             @click="onInputKey(k)"
-            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer active:scale-95"
+            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-hover hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer active:scale-95"
           >{{ k }}</button>
           <button
             type="button"
@@ -207,12 +207,12 @@
             :key="k"
             type="button"
             @click="onInputKey(k)"
-            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer active:scale-95"
+            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-hover hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer active:scale-95"
           >{{ k }}</button>
           <button
             type="button"
             @click="onClearCurrent"
-            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[14px] font-bold flex items-center justify-center cursor-pointer active:scale-95"
+            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-hover text-car-sub hover:text-car-text text-[14px] font-bold flex items-center justify-center cursor-pointer active:scale-95"
           >清空</button>
 
           <button
@@ -220,33 +220,33 @@
             :key="k"
             type="button"
             @click="onInputKey(k)"
-            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer active:scale-95"
+            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-hover hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer active:scale-95"
           >{{ k }}</button>
           <button
             type="button"
             @click="onNextField"
-            class="min-h-[56px] rounded-xl border-2 border-car-accent bg-car-item text-car-accent text-[14px] font-black flex items-center justify-center cursor-pointer active:scale-95"
+            class="min-h-[56px] rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent text-[14px] font-black flex items-center justify-center cursor-pointer active:scale-95"
           >下项 ➔</button>
 
           <button
             type="button"
             @click="onInputKey('.')"
-            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[24px] font-black flex items-center justify-center cursor-pointer active:scale-95"
+            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-hover hover:border-car-accent text-car-text font-mono text-[24px] font-black flex items-center justify-center cursor-pointer active:scale-95"
           >.</button>
           <button
             type="button"
             @click="onInputKey('0')"
-            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer active:scale-95"
+            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-hover hover:border-car-accent text-car-text font-mono text-[22px] font-black flex items-center justify-center cursor-pointer active:scale-95"
           >0</button>
           <button
             type="button"
             @click="onInputKey('00')"
-            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-car-text font-mono text-[17px] font-black flex items-center justify-center cursor-pointer active:scale-95"
+            class="min-h-[56px] rounded-xl border-2 border-car-border bg-car-hover hover:border-car-accent text-car-text font-mono text-[17px] font-black flex items-center justify-center cursor-pointer active:scale-95"
           >00</button>
           <button
             type="button"
             @click="page = 'more'"
-            class="min-h-[56px] rounded-xl bg-car-accent-light border-2 border-transparent text-car-accent text-[14px] font-black flex items-center justify-center cursor-pointer active:scale-95"
+            class="min-h-[56px] rounded-xl bg-car-accent-bg border-2 border-transparent text-car-accent text-[14px] font-black flex items-center justify-center cursor-pointer active:scale-95"
           >更多 ➔</button>
         </div>
 
@@ -254,7 +254,7 @@
           <button
             type="button"
             @click="emit('cancel')"
-            class="flex-1 min-h-[58px] rounded-2xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer"
+            class="flex-1 min-h-[58px] rounded-2xl border-2 border-car-border bg-car-hover text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer"
           >取消</button>
           <button
             type="button"
@@ -286,7 +286,7 @@
               :class="[
                 'min-h-[52px] px-2 rounded-xl border-2 text-[13.5px] font-bold flex items-center justify-center space-x-1.5 cursor-pointer select-none',
                 record.gas_station === st.name
-                  ? 'bg-car-accent-light border-transparent text-car-accent font-black'
+                  ? 'bg-car-accent-bg border-transparent text-car-accent font-black'
                   : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
               ]"
             >
@@ -310,7 +310,7 @@
                 :class="[
                   'min-h-[50px] rounded-xl border-2 font-mono text-[15px] font-black cursor-pointer select-none',
                   record.fuel_type === f
-                    ? 'bg-car-accent-light border-transparent text-car-accent'
+                    ? 'bg-car-accent-bg border-transparent text-car-accent'
                     : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
                 ]"
               >{{ f }}</button>
@@ -327,7 +327,7 @@
                 :class="[
                   'min-h-[50px] rounded-xl border-2 text-[14px] font-black cursor-pointer',
                   record.is_full
-                    ? 'bg-car-accent-light border-transparent text-car-accent'
+                    ? 'bg-car-accent-bg border-transparent text-car-accent'
                     : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
                 ]"
               >已加满</button>
@@ -337,7 +337,7 @@
                 :class="[
                   'min-h-[50px] rounded-xl border-2 text-[14px] font-black cursor-pointer',
                   !record.is_full
-                    ? 'bg-car-accent-light border-transparent text-car-accent'
+                    ? 'bg-car-accent-bg border-transparent text-car-accent'
                     : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
                 ]"
               >没加满</button>
@@ -361,7 +361,7 @@
             :class="[
               'min-h-[50px] rounded-xl border-2 text-[14px] font-bold cursor-pointer select-none',
               isTagSelected(tag)
-                ? 'bg-car-accent-light border-transparent text-car-accent font-black'
+                ? 'bg-car-accent-bg border-transparent text-car-accent font-black'
                 : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
             ]"
           >{{ isTagSelected(tag) ? '✓ ' + tag : tag }}</button>
@@ -369,7 +369,7 @@
         <button
           type="button"
           @click="page = 'tags'"
-          class="min-h-[52px] px-4 rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent flex items-center justify-between cursor-pointer"
+          class="min-h-[52px] px-4 rounded-xl border-2 border-car-border bg-car-hover hover:border-car-accent flex items-center justify-between cursor-pointer"
         >
           <span class="text-[14px] font-black text-car-accent">更多标签</span>
           <span class="text-[12.5px] text-car-sub font-bold">4 组 32 个，点进来看 ›</span>
@@ -393,9 +393,9 @@
             type="button"
             @click="pickProvince(p)"
             :class="[
-              'min-h-[46px] rounded-lg border-2 text-[13px] font-black cursor-pointer',
+              'min-h-[50px] rounded-lg border-2 text-[13px] font-black cursor-pointer',
               record.province === p
-                ? 'bg-car-accent-light border-transparent text-car-accent'
+                ? 'bg-car-accent-bg border-transparent text-car-accent'
                 : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
             ]"
           >{{ p }}</button>
@@ -437,9 +437,9 @@
             type="button"
             @click="toggleNoteTag(tag)"
             :class="[
-              'min-h-[48px] rounded-xl border-2 text-[13.5px] font-bold cursor-pointer select-none whitespace-nowrap',
+              'min-h-[50px] rounded-xl border-2 text-[13.5px] font-bold cursor-pointer select-none whitespace-nowrap',
               isTagSelected(tag)
-                ? 'bg-car-accent-light border-transparent text-car-accent font-black'
+                ? 'bg-car-accent-bg border-transparent text-car-accent font-black'
                 : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
             ]"
           >{{ isTagSelected(tag) ? '✓ ' + tag : tag }}</button>
