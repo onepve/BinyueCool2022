@@ -60,21 +60,21 @@
           <button
             @click="onUploadNow"
             :disabled="store.fuelCloud.busy"
-            class="min-h-[64px] px-4 rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[16px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm disabled:opacity-50"
+            class="min-h-[76px] px-4 rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[19px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm disabled:opacity-50"
           >
             {{ store.fuelCloud.busyKind === 'upload' ? '备份中…' : '立即备份' }}
           </button>
           <button
             @click="toggleRestore"
             :disabled="store.fuelCloud.busy"
-            class="min-h-[64px] px-4 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-sm disabled:opacity-50"
+            class="min-h-[76px] px-4 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[19px] cursor-pointer hover:border-car-border-light shadow-sm disabled:opacity-50"
           >
             从云端恢复
           </button>
           <button
             @click="onDisable"
             :disabled="store.fuelCloud.busy"
-            class="min-h-[64px] px-4 rounded-2xl bg-car-card border-2 border-car-border text-car-sub font-black text-[16px] cursor-pointer hover:text-car-text shadow-sm disabled:opacity-50"
+            class="min-h-[76px] px-4 rounded-2xl bg-car-card border-2 border-car-border text-car-sub font-black text-[19px] cursor-pointer hover:text-car-text shadow-sm disabled:opacity-50"
           >
             关闭云备份
           </button>
@@ -85,14 +85,14 @@
           <button
             @click="onUploadNow"
             :disabled="store.fuelCloud.busy"
-            class="min-h-[64px] px-4 rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[16px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm disabled:opacity-50"
+            class="min-h-[76px] px-4 rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[19px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm disabled:opacity-50"
           >
             {{ store.fuelCloud.busyKind === 'upload' ? '开启中…' : '重新开启云备份' }}
           </button>
           <button
             @click="onDeleteCloud"
             :disabled="store.fuelCloud.busy"
-            class="min-h-[64px] px-4 rounded-2xl bg-car-card border-2 border-rose-500/50 text-rose-400 font-black text-[16px] cursor-pointer hover:bg-rose-500/15 shadow-sm disabled:opacity-50"
+            class="min-h-[76px] px-4 rounded-2xl bg-car-card border-2 border-rose-500/50 text-rose-400 font-black text-[19px] cursor-pointer hover:bg-rose-500/15 shadow-sm disabled:opacity-50"
           >
             {{ store.fuelCloud.busyKind === 'delete' ? '删除中…' : '删除云端备份' }}
           </button>
@@ -108,12 +108,12 @@
             <span class="text-[20px] font-mono font-black text-car-text tracking-widest">{{ passShown ? shownPass : '••••' }}</span>
             <button
               @click="togglePass"
-              class="min-h-[50px] px-3 rounded-xl border border-car-border bg-car-card text-car-sub hover:text-car-text hover:border-car-accent text-[13px] font-bold cursor-pointer"
+              class="min-h-[56px] px-4 rounded-xl border border-car-border bg-car-card text-car-sub hover:text-car-text hover:border-car-accent text-[15px] font-bold cursor-pointer"
             >{{ passShown ? '隐藏' : '显示' }}</button>
           </div>
           <button
             @click="toggleRekey"
-            class="min-h-[50px] px-4 rounded-xl border-2 border-car-border bg-car-card text-car-text hover:border-car-accent text-[14px] font-black cursor-pointer"
+            class="min-h-[56px] px-4 rounded-xl border-2 border-car-border bg-car-card text-car-text hover:border-car-accent text-[16px] font-black cursor-pointer"
           >重设口令</button>
         </div>
 
@@ -136,7 +136,7 @@
                 type="password"
                 maxlength="8"
                 placeholder="4～8 位"
-                class="h-[52px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text font-bold text-[16px] focus:border-car-accent outline-none"
+                class="h-[60px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text font-bold text-[18px] focus:border-car-accent outline-none"
               />
             </div>
             <div class="flex flex-col space-y-1.5">
@@ -146,14 +146,14 @@
                 type="password"
                 maxlength="8"
                 placeholder="请再输一遍"
-                class="h-[52px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text font-bold text-[16px] focus:border-car-accent outline-none"
+                class="h-[60px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text font-bold text-[18px] focus:border-car-accent outline-none"
               />
             </div>
           </div>
           <button
             @click="onRekey"
             :disabled="store.fuelCloud.busy"
-            class="min-h-[56px] w-full rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[16px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm disabled:opacity-50"
+            class="min-h-[68px] w-full rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[18px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm disabled:opacity-50"
           >
             {{ store.fuelCloud.busyKind === 'rekey' ? '重设中…' : '确认重设口令' }}
           </button>
@@ -182,7 +182,7 @@
                 type="password"
                 maxlength="8"
                 placeholder="4～8 位"
-                class="h-[52px] px-4 rounded-xl bg-car-card border-2 border-car-border text-car-text font-bold text-[16px] focus:border-car-accent outline-none"
+                class="h-[60px] px-4 rounded-xl bg-car-card border-2 border-car-border text-car-text font-bold text-[18px] focus:border-car-accent outline-none"
               />
             </div>
             <div class="flex flex-col space-y-1.5">
@@ -192,7 +192,7 @@
                 type="password"
                 maxlength="8"
                 placeholder="请再输一遍"
-                class="h-[52px] px-4 rounded-xl bg-car-card border-2 border-car-border text-car-text font-bold text-[16px] focus:border-car-accent outline-none"
+                class="h-[60px] px-4 rounded-xl bg-car-card border-2 border-car-border text-car-text font-bold text-[18px] focus:border-car-accent outline-none"
               />
             </div>
           </div>
@@ -200,7 +200,7 @@
           <button
             @click="onSetup"
             :disabled="store.fuelCloud.busy"
-            class="min-h-[60px] w-full rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[17px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm disabled:opacity-50"
+            class="min-h-[72px] w-full rounded-2xl bg-car-card border-2 border-car-accent text-car-accent font-black text-[19px] cursor-pointer hover:bg-car-accent hover:text-car-text shadow-sm disabled:opacity-50"
           >
             {{ store.fuelCloud.busyKind === 'setup' ? '正在开启…' : '我已了解，开启云备份' }}
           </button>
@@ -225,7 +225,7 @@
                 type="password"
                 maxlength="8"
                 placeholder="请输入 4～8 位备份口令"
-                class="h-[52px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text font-bold text-[16px] focus:border-car-accent outline-none"
+                class="h-[60px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text font-bold text-[18px] focus:border-car-accent outline-none"
               />
             </div>
             <button
@@ -249,7 +249,7 @@
         <button
           type="button"
           @click="closeModal('fuelCloud')"
-          class="min-h-[56px] px-7 rounded-2xl bg-car-item border-2 border-car-border text-car-sub font-black text-[16px] hover:text-car-text cursor-pointer"
+          class="min-h-[64px] px-8 rounded-2xl bg-car-item border-2 border-car-border text-car-sub font-black text-[18px] hover:text-car-text cursor-pointer"
         >
           关闭
         </button>
