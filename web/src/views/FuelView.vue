@@ -297,25 +297,6 @@
             <!-- 这里保留「导出备份 / 导入恢复」，不放显式批量删除按钮。
                  清空入口改走长按（v1.8.32.13）：车主要求「功能可以不用但不能没有」。 -->
             <button type="button"
-              v-if="store.fuelLedger.records && store.fuelLedger.records.length"
-              @click="onExportBackup"
- class="min-h-[60px] px-5 rounded-xl border-2 border-car-accent bg-car-card text-car-accent hover:border-car-accent-light text-[15px] font-black cursor-pointer whitespace-nowrap"
-            >
-              导出备份
-            </button>
-            <button type="button"
-              @click="openModal('fuelBackupImport')"
-class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[15px] font-black cursor-pointer whitespace-nowrap"
-            >
-              导入恢复
-            </button>
-            <button type="button"
-              @click="openModal('fuelCloud')"
-class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[15px] font-black cursor-pointer whitespace-nowrap"
-            >
-              云备份
-            </button>
-            <button type="button"
               @click="openModal('fuelDefaults')"
 class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[15px] font-black cursor-pointer whitespace-nowrap"
             >
@@ -658,7 +639,6 @@ import {
   addFuelRecord, 
   updateFuelRecord, 
   deleteFuelRecord,
-  exportFuelBackup,
   saveMonthlyAdjustment,
   setDefaultFuelType,
   // v1.8.32.13 长按删除用到的三个清理接口（后端早已具备，之前只是没接入 UI）
@@ -676,6 +656,7 @@ import HelpDot from '../components/HelpDot.vue';
 import ModalWrapper from '../components/modals/ModalWrapper.vue';
 import FuelRecordModal from '../components/modals/FuelRecordModal.vue';
 import { getDaysToAdjustment } from '../utils/oilPriceData';
+import { readDefaultAmount, readDefaultStation, readDefaultNotes } from '../data/fuelPresets.js';
 
 const activeTab = ref('price'); // 默认优先展示实时油价日历，符合日常高频查看需求
 const fuelTabs = [
@@ -849,15 +830,6 @@ function startLongPressYear(yItem) {
  * 本地只保留最近 120 条、超出归档进年度，用户需要一个把台账带走留底的口子；
  * 导出的明文 JSON 可用记事本或 Excel 直接看，也能随手机快传 / U 盘拷走。
  */
-function onExportBackup() {
-  const res = exportFuelBackup();
-  if (res && res.ok) {
-    showToast(`已导出 ${res.records} 笔记录（${res.size}）到 Download 目录`, 'success');
-  } else {
-    showToast((res && res.msg) || '导出失败，请检查存储空间', 'danger');
-  }
-}
-
 // 单击筛选 (防抖防止与双击冲突)
 function onMonthClick(month) {
   if (clickTimer) {
@@ -1211,9 +1183,13 @@ function openAddRecordModal() {
     else if (userFuelType.includes('0#') || userFuelType.includes('柴')) initPrice = pData.p0 || 7.20;
     else initPrice = pData.p92 || 7.55;
   }
-  const initialPaid = 200;
+  const defPaid = readDefaultAmount();
+  const initialPaid = defPaid > 0 ? defPaid : 200;
+  const defStation = readDefaultStation();
+  const defNotes = readDefaultNotes();
   const odoVal = Math.round(Number(store.fuelLedger.current_odo) || 0);
   newRecord.value = {
+    gas_station: defStation,
     total_amount: initialPaid,
     actual_paid: initialPaid,
     discount: 10,
@@ -1224,7 +1200,7 @@ function openAddRecordModal() {
     fuel_type: userFuelType,
     is_full: false,
     odo: odoVal > 0 ? odoVal : 0,
-    note: '',
+    note: defNotes.join(' '),
     gas_station: '',
     source: 'manual'
   };

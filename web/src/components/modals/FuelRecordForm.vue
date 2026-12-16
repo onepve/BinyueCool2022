@@ -449,8 +449,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue';
-import brandSinopec from '../../assets/brand_sinopec.png';
-import brandPetroChina from '../../assets/brand_petrochina.png';
+import { STATIONS, FUEL_TYPES, NOTE_COMMON, NOTE_CATEGORIES, readDefaultDiscount } from '../../data/fuelPresets.js';
 
 const props = defineProps({
   record: { type: Object, default: () => ({}) },
@@ -462,36 +461,11 @@ const props = defineProps({
 
 const emit = defineEmits(['refresh-odo', 'save', 'cancel', 'province-change', 'fuel-type-change']);
 
-const STATIONS = [
-  { name: '中国石化', icon: brandSinopec },
-  { name: '中国石油', icon: brandPetroChina },
-  { name: '中国海油' },
-  { name: '壳牌/外资' },
-  { name: '民营油站' },
-  { name: '其他加油站' }
-];
-
-const FUEL_TYPES = ['92#', '95#', '98#', '0# 柴油'];
-
-// 常用 8 个标签（一行 4 个，两行排满）
-const NOTE_COMMON = ['日常通勤', '高速长途', '免费洗车', '加玻璃水', '周末特惠', '油价上涨前', '跳枪加满', '借车还车'];
-
-// 全屏标签库：4 组共 32 个
-const NOTE_CATEGORIES = [
-  { title: '🚗 出行场景', tags: ['日常通勤', '高速长途', '自驾出游', '节假日自驾', '早晚高峰', '满载出行', '接送孩子', '夜间出行'] },
-  { title: '🏷️ 优惠立减', tags: ['周末特惠', '会员折扣', '银行立减', '直降优惠', '积分抵扣', '油卡充值', '支付立减', '会员日'] },
-  { title: '🧰 便民养护', tags: ['免费洗车', '加玻璃水', '抽奖赠品', '加油宝', '检查胎压', '顺道加油', '免费充气', '便利店购物'] },
-  { title: '⛽ 加油时机', tags: ['油价上涨前', '跳枪加满', '亮灯补油', '临时补油', '节前加满', '借车还车', '油价下调前', '长途前加满'] }
-];
-
 const page = ref('main');
 const activeField = ref('total_amount');
 const discountMode = ref('coupon');
-// 默认优惠方式：由车主在「更多设置」里手动定，不再记上次的选择
-const DISCOUNT_DEFAULT_KEY = 'fuel_discount_default';
-const readDefaultMode = () => {
-  try { return localStorage.getItem(DISCOUNT_DEFAULT_KEY) === 'discount' ? 'discount' : 'coupon'; } catch (e) { return 'coupon'; }
-};
+// 默认优惠方式：由车主在「设置」里手动定，与设置弹窗共用同一份读写
+const readDefaultMode = () => readDefaultDiscount();
 const showProvince = ref(false);
 
 const num = (v) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
