@@ -226,9 +226,9 @@
           >{{ k }}</button>
           <button
             type="button"
-            @click="onNextField"
-            class="min-h-[72px] rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent text-[17px] font-black flex items-center justify-center cursor-pointer active:scale-95"
-          >下项 ➔</button>
+            @click="quickAmount(200)"
+            class="min-h-[72px] rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-mono text-[24px] font-black flex items-center justify-center cursor-pointer active:scale-95"
+          >200</button>
 
           <button
             type="button"
@@ -247,9 +247,9 @@
           >00</button>
           <button
             type="button"
-            @click="page = 'more'"
-            class="min-h-[72px] rounded-xl bg-car-accent-bg border-2 border-transparent text-car-accent text-[18px] font-black flex items-center justify-center cursor-pointer active:scale-95"
-          >更多 ➔</button>
+            @click="quickAmount(300)"
+            class="min-h-[72px] rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-mono text-[24px] font-black flex items-center justify-center cursor-pointer active:scale-95"
+          >300</button>
         </div>
 
         <div class="flex space-x-3 pt-1">
@@ -746,10 +746,13 @@ function onDoubleClear(field) {
   sync(field);
 }
 
-function onNextField() {
-  const fields = ['total_amount', 'actual_paid', 'liters', 'price', 'odo'];
-  const idx = fields.indexOf(activeField.value);
-  activeField.value = fields[(idx + 1) % fields.length];
+// 常见金额快填：一次把「打算加」填好，实付还空着就一并按原价填上，优惠重算
+function quickAmount(v) {
+  const r = props.record;
+  activeField.value = 'total_amount';
+  r.total_amount = v;
+  if (!num(r.actual_paid)) r.actual_paid = v;
+  sync('total_amount');
 }
 
 function applyCurrentOdo() {
