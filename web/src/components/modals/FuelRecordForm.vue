@@ -12,8 +12,8 @@
             :class="[
               'min-h-[104px] px-4 py-2 rounded-2xl border-2 flex flex-col justify-center cursor-pointer select-none',
               activeField === 'total_amount'
-                ? 'bg-car-accent-bg border-transparent'
-                : 'bg-car-card border-car-border hover:border-car-border-light'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
+                : 'bg-car-card border-car-border border-l-[5px] border-l-transparent hover:border-car-border-light'
             ]"
           >
             <span class="text-[14px] font-black text-car-sub">打算加</span>
@@ -30,8 +30,8 @@
             :class="[
               'min-h-[104px] px-4 py-2 rounded-2xl border-2 flex flex-col justify-center cursor-pointer select-none',
               activeField === 'actual_paid'
-                ? 'bg-car-accent-bg border-transparent'
-                : 'bg-car-card border-car-border hover:border-car-border-light'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
+                : 'bg-car-card border-car-border border-l-[5px] border-l-transparent hover:border-car-border-light'
             ]"
           >
             <span class="text-[14px] font-black text-car-sub">实付</span>
@@ -50,20 +50,20 @@
               type="button"
               @click="setMode('coupon')"
               :class="[
-                'w-[88px] min-h-[64px] text-[15px] font-black cursor-pointer',
+                'w-[88px] min-h-[64px] text-[15px] font-black cursor-pointer border-l-[5px]',
                 discountMode === 'coupon'
-                  ? 'bg-car-accent-bg text-car-accent'
-                  : 'bg-car-card text-car-sub'
+                  ? 'bg-car-item border-l-car-accent text-car-accent shadow-md'
+                  : 'bg-car-card border-l-transparent text-car-sub'
               ]"
             >满减</button>
             <button
               type="button"
               @click="setMode('discount')"
               :class="[
-                'w-[88px] min-h-[64px] text-[15px] font-black cursor-pointer border-l-2 border-car-border',
+                'w-[88px] min-h-[64px] text-[15px] font-black cursor-pointer border-l-[5px] border-car-border',
                 discountMode === 'discount'
-                  ? 'bg-car-accent-bg text-car-accent'
-                  : 'bg-car-card text-car-sub'
+                  ? 'bg-car-item border-l-car-accent text-car-accent shadow-md'
+                  : 'bg-car-card border-l-transparent text-car-sub'
               ]"
             >折扣</button>
           </div>
@@ -74,8 +74,8 @@
             :class="[
               'flex-1 min-h-[64px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
               activeField === (discountMode === 'coupon' ? 'coupon' : 'discount')
-                ? 'bg-car-accent-bg border-transparent'
-                : 'bg-car-card border-car-border hover:border-car-border-light'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
+                : 'bg-car-card border-car-border border-l-[5px] border-l-transparent hover:border-car-border-light'
             ]"
           >
             <div class="flex flex-col text-left">
@@ -97,8 +97,8 @@
           :class="[
             'min-h-[66px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
             activeField === 'odo'
-              ? 'bg-car-accent-bg border-transparent'
-              : 'bg-car-card border-car-border hover:border-car-border-light'
+              ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
+              : 'bg-car-card border-car-border border-l-[5px] border-l-transparent hover:border-car-border-light'
           ]"
         >
           <div class="flex items-center space-x-2">
@@ -131,8 +131,8 @@
             :class="[
               'min-h-[70px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
               activeField === 'liters'
-                ? 'bg-car-accent-bg border-transparent'
-                : 'bg-car-card border-car-border hover:border-car-border-light'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
+                : 'bg-car-card border-car-border border-l-[5px] border-l-transparent hover:border-car-border-light'
             ]"
           >
             <div class="flex flex-col text-left">
@@ -151,8 +151,8 @@
             :class="[
               'min-h-[70px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
               activeField === 'price'
-                ? 'bg-car-accent-bg border-transparent'
-                : 'bg-car-card border-car-border hover:border-car-border-light'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
+                : 'bg-car-card border-car-border border-l-[5px] border-l-transparent hover:border-car-border-light'
             ]"
           >
             <div class="flex flex-col text-left">
@@ -286,8 +286,8 @@
               :class="[
                 'min-h-[52px] px-2 rounded-xl border-2 text-[13.5px] font-bold flex items-center justify-center space-x-1.5 cursor-pointer select-none',
                 record.gas_station === st.name
-                  ? 'bg-car-accent-bg border-transparent text-car-accent font-black'
-                  : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
+                  : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
               ]"
             >
               <img v-if="st.icon" :src="st.icon" alt="" class="w-6 h-6 object-contain rounded bg-car-item p-0.5 shrink-0" />
@@ -310,8 +310,8 @@
                 :class="[
                   'min-h-[50px] rounded-xl border-2 font-mono text-[15px] font-black cursor-pointer select-none',
                   record.fuel_type === f
-                    ? 'bg-car-accent-bg border-transparent text-car-accent'
-                    : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
+                    ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
+                    : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
                 ]"
               >{{ f }}</button>
             </div>
@@ -327,8 +327,8 @@
                 :class="[
                   'min-h-[50px] rounded-xl border-2 text-[14px] font-black cursor-pointer',
                   record.is_full
-                    ? 'bg-car-accent-bg border-transparent text-car-accent'
-                    : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
+                    ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
+                    : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
                 ]"
               >已加满</button>
               <button
@@ -337,8 +337,8 @@
                 :class="[
                   'min-h-[50px] rounded-xl border-2 text-[14px] font-black cursor-pointer',
                   !record.is_full
-                    ? 'bg-car-accent-bg border-transparent text-car-accent'
-                    : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
+                    ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
+                    : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
                 ]"
               >没加满</button>
             </div>
@@ -361,8 +361,8 @@
             :class="[
               'min-h-[50px] rounded-xl border-2 text-[14px] font-bold cursor-pointer select-none',
               isTagSelected(tag)
-                ? 'bg-car-accent-bg border-transparent text-car-accent font-black'
-                : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
+                : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
             ]"
           >{{ isTagSelected(tag) ? '✓ ' + tag : tag }}</button>
         </div>
@@ -395,8 +395,8 @@
             :class="[
               'min-h-[50px] rounded-lg border-2 text-[13px] font-black cursor-pointer',
               record.province === p
-                ? 'bg-car-accent-bg border-transparent text-car-accent'
-                : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
+                : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
             ]"
           >{{ p }}</button>
         </div>
@@ -439,8 +439,8 @@
             :class="[
               'min-h-[50px] rounded-xl border-2 text-[13.5px] font-bold cursor-pointer select-none whitespace-nowrap',
               isTagSelected(tag)
-                ? 'bg-car-accent-bg border-transparent text-car-accent font-black'
-                : 'border-car-border bg-car-item text-car-text hover:border-car-accent'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
+                : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
             ]"
           >{{ isTagSelected(tag) ? '✓ ' + tag : tag }}</button>
         </div>
