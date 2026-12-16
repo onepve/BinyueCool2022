@@ -1,13 +1,13 @@
 <template>
   <aside
- class="w-[300px] shrink-0 flex flex-col p-4 space-y-2.5 select-none overflow-y-auto"
+ class="w-[250px] shrink-0 flex flex-col p-4 space-y-2.5 select-none overflow-y-auto"
   >
     <div
       v-for="item in navItems"
       :key="item.id"
       @click="selectNav(item.id)"
       :class="[
-        'flex items-center justify-between px-5 min-h-[68px] rounded-2xl nav-item cursor-pointer font-black text-[21px] tracking-wide',
+        'flex items-center justify-between px-3.5 min-h-[84px] rounded-2xl nav-item cursor-pointer font-black text-[20px] tracking-wide',
         store.currentNav === item.id
           ? 'bg-car-item border-solid border-l-[6px] border-l-car-accent text-car-text shadow-md'
           : 'bg-car-item text-car-text shadow-nav-rest'
@@ -16,7 +16,7 @@
       <span class="truncate">{{ item.name }}</span>
       <span
         :class="[
-          'text-[14px] px-2.5 py-1 rounded-lg font-extrabold shrink-0 nav-badge',
+          'text-[14px] px-[7px] py-1 rounded-lg font-extrabold shrink-0 nav-badge',
           store.currentNav === item.id
             ? 'text-car-accent font-black bg-car-accent-bg'
             : 'bg-car-card text-car-sub opacity-75'
