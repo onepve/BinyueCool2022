@@ -680,10 +680,22 @@ function onDoubleClear(field) {
   sync(field);
 }
 
-// 常见金额快填：一次把「打算加」填好，实付还空着就一并按原价填上，优惠重算
+// 常见金额快填：填到当前选中的编辑框；填「打算加」时实付还空着就一并按原价填上，优惠重算
 function quickAmount(v) {
   const r = props.record;
-  activeField.value = 'total_amount';
+  const f = activeField.value;
+  if (f === 'discount') return; // 折扣是折数，整百金额不适用
+  if (f === 'total_amount') {
+    r.total_amount = v;
+    if (!num(r.actual_paid)) r.actual_paid = v;
+    sync('total_amount');
+    return;
+  }
+  if (['actual_paid', 'coupon', 'liters', 'price', 'odo'].includes(f)) {
+    r[f] = v;
+    sync(f);
+    return;
+  }
   r.total_amount = v;
   if (!num(r.actual_paid)) r.actual_paid = v;
   sync('total_amount');
