@@ -60,6 +60,48 @@
           </div>
         </div>
 
+        <!-- 油价默认值 -->
+        <div class="bg-car-card border-2 border-car-border rounded-2xl p-3 flex flex-col space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[16px] font-black text-car-text">油价默认值</span>
+            <span class="text-[13px] text-car-sub font-bold">每笔先按它算，单笔可改</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              @click="setPriceMode('calendar')"
+              :class="[
+                'min-h-[60px] rounded-xl border-2 text-[17px] font-black cursor-pointer select-none',
+                priceMode === 'calendar'
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent'
+                  : 'bg-car-item border-car-border border-l-[5px] border-l-car-border text-car-text hover:border-car-accent'
+              ]"
+            >跟随台账日历</button>
+            <button
+              type="button"
+              @click="setPriceMode('manual')"
+              :class="[
+                'min-h-[60px] rounded-xl border-2 text-[17px] font-black cursor-pointer select-none',
+                priceMode === 'manual'
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent'
+                  : 'bg-car-item border-car-border border-l-[5px] border-l-car-border text-car-text hover:border-car-accent'
+              ]"
+            >手动设置</button>
+          </div>
+          <div v-if="priceMode === 'manual'" class="flex items-center space-x-2">
+            <span class="text-[18px] font-black text-car-sub shrink-0">¥</span>
+            <input
+              v-model="manualPriceText"
+              @input="saveManualPrice"
+              type="number"
+              inputmode="decimal"
+              placeholder="例如 7.5"
+              class="min-h-[60px] flex-1 min-w-0 w-full rounded-xl border-2 border-car-border bg-car-item px-4 text-[18px] font-black text-car-text outline-none focus:border-car-accent"
+            />
+            <span class="text-[16px] font-black text-car-sub shrink-0 whitespace-nowrap">元/升</span>
+          </div>
+        </div>
+
         <!-- 备份与恢复 -->
         <div class="bg-car-card border-2 border-car-border rounded-2xl p-3 flex flex-col space-y-2">
           <span class="text-[16px] font-black text-car-text">加油台账备份与恢复</span>
@@ -180,13 +222,15 @@
 import { ref } from 'vue';
 import ModalWrapper from './ModalWrapper.vue';
 import { store, closeModal, openModal, showToast, exportFuelBackup } from '../../store';
-import { STATIONS, NOTE_QUICK, NOTE_CATEGORIES, DEFAULT_KEYS, readDefaultDiscount, readDefaultStation, readDefaultAmount, readDefaultNotes } from '../../data/fuelPresets.js';
+import { STATIONS, NOTE_QUICK, NOTE_CATEGORIES, DEFAULT_KEYS, readDefaultDiscount, readDefaultStation, readDefaultAmount, readDefaultNotes, readDefaultPriceMode, readDefaultManualPrice } from '../../data/fuelPresets.js';
 
 const page = ref('main');
 const discount = ref(readDefaultDiscount());
 const station = ref(readDefaultStation());
 const amountText = ref(readDefaultAmount() ? String(readDefaultAmount()) : '');
 const notes = ref(readDefaultNotes());
+const priceMode = ref(readDefaultPriceMode());
+const manualPriceText = ref(readDefaultManualPrice() ? String(readDefaultManualPrice()) : '');
 
 function close() {
   page.value = 'main';
@@ -213,6 +257,19 @@ function saveAmount() {
     const n = Number(amountText.value);
     if (n > 0) localStorage.setItem(DEFAULT_KEYS.amount, String(n));
     else localStorage.removeItem(DEFAULT_KEYS.amount);
+  } catch (e) { /* 忽略 */ }
+}
+
+function setPriceMode(m) {
+  priceMode.value = m;
+  try { localStorage.setItem(DEFAULT_KEYS.price_mode, m); } catch (e) { /* 忽略 */ }
+}
+
+function saveManualPrice() {
+  try {
+    const n = Number(manualPriceText.value);
+    if (n > 0) localStorage.setItem(DEFAULT_KEYS.price_manual, String(n));
+    else localStorage.removeItem(DEFAULT_KEYS.price_manual);
   } catch (e) { /* 忽略 */ }
 }
 

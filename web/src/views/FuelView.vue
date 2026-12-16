@@ -656,7 +656,7 @@ import HelpDot from '../components/HelpDot.vue';
 import ModalWrapper from '../components/modals/ModalWrapper.vue';
 import FuelRecordModal from '../components/modals/FuelRecordModal.vue';
 import { getDaysToAdjustment } from '../utils/oilPriceData';
-import { readDefaultAmount, readDefaultStation, readDefaultNotes } from '../data/fuelPresets.js';
+import { readDefaultAmount, readDefaultStation, readDefaultNotes, readDefaultPriceMode, readDefaultManualPrice } from '../data/fuelPresets.js';
 
 const activeTab = ref('price'); // 默认优先展示实时油价日历，符合日常高频查看需求
 const fuelTabs = [
@@ -1176,8 +1176,12 @@ function openAddRecordModal() {
   const prov = currentProvinceName.value;
   const pData = store.oilPrice.regionalPrices[prov] || store.oilPrice.regionalPrices['北京'];
   const userFuelType = store.fuelLedger.config?.default_fuel_type || '92#';
+  // 油价默认值：手动设置（私人加油站固定单价）优先，否则跟随台账日历的实时油价
+  const manualPrice = readDefaultManualPrice();
   let initPrice = 7.55;
-  if (pData) {
+  if (readDefaultPriceMode() === 'manual' && manualPrice > 0) {
+    initPrice = manualPrice;
+  } else if (pData) {
     if (userFuelType.includes('95')) initPrice = pData.p95 || 8.05;
     else if (userFuelType.includes('98')) initPrice = pData.p98 || 9.10;
     else if (userFuelType.includes('0#') || userFuelType.includes('柴')) initPrice = pData.p0 || 7.20;
@@ -1230,19 +1234,22 @@ function setQuickFull() {
 function onNewProvinceChange() {
   const prov = newRecord.value.province || currentProvinceName.value;
   const pData = store.oilPrice.regionalPrices[prov] || store.oilPrice.regionalPrices['北京'];
-  if (pData) {
+  // 手动油价模式下，换省/换油品都保持车主自定的固定单价，只重算升数
+  const manualPrice = readDefaultManualPrice();
+  if (readDefaultPriceMode() === 'manual' && manualPrice > 0) {
+    newRecord.value.price = manualPrice;
+  } else if (pData) {
     const fuelType = newRecord.value.fuel_type || '92#';
     if (fuelType.includes('95')) newRecord.value.price = pData.p95 || 8.05;
     else if (fuelType.includes('98')) newRecord.value.price = pData.p98 || 9.10;
     else if (fuelType.includes('0#') || fuelType.includes('柴')) newRecord.value.price = pData.p0 || 7.20;
     else newRecord.value.price = pData.p92 || 7.55;
-
-    if (newRecord.value.price > 0) {
-      // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
-      const total = Number(newRecord.value.total_amount) || ((Number(newRecord.value.actual_paid) || 0) + (Number(newRecord.value.coupon) || 0));
-      if (total > 0) {
-        newRecord.value.liters = Math.round((total / newRecord.value.price) * 100) / 100;
-      }
+  }
+  if (newRecord.value.price > 0) {
+    // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
+    const total = Number(newRecord.value.total_amount) || ((Number(newRecord.value.actual_paid) || 0) + (Number(newRecord.value.coupon) || 0));
+    if (total > 0) {
+      newRecord.value.liters = Math.round((total / newRecord.value.price) * 100) / 100;
     }
   }
 }

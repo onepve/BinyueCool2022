@@ -34,11 +34,25 @@ export const DEFAULT_KEYS = {
   discount: 'fuel_discount_default',
   station: 'fuel_default_station',
   amount: 'fuel_default_amount',
-  notes: 'fuel_default_notes'
+  notes: 'fuel_default_notes',
+  price_mode: 'fuel_default_price_mode',
+  price_manual: 'fuel_default_price_manual'
 };
 
 export function readDefaultDiscount() {
   try { return localStorage.getItem(DEFAULT_KEYS.discount) === 'discount' ? 'discount' : 'coupon'; } catch (e) { return 'coupon'; }
+}
+
+// 油价默认值来源：calendar=跟台账日历走（全国实时油价），manual=车主自己定一个固定单价（私人加油站等）
+export function readDefaultPriceMode() {
+  try { return localStorage.getItem(DEFAULT_KEYS.price_mode) === 'manual' ? 'manual' : 'calendar'; } catch (e) { return 'calendar'; }
+}
+
+export function readDefaultManualPrice() {
+  try {
+    const n = Number(localStorage.getItem(DEFAULT_KEYS.price_manual) || 0);
+    return n > 0 ? n : 0;
+  } catch (e) { return 0; }
 }
 
 export function readDefaultStation() {
