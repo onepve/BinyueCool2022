@@ -388,6 +388,9 @@
               >折扣</button>
             </div>
           </div>
+          <div class="px-1 text-[13px] text-car-sub font-bold leading-snug">
+            这里设的是默认值：以后每笔记账都按这里选的来，单笔要改在记账页直接改。
+          </div>
         </div>
       </div>
 
