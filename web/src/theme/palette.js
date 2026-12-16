@@ -12,7 +12,7 @@ export const STORAGE_KEY = 'toolbox_theme_v2';
 // 出厂默认档 —— 运行时 initTheme() 与构建期首帧引导脚本必须共用这同一组常量，
 // 否则「首帧主题」与「挂载后主题」不一致，会出现反向闪动（先白天再跳黑夜）。
 export const DEFAULT_PALETTE = 'sky_ocean';   // 出厂默认配色：晴空蓝调 / 深海星曜（本车出厂标准）
-export const DEFAULT_MODE = 'night';
+export const DEFAULT_MODE = 'day';
 export const MODES = ['auto', 'day', 'night'];
 export const PALETTES = [
   'sky_ocean', 'aurora_cyber', 'amber_gold', 'bamboo_emerald',

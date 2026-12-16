@@ -184,6 +184,13 @@ export function applyTheme() {
     root.classList.remove('light');
     document.body.classList.remove('light');
   }
+  // 老内核 dk-xxx 深色补色规则挂在 html.dark 上（Tailwind 的 dark: 变体在 Chromium 66 失效，
+  // 必须靠这个类让夜里强调色换亮色；白天移除，避免亮色补色盖住日间配色）
+  if (mode === 'night') {
+    root.classList.add('dark');
+  } else {
+    root.classList.remove('dark');
+  }
   endNoTransition(root);
 }
 
