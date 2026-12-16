@@ -475,11 +475,16 @@ const num = (v) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
 const round1 = (v) => Math.round(v * 10) / 10;
 const round2 = (v) => Math.round(v * 100) / 100;
 const fmt = (v) => {
-  if (typeof v === 'string' && v.endsWith('.')) return v;
+  // 正在输入的小数中间态（"8." / "8.0"）原样显示，不能被规整成 8 或 8.00
+  if (typeof v === 'string') return v;
   const n = num(v);
   return Number.isInteger(n) ? String(n) : String(round2(n));
 };
-const fmtPrice = (v) => num(v).toFixed(2);
+const fmtPrice = (v) => (typeof v === 'string' ? v : num(v).toFixed(2));
+// 输入小数时，中间串（末尾是点，或小数点后只有 0）必须原样留在字段里，
+// 否则 "8.0" 会被 parseFloat 成 8，再按一下 8 就拼成了 88。
+const isPartialDecimal = (s) => s.endsWith('.') || /\.0+$/.test(s);
+const typedValue = (s) => (isPartialDecimal(s) ? s : (parseFloat(s) || 0));
 
 // 每次换一条记录（打开弹窗）重置到主页面
 watch(() => props.record, (r) => {
@@ -497,6 +502,14 @@ watch(() => props.record, (r) => {
     discountMode.value = readDefaultMode();
   }
 }, { immediate: true });
+
+// 离开正在输入的格子时，把 "8." / "8.0" 这类中间串收成数字（保存/切换都不再留字符串）
+watch(activeField, () => {
+  const r = props.record;
+  for (const k of ['total_amount', 'actual_paid', 'coupon', 'discount', 'liters', 'price']) {
+    if (typeof r[k] === 'string') r[k] = parseFloat(r[k]) || 0;
+  }
+});
 
 const fieldLabel = computed(() => {
   const map = {
@@ -530,8 +543,10 @@ function sync(field) {
   const price = num(r.price);
 
   if (field === 'liters') {
+    // 改升数 → 打算加的金额不动，单价按 金额 ÷ 升数 反推（200 元 / 24.75 升 = 8.08）
     const l = num(r.liters);
-    if (price > 0 && l > 0) r.total_amount = round1(l * price);
+    const t = num(r.total_amount) || (num(r.actual_paid) + num(r.coupon));
+    if (l > 0 && t > 0) r.price = round2(t / l);
   } else if (field === 'price') {
     const t = num(r.total_amount);
     if (price > 0 && t > 0) r.liters = round2(t / price);
@@ -594,7 +609,7 @@ function onInputKey(char) {
       v = parseFloat(next);
     }
     if (v > 10) { next = '10'; v = 10; }
-    r.discount = next.endsWith('.') ? next : v;
+    r.discount = isPartialDecimal(next) ? next : v;
     sync('discount');
     return;
   }
@@ -604,7 +619,7 @@ function onInputKey(char) {
     if (cur === '0') cur = '';
     if (char === '.' && cur.includes('.')) return;
     const next = cur + char;
-    r.coupon = next.endsWith('.') ? next : (parseFloat(next) || 0);
+    r.coupon = typedValue(next);
     sync('coupon');
     return;
   }
@@ -621,7 +636,7 @@ function onInputKey(char) {
     if (cur === '0') cur = '';
     if (char === '.' && cur.includes('.')) return;
     const next = cur + char;
-    r[f] = next.endsWith('.') ? next : (parseFloat(next) || 0);
+    r[f] = typedValue(next);
     sync(f);
   }
 }
@@ -635,7 +650,7 @@ function onBackspace() {
     if (cur.length <= 1) r.discount = 10;
     else {
       const next = cur.slice(0, -1);
-      r.discount = next.endsWith('.') ? next : (parseFloat(next) || 10);
+      r.discount = isPartialDecimal(next) ? next : (parseFloat(next) || 10);
     }
     sync('discount');
     return;
@@ -646,7 +661,7 @@ function onBackspace() {
     if (cur.length <= 1) r.coupon = 0;
     else {
       const next = cur.slice(0, -1);
-      r.coupon = next.endsWith('.') ? next : (parseFloat(next) || 0);
+      r.coupon = typedValue(next);
     }
     sync('coupon');
     return;
@@ -663,7 +678,7 @@ function onBackspace() {
     if (cur.length <= 1) r[f] = 0;
     else {
       const next = cur.slice(0, -1);
-      r[f] = next.endsWith('.') ? next : (parseFloat(next) || 0);
+      r[f] = typedValue(next);
     }
     sync(f);
   }
