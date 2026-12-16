@@ -32,7 +32,7 @@
       <button 
         @click="toggleTheme"
         :title="store.isNight ? '当前为夜间模式，点击切换为日间高对比' : '当前为日间模式，点击切换为夜间护眼'"
- class="h-[44px] w-[52px] rounded-xl bg-car-item border border-car-border flex items-center justify-center cursor-pointer hover:border-car-border-light shadow-sm"
+ class="h-[56px] w-[60px] rounded-xl bg-car-item border border-car-border flex items-center justify-center cursor-pointer hover:border-car-border-light shadow-sm"
       >
         <!-- 夜间深色：展示精致金月亮 -->
         <svg v-if="store.isNight" class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="currentColor" stroke="none">
@@ -55,7 +55,7 @@
       <!-- 使用说明按键 (移至右上角) -->
       <button 
         @click="openModal('blogGuide')"
- class="h-[44px] px-4 rounded-xl bg-car-item border border-car-border text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light shadow-sm whitespace-nowrap"
+ class="h-[56px] px-5 rounded-xl bg-car-item border border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-sm whitespace-nowrap"
       >
         使用说明
       </button>
@@ -63,7 +63,7 @@
       <!-- 退出按键 -->
       <button 
         @click="exitApp"
- class="h-[44px] px-4 rounded-xl bg-car-item border border-car-border text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light hover:text-rose-400 shadow-sm flex items-center whitespace-nowrap"
+ class="h-[56px] px-5 rounded-xl bg-car-item border border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light hover:text-rose-400 shadow-sm flex items-center whitespace-nowrap"
       >
         <span class="mr-1 text-[13px] opacity-70">✕</span>退出
       </button>

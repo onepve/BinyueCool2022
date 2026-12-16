@@ -284,7 +284,7 @@
               type="button"
               @click="toggleStation(st.name)"
               :class="[
-                'min-h-[58px] px-2 rounded-xl border-2 text-[15px] font-bold flex items-center justify-center space-x-1.5 cursor-pointer select-none',
+                'min-h-[64px] px-2 rounded-xl border-2 text-[15px] font-bold flex items-center justify-center space-x-1.5 cursor-pointer select-none',
                 record.gas_station === st.name
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
@@ -303,7 +303,7 @@
             <button
               type="button"
               @click="page = 'tags'"
-              class="min-h-[50px] px-4 rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-[14px] font-black text-car-accent cursor-pointer"
+              class="min-h-[60px] px-4 rounded-xl border-2 border-car-border bg-car-item hover:border-car-accent text-[15px] font-black text-car-accent cursor-pointer"
             >更多标签 ›</button>
           </div>
           <div class="grid grid-cols-4 gap-2">
@@ -313,7 +313,7 @@
               type="button"
               @click="toggleNoteTag(tag)"
               :class="[
-                'min-h-[58px] rounded-xl border-2 text-[15px] font-bold cursor-pointer select-none',
+                'min-h-[64px] rounded-xl border-2 text-[15px] font-bold cursor-pointer select-none',
                 isTagSelected(tag)
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
@@ -334,7 +334,7 @@
               type="button"
               @click="pickFuelType(f)"
               :class="[
-                'flex-1 min-h-[56px] rounded-xl border-2 font-mono text-[18px] font-black cursor-pointer select-none',
+                'flex-1 min-h-[64px] rounded-xl border-2 font-mono text-[18px] font-black cursor-pointer select-none',
                 record.fuel_type === f
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
@@ -350,7 +350,7 @@
               type="button"
               @click="record.is_full = true"
               :class="[
-                'flex-1 min-h-[56px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
+                'flex-1 min-h-[64px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
                 record.is_full
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
@@ -360,7 +360,7 @@
               type="button"
               @click="record.is_full = false"
               :class="[
-                'flex-1 min-h-[56px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
+                'flex-1 min-h-[64px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
                 !record.is_full
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
@@ -376,7 +376,7 @@
               type="button"
               @click="setDefaultMode('coupon')"
               :class="[
-                'flex-1 min-h-[56px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
+                'flex-1 min-h-[64px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
                 defaultDiscountMode === 'coupon'
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
@@ -386,7 +386,7 @@
               type="button"
               @click="setDefaultMode('discount')"
               :class="[
-                'flex-1 min-h-[56px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
+                'flex-1 min-h-[64px] rounded-xl border-2 text-[16px] font-black cursor-pointer select-none',
                 defaultDiscountMode === 'discount'
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
@@ -407,7 +407,7 @@
               type="button"
               @click="pickProvince(p)"
               :class="[
-                'min-h-[50px] rounded-lg border-2 text-[14px] font-black cursor-pointer select-none',
+                'min-h-[60px] rounded-lg border-2 text-[14px] font-black cursor-pointer select-none',
                 record.province === p
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
@@ -452,7 +452,7 @@
             type="button"
             @click="toggleNoteTag(tag)"
             :class="[
-              'min-h-[58px] rounded-xl border-2 text-[15px] font-bold cursor-pointer select-none whitespace-nowrap',
+              'min-h-[62px] rounded-xl border-2 text-[15px] font-bold cursor-pointer select-none whitespace-nowrap',
               isTagSelected(tag)
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
                 : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'

@@ -200,12 +200,12 @@
     </div>
 
     <!-- Tab 2: 智能加油账本 (核心高密度真实流水与数据台账) -->
-    <div v-if="activeTab === 'record'" class="flex flex-col space-y-4">
+    <div v-if="activeTab === 'record'" class="flex flex-col space-y-3">
       <!-- 顶部高密度仪表盘：核心三指标与快捷操作 -->
-      <div class="p-4 rounded-3xl bg-car-card border-2 border-car-border shadow-xl flex items-center justify-between">
+      <div class="p-3 rounded-3xl bg-car-card border-2 border-car-border shadow-xl flex items-center justify-between">
         <div class="flex items-center space-x-6">
           <div class="flex flex-col">
-            <span class="text-[12.5px] text-car-sub font-bold">综合百公里真实油耗</span>
+            <span class="text-[13.5px] text-car-sub font-bold">综合百公里真实油耗</span>
             <div class="flex items-baseline space-x-1.5 mt-0.5">
               <span v-if="store.fuelLedger.stats.is_calculable" class="text-[26px] font-black text-car-accent font-mono leading-none">
                 {{ store.fuelLedger.stats.avg_consumption }}
@@ -257,7 +257,7 @@
         <div class="flex items-center space-x-3 shrink-0">
           <button 
             @click="openAddRecordModal"
- class="min-h-[52px] px-5 rounded-xl border-2 border-car-accent bg-car-item text-car-accent font-black text-[15.5px] cursor-pointer hover:border-car-accent shadow-md flex items-center space-x-2 whitespace-nowrap"
+ class="min-h-[64px] px-6 rounded-xl border-2 border-car-accent bg-car-item text-car-accent font-black text-[18px] cursor-pointer hover:border-car-accent shadow-md flex items-center space-x-2 whitespace-nowrap"
           >
             <span>+ 手动记一笔</span>
           </button>
@@ -265,7 +265,7 @@
       </div>
 
       <!-- 加油记录流水台账列表 (高对比度紧凑列表，拒绝大块空洞卡片) -->
-      <div class="p-4 rounded-3xl bg-car-card border-2 border-car-border shadow-xl flex flex-col space-y-3">
+      <div class="p-3 rounded-3xl bg-car-card border-2 border-car-border shadow-xl flex flex-col space-y-2">
         <!-- 顶栏：记账年份切换与状态栏 -->
         <div class="flex items-center justify-between pb-2 border-b border-car-border">
           <div class="flex items-center space-x-2">
@@ -281,7 +281,7 @@
                 @touchstart.prevent="startLongPressYear(yItem)"
                 @touchend="cancelLongPress"
                 @touchcancel="cancelLongPress"
- class="h-[36px] px-3.5 rounded-xl border cursor-pointer flex items-center justify-center font-black text-[13px] select-none shadow-sm"
+ class="h-[52px] px-5 rounded-xl border cursor-pointer flex items-center justify-center font-black text-[15px] select-none shadow-sm"
                 :class="(activeYear === yItem.year || (activeYear === '' && yItem.year === currentYear)) 
                   ? 'bg-car-accent-light border-2 border-transparent text-car-accent' 
                   : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
@@ -291,9 +291,38 @@
             </div>
           </div>
 
-          <div class="text-[12px] text-car-sub font-bold text-right hidden sm:block">
-            <span v-if="!isPastYearView">本年支持查看详细记录与单月筛选 · 跨年后自动归档汇总</span>
-            <span v-else class="text-car-accent">往年已汇总归档 · 仅展示年度总览</span>
+          <div class="flex items-center space-x-2">
+            <span v-if="isPastYearView" class="text-[13px] text-car-accent font-bold">往年已汇总归档 · 仅展示年度总览</span>
+            <template v-else>
+            <!-- 这里保留「导出备份 / 导入恢复」，不放显式批量删除按钮。
+                 清空入口改走长按（v1.8.32.13）：车主要求「功能可以不用但不能没有」。 -->
+            <button type="button"
+              v-if="store.fuelLedger.records && store.fuelLedger.records.length"
+              @click="onExportBackup"
+ class="min-h-[60px] px-5 rounded-xl border-2 border-car-accent bg-car-card text-car-accent hover:border-car-accent-light text-[15px] font-black cursor-pointer whitespace-nowrap"
+            >
+              导出备份
+            </button>
+            <button type="button"
+              @click="openModal('fuelBackupImport')"
+class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[15px] font-black cursor-pointer whitespace-nowrap"
+            >
+              导入恢复
+            </button>
+            <button type="button"
+              @click="openModal('fuelCloud')"
+class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[15px] font-black cursor-pointer whitespace-nowrap"
+            >
+              云备份
+            </button>
+            <button type="button"
+ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[15px] font-black cursor-pointer whitespace-nowrap" 
+              v-if="selectedMonth"
+              @click="openSelectedMonthManage"
+            >
+              校准本月账单
+            </button>
+            </template>
           </div>
         </div>
 
@@ -359,11 +388,7 @@
         <!-- 本年度常规详细流水视图 -->
         <template v-else>
         <!-- 月度聚合统计清单 (按月收敛，车机轻量化秒览) -->
-        <div v-if="store.fuelLedger.monthly_stats && store.fuelLedger.monthly_stats.length > 0" class="flex flex-col space-y-1.5 pb-2 border-b border-car-border">
-          <div class="flex items-center justify-between text-[13px] text-car-sub font-bold px-1">
-            <span>月度花费汇总清单 (按月汇总)</span>
-            <span class="text-car-accent">单击筛选 · 双击管理 · 长按清空</span>
-          </div>
+        <div v-if="store.fuelLedger.monthly_stats && store.fuelLedger.monthly_stats.length > 0" class="flex flex-col space-y-1 pb-1 border-b border-car-border">
 
           <div class="flex flex-wrap -m-1">
             <div class="p-1">
@@ -375,16 +400,16 @@
                 @touchstart.prevent="startLongPressAll"
                 @touchend="cancelLongPress"
                 @touchcancel="cancelLongPress"
- class="h-[50px] px-3.5 rounded-xl border cursor-pointer flex items-center space-x-3 shadow-sm select-none"
+ class="h-[64px] px-4 rounded-xl border cursor-pointer flex items-center space-x-3 shadow-sm select-none"
                 :class="selectedMonth === '' ? 'bg-car-accent-light border-2 border-transparent text-car-accent' : 'bg-car-item border-car-border text-car-text hover:border-car-border-light'"
               >
                 <div class="flex flex-col text-left">
-                  <span class="text-[13px] font-black leading-tight whitespace-nowrap">全部汇总</span>
-                  <span class="text-[11px] text-car-sub font-bold whitespace-nowrap">共 {{ store.fuelLedger.records.length }} 笔</span>
+                  <span class="text-[15px] font-black leading-tight whitespace-nowrap">全部汇总</span>
+                  <span class="text-[13px] text-car-sub font-bold whitespace-nowrap">共 {{ store.fuelLedger.records.length }} 笔</span>
                 </div>
                 <div class="flex flex-col text-right">
-                  <span class="text-[14px] font-mono font-black text-car-accent whitespace-nowrap">¥{{ store.fuelLedger.stats.total_spend || '0.0' }}</span>
-                  <span v-if="Number(store.fuelLedger.stats.total_saved || 0) > 0" class="text-[10.5px] text-car-accent font-bold whitespace-nowrap">省¥{{ Number(store.fuelLedger.stats.total_saved).toFixed(1) }}</span>
+                  <span class="text-[16px] font-mono font-black text-car-accent whitespace-nowrap">¥{{ store.fuelLedger.stats.total_spend || '0.0' }}</span>
+                  <span v-if="Number(store.fuelLedger.stats.total_saved || 0) > 0" class="text-[12px] text-car-accent font-bold whitespace-nowrap">省¥{{ Number(store.fuelLedger.stats.total_saved).toFixed(1) }}</span>
                 </div>
               </div>
             </div>
@@ -403,20 +428,20 @@
                 @touchstart.prevent="startLongPressMonth(m)"
                 @touchend="cancelLongPress"
                 @touchcancel="cancelLongPress"
- class="h-[50px] px-3.5 rounded-xl border cursor-pointer flex items-center space-x-3 shadow-sm select-none"
+ class="h-[64px] px-4 rounded-xl border cursor-pointer flex items-center space-x-3 shadow-sm select-none"
                 :class="selectedMonth === m.month ? 'bg-car-accent-light border-2 border-transparent text-car-accent' : 'bg-car-item border-car-border text-car-text hover:border-car-border-light'"
                 :title="'单击筛选 · 双击管理/校准 · 长按清空【' + m.month + '】'"
               >
                 <div class="flex flex-col text-left">
                   <div class="flex items-center space-x-1">
-                    <span class="text-[13px] font-black leading-tight whitespace-nowrap">{{ m.month }}</span>
-                    <span class="text-[10.5px] px-1 rounded bg-car-card border border-car-border text-car-sub font-bold whitespace-nowrap">{{ m.count }}次</span>
+                    <span class="text-[15px] font-black leading-tight whitespace-nowrap">{{ m.month }}</span>
+                    <span class="text-[12px] px-1 rounded bg-car-card border border-car-border text-car-sub font-bold whitespace-nowrap">{{ m.count }}次</span>
                   </div>
-                  <span class="text-[11px] text-car-sub font-bold whitespace-nowrap">共 {{ m.total_liters }} L</span>
+                  <span class="text-[13px] text-car-sub font-bold whitespace-nowrap">共 {{ m.total_liters }} L</span>
                 </div>
                 <div class="flex flex-col text-right">
-                  <span class="text-[14px] font-mono font-black text-car-accent whitespace-nowrap">¥{{ m.total_paid }}</span>
-                  <span v-if="m.total_saved > 0" class="text-[10.5px] text-car-accent font-bold whitespace-nowrap">省¥{{ m.total_saved }}</span>
+                  <span class="text-[16px] font-mono font-black text-car-accent whitespace-nowrap">¥{{ m.total_paid }}</span>
+                  <span v-if="m.total_saved > 0" class="text-[12px] text-car-accent font-bold whitespace-nowrap">省¥{{ m.total_saved }}</span>
                 </div>
               </div>
             </div>
@@ -424,38 +449,8 @@
         </div>
 
         <div class="flex items-center justify-between pb-1 text-[13px] text-car-sub font-bold px-1">
-          <div class="flex items-center space-x-2">
-            <span>{{ selectedMonth ? `【${selectedMonth}】详细流水 (${filteredRecords.length} 笔)` : `近期加油流水 (${filteredRecords.length} 笔 · 双列卡片)` }}</span>
-            <!-- 这里保留「导出备份 / 导入恢复」，不放显式批量删除按钮。
-                 清空入口改走长按（v1.8.32.13）：车主要求「功能可以不用但不能没有」。 -->
-            <span
-              v-if="store.fuelLedger.records && store.fuelLedger.records.length > 0"
-              @click="onExportBackup"
- class="px-2 py-0.5 rounded-lg border border-car-accent bg-car-card text-car-accent hover:border-car-accent-light text-[11px] font-bold cursor-pointer "
-            >
-              导出备份
-            </span>
-            <span
-              @click="openModal('fuelBackupImport')"
-class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text text-[11px] font-bold cursor-pointer "
-            >
-              导入恢复
-            </span>
-            <span
-              @click="openModal('fuelCloud')"
-class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text text-[11px] font-bold cursor-pointer "
-            >
-              云备份
-            </span>
-            <span 
-              v-if="selectedMonth"
-              @click="openSelectedMonthManage"
- class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub hover:text-car-text text-[11px] font-bold cursor-pointer "
-            >
-              校准本月账单
-            </span>
-          </div>
-          <span>点击卡片微调或删除 · 双击月份胶囊管理月度 · 长按胶囊可清空</span>
+          <span>{{ selectedMonth ? `【${selectedMonth}】详细流水 (${filteredRecords.length} 笔)` : `近期加油流水 (${filteredRecords.length} 笔 · 双列卡片)` }}</span>
+          <span class="text-[13px]">点卡片看明细或删除 · 双击月份胶囊管理月度 · 长按清空</span>
         </div>
 
         <!-- 空状态提示 -->
@@ -470,19 +465,19 @@ class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub 
         </div>
 
         <!-- 双列流水卡片列表 (左右两张卡片并排，高密度，消灭单行拉长留白；限制高度内滚动，彻底杜绝穿底越界) -->
-        <div v-else class="max-h-[380px] overflow-y-auto p-1 pb-4">
+        <div v-else class="max-h-[276px] overflow-y-auto p-1 pb-4">
           <div class="grid grid-cols-2 gap-2.5">
             <div 
               v-for="rec in filteredRecords" 
               :key="rec.id"
               @click="openEditRecordModal(rec)"
- class="min-h-[58px] px-3.5 py-2.5 rounded-2xl bg-car-item border border-car-border hover:border-car-accent cursor-pointer flex items-center justify-between shadow-sm"
+ class="min-h-[84px] px-4 py-3 rounded-2xl bg-car-item border-2 border-car-border hover:border-car-accent cursor-pointer flex items-center justify-between shadow-sm"
             >
               <div class="flex items-center space-x-3 flex-1 min-w-0 mr-3">
                 <!-- 日期与总里程 -->
                 <div class="flex flex-col min-w-[95px] shrink-0">
-                  <span class="text-[13.5px] font-black text-car-text font-mono leading-tight whitespace-nowrap">{{ rec.date }}</span>
-                  <span class="text-[11.5px] text-car-sub font-bold font-mono whitespace-nowrap">{{ rec.odo ? rec.odo + ' km' : '未记里程' }}</span>
+                  <span class="text-[15px] font-black text-car-text font-mono leading-tight whitespace-nowrap">{{ rec.date }}</span>
+                  <span class="text-[13px] text-car-sub font-bold font-mono whitespace-nowrap">{{ rec.odo ? rec.odo + ' km' : '未记里程' }}</span>
                 </div>
 
                 <div class="h-7 w-px bg-car-border shrink-0"></div>
@@ -491,21 +486,21 @@ class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub 
                      车规铁律：这些是同一行的从属信息，统一排在标号后面，不要东一块西一块，
                      也不要给每个词套一个白框框——那会让整行看起来像一堆按钮，很别扭。 -->
                 <div class="flex flex-col shrink-0">
-                  <span class="text-[15px] font-black text-car-text font-mono leading-tight whitespace-nowrap">加 {{ rec.liters }} L</span>
+                  <span class="text-[17px] font-black text-car-text font-mono leading-tight whitespace-nowrap">加 {{ rec.liters }} L</span>
                   <div class="flex items-center space-x-2 mt-0.5">
                     <!-- 油品标号永远显示 -->
-                    <span class="text-[11px] font-black text-car-sub whitespace-nowrap">
+                    <span class="text-[12.5px] font-black text-car-sub whitespace-nowrap">
                       {{ (rec.fuel_type || '92#') + (rec.is_full ? '·满' : '') }}
                     </span>
                     <!-- 来源：自动/手动统一紧跟标号，位置固定 -->
                     <span
-                      class="text-[11px] font-bold whitespace-nowrap"
+                      class="text-[12.5px] font-bold whitespace-nowrap"
                       :class="rec.gas_station === '智能自动感知' ? 'text-car-accent' : 'text-car-sub'"
                     >
                       {{ rec.gas_station === '智能自动感知' ? '⚡自动' : '手动' }}
                     </span>
-                    <span class="text-[11.5px] text-car-sub font-mono font-bold whitespace-nowrap">¥{{ rec.price ? rec.price.toFixed(2) : '--' }}</span>
-                    <span class="text-[11px] text-car-sub font-bold whitespace-nowrap opacity-80">{{ rec.gas_station || '未选油站' }}</span>
+                    <span class="text-[13px] text-car-sub font-mono font-bold whitespace-nowrap">¥{{ rec.price ? rec.price.toFixed(2) : '--' }}</span>
+                    <span class="text-[12.5px] text-car-sub font-bold whitespace-nowrap opacity-80">{{ rec.gas_station || '未选油站' }}</span>
                   </div>
                 </div>
 
@@ -513,14 +508,14 @@ class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub 
                 <div v-if="(rec.note && String(rec.note).trim()) || rec.needs_review" class="flex-1 flex flex-wrap items-center min-w-0 pl-1">
                   <span
                     v-if="rec.needs_review"
-                    class="text-[10.5px] mr-2 text-car-warn font-bold whitespace-nowrap"
+                    class="text-[12.5px] mr-2 text-car-warn font-bold whitespace-nowrap"
                   >
                     待核对
                   </span>
                   <span
                     v-for="(tag, tIdx) in String(rec.note || '').trim().split(/\s+/).filter(Boolean)"
                     :key="tIdx"
-                    class="text-[10.5px] mr-2 text-car-sub font-bold whitespace-nowrap"
+                    class="text-[12.5px] mr-2 text-car-sub font-bold whitespace-nowrap"
                   >
                     {{ tag }}
                   </span>
@@ -530,9 +525,9 @@ class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub 
               <!-- 右侧：实付金额与明细 (卡片整体可点，移除多余编辑按钮) -->
               <div class="flex items-center shrink-0">
                 <div class="flex flex-col text-right">
-                  <span class="text-[17px] font-black text-car-accent font-mono leading-tight whitespace-nowrap">¥{{ rec.actual_paid ? rec.actual_paid.toFixed(1) : (rec.amount ? rec.amount.toFixed(1) : '0.0') }}</span>
+                  <span class="text-[19px] font-black text-car-accent font-mono leading-tight whitespace-nowrap">¥{{ rec.actual_paid ? rec.actual_paid.toFixed(1) : (rec.amount ? rec.amount.toFixed(1) : '0.0') }}</span>
                   <!-- 省下的钱只显示文字，不套白框；「手动」已统一挪到标号后面，这里不再重复 -->
-                  <span v-if="Number(rec.coupon || 0) > 0" class="text-[10.5px] text-car-accent font-bold whitespace-nowrap mt-0.5">
+                  <span v-if="Number(rec.coupon || 0) > 0" class="text-[12.5px] text-car-accent font-bold whitespace-nowrap mt-0.5">
                     {{ (Number(rec.discount || 10) < 10 && Number(rec.discount || 10) > 0) ? `${Number(rec.discount).toFixed(1)}折·` : '' }}省¥{{ Number(rec.coupon).toFixed(1) }}
                   </span>
                 </div>

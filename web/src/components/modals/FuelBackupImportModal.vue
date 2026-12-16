@@ -20,7 +20,7 @@
         </div>
         <button
           @click="scanBackups"
- class="h-[52px] px-6 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-sm shrink-0"
+ class="h-[60px] px-6 rounded-2xl bg-car-card border-2 border-car-border text-car-text font-black text-[16px] cursor-pointer hover:border-car-border-light shadow-sm shrink-0"
         >
           重新扫描
         </button>
