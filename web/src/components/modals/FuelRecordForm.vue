@@ -13,7 +13,7 @@
               'min-h-[104px] px-4 py-2 rounded-2xl border-2 flex flex-col justify-center cursor-pointer select-none',
               activeField === 'total_amount'
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
-                : 'bg-car-card border-car-border border-l-[5px] border-l-transparent hover:border-car-border-light'
+                : 'bg-car-card border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
             ]"
           >
             <span class="text-[14px] font-black text-car-sub">打算加</span>
@@ -31,7 +31,7 @@
               'min-h-[104px] px-4 py-2 rounded-2xl border-2 flex flex-col justify-center cursor-pointer select-none',
               activeField === 'actual_paid'
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
-                : 'bg-car-card border-car-border border-l-[5px] border-l-transparent hover:border-car-border-light'
+                : 'bg-car-card border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
             ]"
           >
             <span class="text-[14px] font-black text-car-sub">实付</span>
@@ -45,25 +45,25 @@
 
         <!-- 优惠方式 + 优惠结果 -->
         <div class="flex items-stretch space-x-3">
-          <div class="flex rounded-2xl border-2 border-car-border overflow-hidden shrink-0">
+          <div class="flex rounded-2xl border-2 border-car-border overflow-hidden shrink-0 bg-car-card">
             <button
               type="button"
               @click="setMode('coupon')"
               :class="[
-                'w-[104px] min-h-[76px] text-[18px] font-black cursor-pointer border-l-[5px]',
+                'w-[104px] min-h-[76px] text-[18px] font-black cursor-pointer',
                 discountMode === 'coupon'
-                  ? 'bg-car-item border-l-car-accent text-car-accent shadow-md'
-                  : 'bg-car-card border-l-transparent text-car-sub'
+                  ? 'bg-car-accent-bg text-car-accent'
+                  : 'bg-car-card text-car-sub hover:text-car-text'
               ]"
             >满减</button>
             <button
               type="button"
               @click="setMode('discount')"
               :class="[
-                'w-[104px] min-h-[76px] text-[18px] font-black cursor-pointer border-l-[5px] border-car-border',
+                'w-[104px] min-h-[76px] text-[18px] font-black cursor-pointer',
                 discountMode === 'discount'
-                  ? 'bg-car-item border-l-car-accent text-car-accent shadow-md'
-                  : 'bg-car-card border-l-transparent text-car-sub'
+                  ? 'bg-car-accent-bg text-car-accent'
+                  : 'bg-car-card text-car-sub hover:text-car-text'
               ]"
             >折扣</button>
           </div>
@@ -75,7 +75,7 @@
               'flex-1 min-h-[64px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
               activeField === (discountMode === 'coupon' ? 'coupon' : 'discount')
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
-                : 'bg-car-card border-car-border border-l-[5px] border-l-transparent hover:border-car-border-light'
+                : 'bg-car-card border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
             ]"
           >
             <div class="flex flex-col text-left">
@@ -98,17 +98,15 @@
             'min-h-[66px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
             activeField === 'odo'
               ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
-              : 'bg-car-card border-car-border border-l-[5px] border-l-transparent hover:border-car-border-light'
+              : 'bg-car-card border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
           ]"
         >
           <div class="flex items-center space-x-2">
             <span class="text-[15px]">📟</span>
             <span class="text-[14px] font-black text-car-sub shrink-0">里程表</span>
             <div
-              class="min-w-[230px] min-h-[64px] px-4 rounded-xl border-2 flex items-center justify-start space-x-1.5"
-              :class="activeField === 'odo'
-                ? 'border-dashed border-transparent bg-car-accent-bg'
-                : 'border-dashed border-car-border bg-car-item'"
+              class="min-w-[230px] min-h-[64px] px-4 rounded-xl border-2 border-car-border flex items-center justify-start space-x-1.5"
+              :class="activeField === 'odo' ? 'bg-car-accent-bg' : 'bg-car-item'"
             >
               <template v-if="record.odo">
                 <span class="text-[26px] font-mono font-black" :class="activeField === 'odo' ? 'text-car-accent' : 'text-car-text'">{{ record.odo }}</span>
@@ -141,7 +139,7 @@
               'min-h-[70px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
               activeField === 'liters'
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
-                : 'bg-car-card border-car-border border-l-[5px] border-l-transparent hover:border-car-border-light'
+                : 'bg-car-card border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
             ]"
           >
             <div class="flex flex-col text-left">
@@ -161,7 +159,7 @@
               'min-h-[70px] px-4 rounded-2xl border-2 flex items-center justify-between cursor-pointer select-none',
               activeField === 'price'
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent shadow-md'
-                : 'bg-car-card border-car-border border-l-[5px] border-l-transparent hover:border-car-border-light'
+                : 'bg-car-card border-car-border border-l-[5px] border-l-car-border hover:border-car-border-light'
             ]"
           >
             <div class="flex flex-col text-left">
@@ -187,7 +185,7 @@
         </button>
 
         <div class="text-[12px] text-car-sub font-bold px-1">
-          提示：双击金额框可清空 · 优惠方式默认记住上次的选择
+          提示：双击金额框可清空 · 优惠方式默认按「更多设置」里选的方式
         </div>
       </div>
 
@@ -269,7 +267,7 @@
             type="button"
             @click="emit('save')"
             :disabled="saving"
-            class="flex-[2] min-h-[72px] rounded-2xl bg-car-accent text-white text-[20px] font-black cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            class="flex-[2] min-h-[72px] rounded-2xl bg-car-solid text-white text-[20px] font-black cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >保存入账</button>
         </div>
       </div>
@@ -296,7 +294,7 @@
                 'min-h-[68px] px-3 rounded-xl border-2 text-[17px] font-bold flex items-center justify-center space-x-2 cursor-pointer select-none',
                 record.gas_station === st.name
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
-                  : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
+                  : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
               ]"
             >
               <img v-if="st.icon" :src="st.icon" alt="" class="w-6 h-6 object-contain rounded bg-car-item p-0.5 shrink-0" />
@@ -320,7 +318,7 @@
                   'min-h-[68px] rounded-xl border-2 font-mono text-[19px] font-black cursor-pointer select-none',
                   record.fuel_type === f
                     ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-                    : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
+                    : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
                 ]"
               >{{ f }}</button>
             </div>
@@ -337,7 +335,7 @@
                   'min-h-[68px] rounded-xl border-2 text-[18px] font-black cursor-pointer',
                   record.is_full
                     ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-                    : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
+                    : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
                 ]"
               >已加满</button>
               <button
@@ -347,7 +345,7 @@
                   'min-h-[68px] rounded-xl border-2 text-[18px] font-black cursor-pointer',
                   !record.is_full
                     ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-                    : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
+                    : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
                 ]"
               >没加满</button>
             </div>
@@ -371,7 +369,7 @@
               'min-h-[64px] rounded-xl border-2 text-[17px] font-bold cursor-pointer select-none',
               isTagSelected(tag)
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
-                : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
+                : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
             ]"
           >{{ isTagSelected(tag) ? '✓ ' + tag : tag }}</button>
         </div>
@@ -405,9 +403,39 @@
               'min-h-[62px] rounded-lg border-2 text-[16px] font-black cursor-pointer',
               record.province === p
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-                : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
+                : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
             ]"
           >{{ p }}</button>
+        </div>
+      </div>
+
+      <!-- 默认优惠方式（手动设置，不记上次的选择） -->
+      <div class="p-3 rounded-2xl bg-car-card border-2 border-car-border flex items-center justify-between">
+        <div class="flex flex-col text-left">
+          <span class="text-[15px] font-black text-car-sub">默认优惠方式</span>
+          <span class="text-[12px] text-car-sub font-bold">每次新记账都按这里选的来，记账时仍可临时切换</span>
+        </div>
+        <div class="flex rounded-2xl border-2 border-car-border overflow-hidden bg-car-card shrink-0">
+          <button
+            type="button"
+            @click="setDefaultMode('coupon')"
+            :class="[
+              'w-[104px] min-h-[68px] text-[17px] font-black cursor-pointer',
+              defaultDiscountMode === 'coupon'
+                ? 'bg-car-accent-bg text-car-accent'
+                : 'bg-car-card text-car-sub hover:text-car-text'
+            ]"
+          >满减</button>
+          <button
+            type="button"
+            @click="setDefaultMode('discount')"
+            :class="[
+              'w-[104px] min-h-[68px] text-[17px] font-black cursor-pointer',
+              defaultDiscountMode === 'discount'
+                ? 'bg-car-accent-bg text-car-accent'
+                : 'bg-car-card text-car-sub hover:text-car-text'
+            ]"
+          >折扣</button>
         </div>
       </div>
 
@@ -421,7 +449,7 @@
           type="button"
           @click="emit('save')"
           :disabled="saving"
-          class="flex-[2] min-h-[68px] rounded-2xl bg-car-accent text-white text-[20px] font-black cursor-pointer disabled:opacity-50"
+          class="flex-[2] min-h-[68px] rounded-2xl bg-car-solid text-white text-[20px] font-black cursor-pointer disabled:opacity-50"
         >保存入账</button>
       </div>
     </div>
@@ -449,7 +477,7 @@
               'min-h-[64px] rounded-xl border-2 text-[16px] font-bold cursor-pointer select-none whitespace-nowrap',
               isTagSelected(tag)
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
-                : 'border-car-border border-l-[5px] border-l-transparent bg-car-item text-car-text hover:border-car-accent'
+                : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
             ]"
           >{{ isTagSelected(tag) ? '✓ ' + tag : tag }}</button>
         </div>
@@ -464,7 +492,7 @@
         <button
           type="button"
           @click="page = 'more'"
-          class="flex-[2] min-h-[68px] rounded-2xl bg-car-accent text-white text-[20px] font-black cursor-pointer"
+          class="flex-[2] min-h-[68px] rounded-2xl bg-car-solid text-white text-[20px] font-black cursor-pointer"
         >完成，回到记一笔</button>
       </div>
     </div>
@@ -511,6 +539,12 @@ const NOTE_CATEGORIES = [
 const page = ref('main');
 const activeField = ref('total_amount');
 const discountMode = ref('coupon');
+// 默认优惠方式：由车主在「更多设置」里手动定，不再记上次的选择
+const DISCOUNT_DEFAULT_KEY = 'fuel_discount_default';
+const readDefaultMode = () => {
+  try { return localStorage.getItem(DISCOUNT_DEFAULT_KEY) === 'discount' ? 'discount' : 'coupon'; } catch (e) { return 'coupon'; }
+};
+const defaultDiscountMode = ref(readDefaultMode());
 const showProvince = ref(false);
 
 const num = (v) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
@@ -536,7 +570,7 @@ watch(() => props.record, (r) => {
   } else if (d < 10 && d > 0) {
     discountMode.value = 'coupon';
   } else {
-    discountMode.value = localStorage.getItem('fuel_discount_mode') === 'discount' ? 'discount' : 'coupon';
+    discountMode.value = readDefaultMode();
   }
 }, { immediate: true });
 
@@ -612,10 +646,14 @@ function setMode(m) {
     r.coupon = 0;
     r.discount = total > 0 ? round1(Math.min(10, Math.max(0, paid / total * 10))) : 10;
   }
-  try { localStorage.setItem('fuel_discount_mode', m); } catch (e) { /* 忽略 */ }
   if (activeField.value === 'coupon' || activeField.value === 'discount') {
     activeField.value = m === 'coupon' ? 'coupon' : 'discount';
   }
+}
+
+function setDefaultMode(m) {
+  defaultDiscountMode.value = m;
+  try { localStorage.setItem(DISCOUNT_DEFAULT_KEY, m); } catch (e) { /* 忽略 */ }
 }
 
 function onInputKey(char) {

@@ -19,8 +19,8 @@
       </div>
 
       <template v-else>
-        <!-- 状态条 -->
-        <div class="bg-car-item border border-car-border rounded-2xl p-5 flex items-center justify-between shadow-sm">
+        <!-- 状态条（旧版升级时下面板子已把状态说清楚，不重复占位） -->
+        <div v-if="!store.fuelCloud.legacy" class="bg-car-item border border-car-border rounded-2xl p-5 flex items-center justify-between shadow-sm">
           <div class="flex items-center space-x-3.5">
             <span
               class="w-3.5 h-3.5 rounded-full shrink-0"
@@ -164,13 +164,10 @@
           <div class="flex flex-col space-y-2">
             <span class="text-[16px] font-black text-car-text">{{ store.fuelCloud.legacy ? '升级云备份：请设一个新口令' : '开启前请先看清楚' }}</span>
             <span class="text-[14px] text-car-sub font-bold leading-relaxed">
-              账本会先在这台车机上加密，再传到云端。服务器上存的是一堆乱码，谁也看不懂您的加油记录。
+              账本会先在这台车机上加密再传云端，服务器上存的是乱码，谁也看不懂您的加油记录。
             </span>
             <span class="text-[14px] text-car-sub font-bold leading-relaxed">
-              口令只是下载时用的一把门钥匙，4～8 位就行，不用搞得太复杂；本机会存一份，忘了可以点「显示」看一眼。
-            </span>
-            <span class="text-[14px] text-car-sub font-bold leading-relaxed">
-              换车也不用愁：在日志网页用旧车架号和口令把台账解密下载，拷到新车上导入就行。
+              口令只是下载时的门钥匙，4～8 位就行；本机会存一份，忘了可点「显示」看一眼。
             </span>
           </div>
 
@@ -243,18 +240,6 @@
         </div>
       </template>
     </div>
-
-    <template #footer>
-      <div class="flex items-center justify-end w-full">
-        <button
-          type="button"
-          @click="closeModal('fuelCloud')"
-          class="min-h-[64px] px-8 rounded-2xl bg-car-item border-2 border-car-border text-car-sub font-black text-[18px] hover:text-car-text cursor-pointer"
-        >
-          关闭
-        </button>
-      </div>
-    </template>
   </ModalWrapper>
 </template>
 
