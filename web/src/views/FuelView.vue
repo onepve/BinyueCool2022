@@ -505,6 +505,7 @@ class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub 
                       {{ rec.gas_station === '智能自动感知' ? '⚡自动' : '手动' }}
                     </span>
                     <span class="text-[11.5px] text-car-sub font-mono font-bold whitespace-nowrap">¥{{ rec.price ? rec.price.toFixed(2) : '--' }}</span>
+                    <span class="text-[11px] text-car-sub font-bold whitespace-nowrap opacity-80">{{ rec.gas_station || '未选油站' }}</span>
                   </div>
                 </div>
 
@@ -556,18 +557,12 @@ class="px-2 py-0.5 rounded-lg border border-car-border bg-car-item text-car-sub 
       @close-edit="showEditModal = false"
       @save-edit="onSaveEditedRecord"
       @delete-record="onDeleteCurrentRecord"
-      @edit-paid-change="onEditPaidChange"
-      @edit-liters-change="onEditLitersChange"
-      @edit-price-change="onEditPriceChange"
       @edit-fuel-type-change="onEditFuelTypeChange"
       @edit-province-change="onEditProvinceChange"
       @close-add="showAddModal = false"
       @save-new="onSaveNewRecord"
       @quick-amount="setQuickAmount"
       @quick-full="setQuickFull"
-      @new-paid-change="onNewPaidChange"
-      @new-liters-change="onNewLitersChange"
-      @new-price-change="onNewPriceChange"
       @new-fuel-type-change="onNewFuelTypeChange"
       @new-province-change="onNewProvinceChange"
     />
@@ -1127,31 +1122,8 @@ function onEditFuelTypeChange() {
   onEditProvinceChange();
 }
 
-function onEditPaidChange() {
-  const coupon = Number(editingRecord.value.coupon) || 0;
-  // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
-  const total = Number(editingRecord.value.total_amount) || ((Number(editingRecord.value.actual_paid) || 0) + coupon);
-  if (editingRecord.value.price > 0 && total > 0) {
-    editingRecord.value.liters = Math.round((total / editingRecord.value.price) * 100) / 100;
-  }
-}
 
-function onEditLitersChange() {
-  const coupon = Number(editingRecord.value.coupon) || 0;
-  if (editingRecord.value.price > 0 && editingRecord.value.liters > 0) {
-    const total = Math.round(editingRecord.value.liters * editingRecord.value.price * 10) / 10;
-    editingRecord.value.actual_paid = Math.max(0, Math.round((total - coupon) * 10) / 10);
-  }
-}
 
-function onEditPriceChange() {
-  const coupon = Number(editingRecord.value.coupon) || 0;
-  // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
-  const total = Number(editingRecord.value.total_amount) || ((Number(editingRecord.value.actual_paid) || 0) + coupon);
-  if (editingRecord.value.price > 0 && total > 0) {
-    editingRecord.value.liters = Math.round((total / editingRecord.value.price) * 100) / 100;
-  }
-}
 
 function onSaveEditedRecord() {
   if (!lockSave()) return;
@@ -1252,6 +1224,7 @@ function openAddRecordModal() {
     is_full: false,
     odo: odoVal > 0 ? odoVal : 0,
     note: '',
+    gas_station: '',
     source: 'manual'
   };
   showAddModal.value = true;
@@ -1301,31 +1274,8 @@ function onNewFuelTypeChange() {
   onNewProvinceChange();
 }
 
-function onNewPaidChange() {
-  const coupon = Number(newRecord.value.coupon) || 0;
-  // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
-  const total = Number(newRecord.value.total_amount) || ((Number(newRecord.value.actual_paid) || 0) + coupon);
-  if (newRecord.value.price > 0 && total > 0) {
-    newRecord.value.liters = Math.round((total / newRecord.value.price) * 100) / 100;
-  }
-}
 
-function onNewLitersChange() {
-  const coupon = Number(newRecord.value.coupon) || 0;
-  if (newRecord.value.price > 0 && newRecord.value.liters > 0) {
-    const total = Math.round(newRecord.value.liters * newRecord.value.price * 10) / 10;
-    newRecord.value.actual_paid = Math.max(0, Math.round((total - coupon) * 10) / 10);
-  }
-}
 
-function onNewPriceChange() {
-  const coupon = Number(newRecord.value.coupon) || 0;
-  // 升数按加油原价(表显)算；老记录没有原价字段才用实付+券兜底
-  const total = Number(newRecord.value.total_amount) || ((Number(newRecord.value.actual_paid) || 0) + coupon);
-  if (newRecord.value.price > 0 && total > 0) {
-    newRecord.value.liters = Math.round((total / newRecord.value.price) * 100) / 100;
-  }
-}
 
 function onSaveNewRecord() {
   // 防重入：保存期间或冷却窗口内再点一次直接忽略，避免连点产生两条重复加油记录
