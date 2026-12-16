@@ -12,7 +12,7 @@
         <div class="flex items-center space-x-3.5">
           <span class="w-3.5 h-3.5 rounded-full bg-car-accent"></span>
           <div class="flex flex-col">
-            <span class="text-[17.5px] font-black text-car-text">备份位置: /sdcard/Download/</span>
+            <span class="text-[17.5px] font-black text-car-text">备份位置：/sdcard/Download/</span>
             <span class="text-[14px] text-car-sub font-mono font-bold mt-0.5">
               找到 {{ backupList.length }} 份加油台账备份 · 可用手机快传或 U 盘拷入
             </span>
@@ -55,7 +55,7 @@
                 </span>
               </div>
               <span class="text-[13.5px] text-car-sub font-mono font-bold">
-                体积: {{ bk.size }} · 时间: {{ bk.time }}
+                大小：{{ bk.size }} · 时间：{{ bk.time }}
               </span>
             </div>
 

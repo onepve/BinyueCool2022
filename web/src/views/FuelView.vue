@@ -57,14 +57,14 @@
                   class="text-[13px] font-black"
                   :class="store.oilPrice.nextAdjustment?.trend === 'down' ? 'text-emerald-500 dk-emerald-400' : (store.oilPrice.nextAdjustment?.trend === 'up' ? 'text-rose-500 dk-rose-400' : 'text-car-sub')"
                 >
-                  下轮预期: {{ store.oilPrice.nextAdjustment ? store.oilPrice.nextAdjustment.predictedLiter + '元/L' : '获取中...' }}
+                  下轮预期：{{ store.oilPrice.nextAdjustment ? store.oilPrice.nextAdjustment.predictedLiter + '元/L' : '获取中…' }}
                 </span>
                 <span class="text-[12px] px-2 py-0.5 rounded-full bg-car-card text-rose-600 dk-rose-300 font-extrabold border border-car-border whitespace-nowrap">
                   {{ oilDaysText }}
                 </span>
               </div>
               <span class="text-[12.5px] text-car-sub font-bold mt-0.5">
-                调价日: {{ store.oilPrice.nextAdjustment ? store.oilPrice.nextAdjustment.dateLabel : '同步中...' }}
+                调价日：{{ store.oilPrice.nextAdjustment ? store.oilPrice.nextAdjustment.dateLabel : '同步中…' }}
               </span>
             </div>
           </div>
@@ -78,7 +78,7 @@
               <svg class="w-4 h-4 text-car-sub" :class="{'animate-spin text-car-accent': store.oilPrice.isSyncing}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
               </svg>
-              <span>{{ store.oilPrice.isSyncing ? '同步中...' : '刷新油价' }}</span>
+              <span>{{ store.oilPrice.isSyncing ? '同步中…' : '刷新油价' }}</span>
             </button>
 
             <button 
@@ -455,8 +455,8 @@ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-
         </div>
 
         <div class="flex items-center justify-between pb-1 text-[13px] text-car-sub font-bold px-1">
-          <span>{{ selectedMonth ? `【${selectedMonth}】详细流水 (${filteredRecords.length} 笔)` : `近期加油流水 (${filteredRecords.length} 笔 · 双列卡片)` }}</span>
-          <span class="text-[13px]">点卡片看明细或删除 · 双击月份胶囊管理月度 · 长按清空</span>
+          <span>{{ selectedMonth ? `【${selectedMonth}】详细流水 (${filteredRecords.length} 笔)` : `近期加油流水（${filteredRecords.length} 笔）` }}</span>
+          <span class="text-[13px]">点卡片看明细或删除 · 双击月份看该月 · 长按月份清空该月</span>
         </div>
 
         <!-- 空状态提示 -->

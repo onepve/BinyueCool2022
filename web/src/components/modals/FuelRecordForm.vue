@@ -211,7 +211,8 @@
           <span>当前修改：<b class="text-car-accent text-[14px]">{{ fieldLabel }}</b></span>
         </div>
 
-        <div class="grid grid-cols-4 gap-2">
+        <div class="flex-1 min-h-0">
+          <div class="grid grid-cols-4 grid-rows-4 gap-2 h-full">
           <button
             v-for="k in ['1', '2', '3']"
             :key="k"
@@ -271,6 +272,7 @@
             @click="quickAmount(300)"
             class="min-h-[72px] rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent font-mono text-[24px] font-black flex items-center justify-center cursor-pointer kp-key active:scale-95 shadow-md"
           >300</button>
+          </div>
         </div>
 
         <div class="flex space-x-3 pt-1">
@@ -320,7 +322,7 @@
         <!-- 2 备注（紧挨加油站，常用 8 个 + 更多标签） -->
         <div class="p-3 rounded-2xl bg-car-card border-2 border-car-border flex flex-col space-y-2">
           <div class="flex items-center justify-between">
-            <span class="text-[14px] font-black text-car-sub">备注 <span class="text-[13px] text-car-accent">已选 {{ selectedCount }}</span></span>
+            <span class="text-[14px] font-black text-car-sub">备注 <span class="text-[13px] text-car-accent">已选 {{ selectedCount }} 个</span></span>
             <button
               type="button"
               @click="page = 'tags'"
