@@ -386,20 +386,6 @@
           >{{ p }}</button>
         </div>
       </div>
-
-      <div class="flex space-x-4 pt-1 pb-1" style="background: var(--bg-modal)">
-        <button
-          type="button"
-          @click="page = 'main'"
-          class="flex-1 min-h-[72px] rounded-2xl border-2 border-car-border bg-car-item text-car-text text-[19px] font-black cursor-pointer shadow-md"
-        >返回金额</button>
-        <button
-          type="button"
-          @click="emit('save')"
-          :disabled="saving"
-          class="flex-[2] min-h-[72px] rounded-2xl border-2 border-car-accent bg-car-accent-bg text-car-accent hover:border-car-accent-light text-[20px] font-black cursor-pointer disabled:opacity-50 shadow-md"
-        >保存入账</button>
-      </div>
     </div>
 
     <!-- ================= 全屏标签库 ================= -->
@@ -729,7 +715,11 @@ function pickProvince(p) {
   emit('province-change');
 }
 
-defineExpose({ fieldLabel });
+function backToMain() {
+  page.value = 'main';
+}
+
+defineExpose({ fieldLabel, page, backToMain });
 </script>
 
 <style scoped>

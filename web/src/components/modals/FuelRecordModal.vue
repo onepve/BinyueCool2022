@@ -19,6 +19,19 @@
         >当前修改：<b class="text-car-accent text-[14px]">{{ editFormRef.fieldLabel }}</b></span>
       </template>
       <template #header-actions>
+        <template v-if="editFormRef && editFormRef.page === 'more'">
+          <button
+            type="button"
+            @click="editFormRef.backToMain()"
+            class="min-h-[56px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-text hover:border-car-accent text-[17px] font-black cursor-pointer whitespace-nowrap"
+          >返回金额</button>
+          <button
+            type="button"
+            @click="emit('save-edit')"
+            :disabled="saving"
+            class="min-h-[56px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent hover:border-car-accent-light text-[17px] font-black cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+          >保存入账</button>
+        </template>
         <button
           type="button"
           @click="emit('delete-record')"
@@ -60,6 +73,21 @@
           v-if="addFormRef && addFormRef.fieldLabel"
           class="text-[13px] px-3 py-1.5 rounded-full border border-car-border bg-car-item text-car-sub font-bold whitespace-nowrap"
         >当前修改：<b class="text-car-accent text-[14px]">{{ addFormRef.fieldLabel }}</b></span>
+      </template>
+      <template #header-actions>
+        <template v-if="addFormRef && addFormRef.page === 'more'">
+          <button
+            type="button"
+            @click="addFormRef.backToMain()"
+            class="min-h-[56px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-text hover:border-car-accent text-[17px] font-black cursor-pointer whitespace-nowrap"
+          >返回金额</button>
+          <button
+            type="button"
+            @click="emit('save-new')"
+            :disabled="saving"
+            class="min-h-[56px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent hover:border-car-accent-light text-[17px] font-black cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+          >保存入账</button>
+        </template>
       </template>
       <FuelRecordForm
         v-if="newRecord"
