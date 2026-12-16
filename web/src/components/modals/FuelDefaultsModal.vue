@@ -89,7 +89,7 @@
         <div class="bg-car-card border-2 border-car-border rounded-2xl p-3 flex flex-col space-y-2">
           <div class="flex items-center justify-between">
             <span class="text-[16px] font-black text-car-text">默认加油站</span>
-            <span class="text-[13px] text-car-sub font-bold">不选就是每次自己选</span>
+            <span class="text-[13px] text-car-sub font-bold">选中就是默认，再点一次取消</span>
           </div>
           <div class="grid grid-cols-4 gap-2">
             <button
@@ -107,16 +107,6 @@
               <img v-if="st.icon" :src="st.icon" alt="" class="w-4 h-4 object-contain rounded bg-car-item p-0.5 shrink-0" />
               <span class="truncate">{{ st.name }}</span>
             </button>
-            <button
-              type="button"
-              @click="setStation('')"
-              :class="[
-                'min-h-[60px] px-1.5 rounded-xl border-2 text-[14px] font-black cursor-pointer select-none',
-                station === ''
-                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent'
-                  : 'bg-car-item border-car-border border-l-[5px] border-l-car-border text-car-text hover:border-car-accent'
-              ]"
-            >不默认</button>
           </div>
         </div>
 
@@ -209,9 +199,11 @@ function setDiscount(m) {
 }
 
 function setStation(name) {
-  station.value = name;
+  // 点已选中的站＝取消默认，不另设「不默认」按钮
+  const next = station.value === name ? '' : name;
+  station.value = next;
   try {
-    if (name) localStorage.setItem(DEFAULT_KEYS.station, name);
+    if (next) localStorage.setItem(DEFAULT_KEYS.station, next);
     else localStorage.removeItem(DEFAULT_KEYS.station);
   } catch (e) { /* 忽略 */ }
 }
