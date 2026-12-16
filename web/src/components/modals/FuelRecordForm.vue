@@ -1,7 +1,8 @@
 <template>
   <div class="flex flex-col min-h-0 flex-1">
     <!-- ================= 主页面：两个金额 + 优惠 + 里程表 + 升数单价 + 小键盘 ================= -->
-    <div v-show="page === 'main'" class="grid grid-cols-12 gap-4 p-6">
+    <div v-show="page === 'main'" class="flex flex-col">
+    <div class="grid grid-cols-12 gap-4 p-6">
       <!-- 左：字段区 -->
       <div class="col-span-7 flex flex-col space-y-3">
         <!-- 两个金额 -->
@@ -200,16 +201,10 @@
           >没加满</button>
         </div>
 
-        <div class="text-[12px] text-car-sub font-bold px-1">
-          提示：双击金额框可清空 · 默认优惠方式在台账页的「设置」里改
-        </div>
       </div>
 
       <!-- 右：数字小键盘 -->
       <div class="col-span-5 flex flex-col space-y-3">
-        <div class="flex items-center justify-between px-1 text-[12.5px] font-bold text-car-sub">
-          <span>当前修改：<b class="text-car-accent text-[14px]">{{ fieldLabel }}</b></span>
-        </div>
 
         <div class="flex-1 min-h-0">
           <div class="grid grid-cols-4 grid-rows-4 gap-2 h-full">
@@ -289,6 +284,11 @@
           >保存入账</button>
         </div>
       </div>
+    </div>
+
+    <div class="text-[12px] text-car-sub font-bold px-6 pb-4 -mt-2">
+      提示：双击金额框可清空 · 默认优惠方式在台账页的「设置」里改
+    </div>
     </div>
 
     <!-- ================= 更多设置：全部就地可选，不跳转 ================= -->
@@ -728,6 +728,8 @@ function pickProvince(p) {
   props.record.province = p;
   emit('province-change');
 }
+
+defineExpose({ fieldLabel });
 </script>
 
 <style scoped>

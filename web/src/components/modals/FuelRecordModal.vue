@@ -12,6 +12,12 @@
       zIndexClass="z-[9990]"
       @close="emit('close-edit')"
     >
+      <template #header-after-title>
+        <span
+          v-if="editFormRef && editFormRef.fieldLabel"
+          class="text-[13px] px-3 py-1.5 rounded-full border border-car-border bg-car-item text-car-sub font-bold whitespace-nowrap"
+        >当前修改：<b class="text-car-accent text-[14px]">{{ editFormRef.fieldLabel }}</b></span>
+      </template>
       <template #header-actions>
         <button
           type="button"
@@ -23,6 +29,7 @@
 
       <FuelRecordForm
         v-if="editingRecord"
+        ref="editFormRef"
         :record="editingRecord"
         mode="edit"
         :currentOdo="currentOdo"
@@ -48,8 +55,15 @@
       zIndexClass="z-[9990]"
       @close="emit('close-add')"
     >
+      <template #header-after-title>
+        <span
+          v-if="addFormRef && addFormRef.fieldLabel"
+          class="text-[13px] px-3 py-1.5 rounded-full border border-car-border bg-car-item text-car-sub font-bold whitespace-nowrap"
+        >当前修改：<b class="text-car-accent text-[14px]">{{ addFormRef.fieldLabel }}</b></span>
+      </template>
       <FuelRecordForm
         v-if="newRecord"
+        ref="addFormRef"
         :record="newRecord"
         mode="new"
         :currentOdo="currentOdo"
@@ -66,8 +80,12 @@
 </template>
 
 <script setup>
+import { ref } from 'vue';
 import ModalWrapper from './ModalWrapper.vue';
 import FuelRecordForm from './FuelRecordForm.vue';
+
+const editFormRef = ref(null);
+const addFormRef = ref(null);
 
 defineProps({
   showEditModal: Boolean,

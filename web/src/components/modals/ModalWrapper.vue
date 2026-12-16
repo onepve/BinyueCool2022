@@ -16,7 +16,10 @@
       >
         <!-- 弹窗标题栏 (车规加高 80px：标题左区独占可自动换行完整显示，徽标+关闭按钮右区成组永不挤压错位) -->
         <div :class="['min-h-[80px] px-8 py-4 border-b border-car-border flex items-center justify-between shrink-0 tb-modal-surface', headerClass]">
-          <div class="flex-1 min-w-0 text-[25px] font-black text-car-text tracking-wide leading-[1.3]">{{ title }}</div>
+          <div class="flex-1 min-w-0 flex items-center space-x-4">
+            <div class="text-[25px] font-black text-car-text tracking-wide leading-[1.3] shrink-0">{{ title }}</div>
+            <slot name="header-after-title" />
+          </div>
           <div class="shrink-0 ml-5 flex items-center space-x-3">
             <slot name="header-actions" />
             <span v-if="badge" class="text-[13.5px] px-3 py-1.5 rounded-full border border-car-border bg-car-item text-car-sub font-black whitespace-nowrap">
