@@ -365,7 +365,7 @@
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
               ]"
-            >{{ isTagSelected(tag) ? '✓ ' + tag : tag }}</button>
+            >{{ isTagSelected(tag) ? tag : tag }}</button>
           </div>
           </div>
         </div>
@@ -419,7 +419,7 @@
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black shadow-md'
                 : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
             ]"
-          >{{ isTagSelected(tag) ? '✓ ' + tag : tag }}</button>
+          >{{ isTagSelected(tag) ? tag : tag }}</button>
         </div>
       </div>
 

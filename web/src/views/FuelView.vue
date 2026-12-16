@@ -261,6 +261,12 @@
           >
             <span>+ 手动记一笔</span>
           </button>
+          <button type="button"
+            @click="openModal('fuelDefaults')"
+class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer whitespace-nowrap"
+          >
+            设置
+          </button>
         </div>
       </div>
 
@@ -296,12 +302,6 @@
             <template v-else>
             <!-- 这里保留「手动备份 / 手动恢复」，不放显式批量删除按钮。
                  清空入口改走长按（v1.8.32.13）：车主要求「功能可以不用但不能没有」。 -->
-            <button type="button"
-              @click="openModal('fuelDefaults')"
-class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer whitespace-nowrap"
-            >
-              设置
-            </button>
             <button type="button"
  class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-car-sub hover:text-car-text text-[16px] font-black cursor-pointer whitespace-nowrap" 
               v-if="selectedMonth"

@@ -132,7 +132,7 @@
                   ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black'
                   : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
               ]"
-            >{{ notes.includes(tag) ? '✓ ' + tag : tag }}</button>
+            >{{ notes.includes(tag) ? tag : tag }}</button>
           </div>
         </div>
       </div>
@@ -169,7 +169,7 @@
                 ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent font-black'
                 : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent'
             ]"
-          >{{ notes.includes(tag) ? '✓ ' + tag : tag }}</button>
+          >{{ notes.includes(tag) ? tag : tag }}</button>
         </div>
       </div>
     </div>
