@@ -1209,7 +1209,6 @@ function openAddRecordModal() {
     is_full: false,
     odo: odoVal > 0 ? odoVal : 0,
     note: defNotes.join(' '),
-    gas_station: '',
     source: 'manual',
     price_source: initSource
   };
