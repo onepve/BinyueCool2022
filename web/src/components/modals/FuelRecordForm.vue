@@ -294,6 +294,7 @@
     <!-- ================= 更多设置：全部就地可选，不跳转 ================= -->
     <div v-show="page === 'more'" class="p-3 flex flex-col space-y-2">
       <div class="grid grid-cols-2 gap-3">
+        <div class="flex flex-col space-y-3">
         <!-- 1 加油站 -->
         <div class="p-3 rounded-2xl bg-car-card border-2 border-car-border flex flex-col space-y-2">
           <div class="flex items-center justify-between">
@@ -318,9 +319,31 @@
             </button>
           </div>
         </div>
-
-        <!-- 2 备注（紧挨加油站，常用 8 个 + 更多标签） -->
+        <!-- 油品：和加油站同宽 -->
         <div class="p-3 rounded-2xl bg-car-card border-2 border-car-border flex flex-col space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[14px] font-black text-car-sub">油品</span>
+            <span class="text-[13px] font-black" :class="record.fuel_type ? 'text-car-accent' : 'text-car-sub'">{{ record.fuel_type || '未选油品' }}</span>
+          </div>
+          <div class="grid grid-cols-4 gap-2">
+            <button
+              v-for="f in FUEL_TYPES"
+              :key="f"
+              type="button"
+              @click="pickFuelType(f)"
+              :class="[
+                'min-h-[64px] px-1 rounded-xl border-2 font-mono text-[17px] font-black cursor-pointer select-none',
+                record.fuel_type === f
+                  ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
+                  : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
+              ]"
+            >{{ f }}</button>
+          </div>
+        </div>
+        </div>
+
+        <!-- 2 备注（右边整列，常用 12 个 + 更多标签） -->
+        <div class="p-3 rounded-2xl bg-car-card border-2 border-car-border flex flex-col space-y-2 h-full">
           <div class="flex items-center justify-between">
             <span class="text-[14px] font-black text-car-sub">备注 <span class="text-[13px] text-car-accent">已选 {{ selectedCount }} 个</span></span>
             <button
@@ -329,9 +352,10 @@
               class="h-[50px] px-4 rounded-lg border-2 border-car-border bg-car-item hover:border-car-accent text-[15px] font-black text-car-accent cursor-pointer select-none"
             >更多标签 ›</button>
           </div>
-          <div class="grid grid-cols-4 gap-2">
+          <div class="flex-1">
+          <div class="grid grid-cols-4 gap-2 h-full auto-rows-fr">
             <button
-              v-for="tag in NOTE_COMMON"
+              v-for="tag in NOTE_QUICK"
               :key="tag"
               type="button"
               @click="toggleNoteTag(tag)"
@@ -343,25 +367,7 @@
               ]"
             >{{ isTagSelected(tag) ? '✓ ' + tag : tag }}</button>
           </div>
-        </div>
-      </div>
-
-      <!-- 油品：整行铺开 -->
-      <div class="p-2.5 rounded-2xl bg-car-card border-2 border-car-border flex items-center space-x-2">
-        <span class="text-[14px] font-black text-car-sub shrink-0 w-[76px] text-left">油品</span>
-        <div class="flex space-x-2 flex-1">
-          <button
-            v-for="f in FUEL_TYPES"
-            :key="f"
-            type="button"
-            @click="pickFuelType(f)"
-            :class="[
-              'flex-1 min-h-[64px] rounded-xl border-2 font-mono text-[17px] font-black cursor-pointer select-none',
-              record.fuel_type === f
-                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
-                : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
-            ]"
-          >{{ f }}</button>
+          </div>
         </div>
       </div>
 
@@ -435,7 +441,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { STATIONS, FUEL_TYPES, NOTE_COMMON, NOTE_CATEGORIES, readDefaultDiscount } from '../../data/fuelPresets.js';
+import { STATIONS, FUEL_TYPES, NOTE_COMMON, NOTE_QUICK, NOTE_CATEGORIES, readDefaultDiscount } from '../../data/fuelPresets.js';
 
 const props = defineProps({
   record: { type: Object, default: () => ({}) },
@@ -449,6 +455,7 @@ const emit = defineEmits(['refresh-odo', 'save', 'cancel', 'province-change', 'f
 
 const page = ref('main');
 const activeField = ref('total_amount');
+const moreField = ref('加油站');
 const discountMode = ref('coupon');
 // 默认优惠方式：由车主在「设置」里手动定，与设置弹窗共用同一份读写
 const readDefaultMode = () => readDefaultDiscount();
@@ -492,6 +499,13 @@ const fieldLabel = computed(() => {
     odo: '里程表'
   };
   return map[activeField.value] || '';
+});
+
+// 顶部「当前修改」跟着所在页面走：金额页显示正在改的金额字段，更多设置页显示正在改哪一项
+const headerLabel = computed(() => {
+  if (page.value === 'more') return moreField.value;
+  if (page.value === 'tags') return '备注';
+  return fieldLabel.value;
 });
 
 const selectedCount = computed(() => {
@@ -688,6 +702,7 @@ function isTagSelected(tag) {
 }
 
 function toggleNoteTag(tag) {
+  moreField.value = '备注';
   const r = props.record;
   let parts = String(r.note || '').trim() ? String(r.note).trim().split(/\s+/) : [];
   if (parts.includes(tag)) parts = parts.filter(t => t !== tag);
@@ -701,16 +716,19 @@ function onClearNote() {
 
 // ---------------- 油站 / 油品 / 省份 ----------------
 function toggleStation(name) {
+  moreField.value = '加油站';
   const r = props.record;
   r.gas_station = r.gas_station === name ? '' : name;
 }
 
 function pickFuelType(f) {
+  moreField.value = '油品';
   props.record.fuel_type = f;
   emit('fuel-type-change');
 }
 
 function pickProvince(p) {
+  moreField.value = '省份';
   props.record.province = p;
   emit('province-change');
 }
@@ -719,7 +737,7 @@ function backToMain() {
   page.value = 'main';
 }
 
-defineExpose({ fieldLabel, page, backToMain });
+defineExpose({ fieldLabel, headerLabel, page, backToMain });
 </script>
 
 <style scoped>

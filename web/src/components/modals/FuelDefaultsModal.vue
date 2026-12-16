@@ -122,7 +122,7 @@
           </div>
           <div class="grid grid-cols-4 gap-2">
             <button
-              v-for="tag in NOTE_COMMON"
+              v-for="tag in NOTE_QUICK"
               :key="tag"
               type="button"
               @click="toggleNote(tag)"
@@ -180,7 +180,7 @@
 import { ref } from 'vue';
 import ModalWrapper from './ModalWrapper.vue';
 import { store, closeModal, openModal, showToast, exportFuelBackup } from '../../store';
-import { STATIONS, NOTE_COMMON, NOTE_CATEGORIES, DEFAULT_KEYS, readDefaultDiscount, readDefaultStation, readDefaultAmount, readDefaultNotes } from '../../data/fuelPresets.js';
+import { STATIONS, NOTE_QUICK, NOTE_CATEGORIES, DEFAULT_KEYS, readDefaultDiscount, readDefaultStation, readDefaultAmount, readDefaultNotes } from '../../data/fuelPresets.js';
 
 const page = ref('main');
 const discount = ref(readDefaultDiscount());

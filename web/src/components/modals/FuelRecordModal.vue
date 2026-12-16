@@ -14,9 +14,9 @@
     >
       <template #header-after-title>
         <span
-          v-if="editFormRef && editFormRef.fieldLabel"
+          v-if="editFormRef && editFormRef.headerLabel"
           class="text-[13px] px-3 py-1.5 rounded-full border border-car-border bg-car-item text-car-sub font-bold whitespace-nowrap"
-        >当前修改：<b class="text-car-accent text-[14px]">{{ editFormRef.fieldLabel }}</b></span>
+        >当前修改：<b class="text-car-accent text-[14px]">{{ editFormRef.headerLabel }}</b></span>
       </template>
       <template #header-actions>
         <template v-if="editFormRef && editFormRef.page === 'more'">
@@ -70,9 +70,9 @@
     >
       <template #header-after-title>
         <span
-          v-if="addFormRef && addFormRef.fieldLabel"
+          v-if="addFormRef && addFormRef.headerLabel"
           class="text-[13px] px-3 py-1.5 rounded-full border border-car-border bg-car-item text-car-sub font-bold whitespace-nowrap"
-        >当前修改：<b class="text-car-accent text-[14px]">{{ addFormRef.fieldLabel }}</b></span>
+        >当前修改：<b class="text-car-accent text-[14px]">{{ addFormRef.headerLabel }}</b></span>
       </template>
       <template #header-actions>
         <template v-if="addFormRef && addFormRef.page === 'more'">
