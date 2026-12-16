@@ -120,14 +120,8 @@
         <!-- 重设口令面板 -->
         <div
           v-if="showRekey"
-          class="bg-car-card border-2 border-car-border rounded-2xl p-5 flex flex-col space-y-4"
+          class="order-first bg-car-card border-2 border-car-border rounded-2xl p-5 flex flex-col space-y-4"
         >
-          <div class="flex flex-col space-y-1.5">
-            <span class="text-[16px] font-black text-car-text">重设备份口令</span>
-            <span class="text-[14px] text-car-sub font-bold leading-relaxed">
-              只换下载口令，云端那份台账不动，也不用重新上传。
-            </span>
-          </div>
           <div class="grid grid-cols-2 gap-3">
             <div class="flex flex-col space-y-1.5">
               <span class="text-[13.5px] text-car-sub font-bold">新口令（4～8 位）</span>
@@ -150,6 +144,12 @@
               />
             </div>
           </div>
+          <div class="flex flex-col space-y-1.5">
+            <span class="text-[16px] font-black text-car-text">重设备份口令</span>
+            <span class="text-[14px] text-car-sub font-bold leading-relaxed">
+              只换下载口令，云端那份台账不动，也不用重新上传。
+            </span>
+          </div>
           <button
             @click="onRekey"
             :disabled="store.fuelCloud.busy"
@@ -160,17 +160,7 @@
         </div>
 
         <!-- 还没设置口令（或旧版需升级）：开启面板 -->
-        <div v-if="!store.fuelCloud.configured || store.fuelCloud.legacy" class="bg-car-item border border-car-border rounded-2xl p-5 flex flex-col space-y-4">
-          <div class="flex flex-col space-y-2">
-            <span class="text-[16px] font-black text-car-text">{{ store.fuelCloud.legacy ? '升级云备份：请设一个新口令' : '开启前请先看清楚' }}</span>
-            <span class="text-[14px] text-car-sub font-bold leading-relaxed">
-              账本会先在这台车机上加密再传云端，服务器上存的是乱码，谁也看不懂您的加油记录。
-            </span>
-            <span class="text-[14px] text-car-sub font-bold leading-relaxed">
-              口令只是下载时的门钥匙，4～8 位就行；本机会存一份，忘了可点「显示」看一眼。
-            </span>
-          </div>
-
+        <div v-if="!store.fuelCloud.configured || store.fuelCloud.legacy" class="order-first bg-car-item border border-car-border rounded-2xl p-5 flex flex-col space-y-4">
           <div class="grid grid-cols-2 gap-3">
             <div class="flex flex-col space-y-1.5">
               <span class="text-[13.5px] text-car-sub font-bold">设置备份口令（4～8 位）</span>
@@ -194,6 +184,16 @@
             </div>
           </div>
 
+          <div class="flex flex-col space-y-2">
+            <span class="text-[16px] font-black text-car-text">{{ store.fuelCloud.legacy ? '升级云备份：请设一个新口令' : '开启前请先看清楚' }}</span>
+            <span class="text-[14px] text-car-sub font-bold leading-relaxed">
+              账本会先在这台车机上加密再传云端，服务器上存的是乱码，谁也看不懂您的加油记录。
+            </span>
+            <span class="text-[14px] text-car-sub font-bold leading-relaxed">
+              口令只是下载时的门钥匙，4～8 位就行；本机会存一份，忘了可点「显示」看一眼。
+            </span>
+          </div>
+
           <button
             @click="onSetup"
             :disabled="store.fuelCloud.busy"
@@ -206,14 +206,8 @@
         <!-- 恢复面板 -->
         <div
           v-if="showRestore"
-          class="bg-car-card border-2 border-car-border rounded-2xl p-5 flex flex-col space-y-4"
+          class="order-first bg-car-card border-2 border-car-border rounded-2xl p-5 flex flex-col space-y-4"
         >
-          <div class="flex flex-col space-y-1.5">
-            <span class="text-[16px] font-black text-car-text">从云端找回台账</span>
-            <span class="text-[14px] text-car-sub font-bold leading-relaxed">
-              恢复会用云端那份台账替换这台车机现在的台账。替换前助手会自动把现在的记录导出一份放到 Download 目录，导错了还能找回来。
-            </span>
-          </div>
           <div class="flex items-end space-x-3">
             <div class="flex-1 flex flex-col space-y-1.5">
               <span class="text-[13.5px] text-car-sub font-bold">备份口令</span>
@@ -232,6 +226,12 @@
             >
               {{ store.fuelCloud.busyKind === 'restore' ? '恢复中…' : '开始恢复' }}
             </button>
+          </div>
+          <div class="flex flex-col space-y-1.5">
+            <span class="text-[16px] font-black text-car-text">从云端找回台账</span>
+            <span class="text-[14px] text-car-sub font-bold leading-relaxed">
+              恢复会用云端那份台账替换这台车机现在的台账。替换前助手会自动把现在的记录导出一份放到 Download 目录，导错了还能找回来。
+            </span>
           </div>
           <span class="text-[13px] text-car-sub font-bold leading-relaxed">
             想不起口令：如果本机还开着云备份，关掉这个面板点「显示」就能看到；如果车机恢复出厂了，口令想不起来就只能请本机重设后重新上传。
