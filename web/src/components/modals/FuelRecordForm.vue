@@ -160,7 +160,7 @@
           >
             <div class="flex flex-col text-left">
               <span class="text-[13px] font-black text-car-sub">单价</span>
-              <span class="text-[11px] text-car-sub font-bold">{{ record.province || '' }} 限价</span>
+              <span class="text-[11px] text-car-sub font-bold">{{ priceSourceLabel }}</span>
             </div>
             <span
               class="text-[22px] font-mono font-black"
@@ -375,7 +375,7 @@
       <div class="p-2.5 rounded-2xl bg-car-card border-2 border-car-border flex flex-col space-y-1.5">
         <div class="flex items-center justify-between">
           <span class="text-[14px] font-black text-car-sub">油价省份</span>
-          <span class="text-[13px] font-black text-car-accent">{{ record.province || '未选' }}</span>
+          <span class="text-[13px] font-black text-car-accent">{{ record.price_source === 'default' ? '默认价' : (record.province || '未选') }}</span>
         </div>
         <div class="grid grid-cols-[repeat(16,minmax(0,1fr))] gap-1.5">
           <button
@@ -390,6 +390,16 @@
                 : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
             ]"
           >{{ p }}</button>
+          <button
+            type="button"
+            @click="pickDefaultPrice"
+            :class="[
+              'min-h-[60px] rounded-lg border-2 text-[15px] font-black cursor-pointer select-none',
+              record.price_source === 'default'
+                ? 'bg-car-item border-car-border border-solid border-l-[5px] border-l-car-accent text-car-accent shadow-md'
+                : 'border-car-border border-l-[5px] border-l-car-border bg-car-item text-car-text hover:border-car-accent shadow-md'
+            ]"
+          >默认</button>
         </div>
       </div>
     </div>
@@ -441,7 +451,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue';
-import { STATIONS, FUEL_TYPES, NOTE_COMMON, NOTE_QUICK, NOTE_CATEGORIES, readDefaultDiscount } from '../../data/fuelPresets.js';
+import { STATIONS, FUEL_TYPES, NOTE_COMMON, NOTE_QUICK, NOTE_CATEGORIES, readDefaultDiscount, readDefaultManualPrice } from '../../data/fuelPresets.js';
 
 const props = defineProps({
   record: { type: Object, default: () => ({}) },
@@ -739,9 +749,23 @@ function pickFuelType(f) {
   emit('fuel-type-change');
 }
 
+// 单价来源：默认=设置里的手动固定油价；省份=该省发改委实时限价
+const priceSourceLabel = computed(() => {
+  if (props.record.price_source === 'default') return '默认价格';
+  return `${props.record.province || ''} 限价`;
+});
+
+function pickDefaultPrice() {
+  moreField.value = '默认油价';
+  const mp = readDefaultManualPrice();
+  props.record.price_source = 'default';
+  if (mp > 0) props.record.price = mp;
+}
+
 function pickProvince(p) {
   moreField.value = '省份';
   props.record.province = p;
+  props.record.price_source = 'calendar';
   emit('province-change');
 }
 
