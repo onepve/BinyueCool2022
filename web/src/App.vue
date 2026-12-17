@@ -79,13 +79,13 @@
 
     <!-- 极简 Toast 提示 (置顶于所有弹窗与遮罩层之上的最高层级) -->
     <Teleport to="body">
-        <!-- 胶囊位置：底部居中 bottom-[52px]。实测车机 1760x670 下：
-             顶部状态条 0~64px、副导航 Tab 行 64~146px、卡片区最高到 534px，
-             534~670px 是纯背景空白（页面原有底留白），胶囊高 44px 正好能整个落进去。
-             这样既不压顶部状态信息、也不压 Tab、也不压任何卡片，10 秒长提示全程不挡操作。 -->
+        <!-- 胶囊位置：中上部居中 top-[27%]。车机 1760x670 下约 y=181px，
+             紧贴副导航 Tab 行（64~146px）下方、落在卡片区上部：视线自然向上看，
+             不用低头找屏幕底边；同时不压顶部状态条、不压 Tab 行。
+             提示为 pointer-events-none，短暂悬浮不挡操作。 -->
         <div 
           v-if="store.toast.show" 
-          class="fixed bottom-[52px] left-1/2 -translate-x-1/2 z-[100000] bg-[var(--bg-card)] border px-6 py-2.5 rounded-full font-black text-[16.5px] inline-flex items-center max-w-[86vw] select-none pointer-events-none"
+          class="fixed top-[27%] left-1/2 -translate-x-1/2 z-[100000] bg-[var(--bg-card)] border px-6 py-2.5 rounded-full font-black text-[16.5px] inline-flex items-center max-w-[86vw] select-none pointer-events-none"
           :style="{ color: TOAST_SKINS[store.toast.kind]?.text, borderColor: TOAST_SKINS[store.toast.kind]?.border, boxShadow: '0 25px 60px -10px var(--glass-modal-shadow, rgba(0,0,0,.70))' }"
         >
           <span class="w-2 h-2 rounded-full shrink-0 mr-2.5" :style="{ background: TOAST_SKINS[store.toast.kind]?.dot, boxShadow: `0 0 6px ${TOAST_SKINS[store.toast.kind]?.dot}` }"></span>
@@ -98,12 +98,19 @@
 </template>
 
 <script setup>
-// Toast 四色语义皮肤 — 提示/成功/警告/错误全站统一，颜色一律取 --status-* 变量
+// Toast 四色语义皮肤 — 提示/成功/警告/错误全站统一。
+// 文字色与描边色一律取 palette.js 按「6 套配色 × 白天/黑夜」下发的前景色变量：
+// 白天用深色（白/浅底上对比度 >= 5:1），黑夜用浅色，保证每套主题两档都看得清、不晃眼。
+// 严禁在这里写死浅色 rgba（曾因 --status-*-fg 未定义回落 #6EE7B7，白天主题下浅绿字
+// 叠在浅色卡片上几乎看不见）。
 const TOAST_SKINS = {
-  info:    { text: 'var(--accent-gold-text)', border: 'rgba(212, 165, 74, 0.60)', dot: 'var(--accent-gold)' },
-  success: { text: 'var(--status-ok-fg, #6EE7B7)',  border: 'rgba(110, 231, 183, 0.55)', dot: 'var(--status-ok, #10B981)' },
-  warn:    { text: 'var(--status-warn-fg, #FCD34D)', border: 'rgba(252, 211, 77, 0.55)',  dot: 'var(--status-warn, #F59E0B)' },
-  error:   { text: 'var(--status-err-fg, #FDA4AF)',  border: 'rgba(253, 164, 175, 0.55)', dot: 'var(--status-err, #EF4444)' }
+  info:    { text: 'var(--accent-gold-text)', border: 'var(--accent-gold-bd)', dot: 'var(--accent-gold)' },
+  success: { text: 'var(--status-ok-fg)',     border: 'var(--status-ok-bd)',   dot: 'var(--status-ok)' },
+  warn:    { text: 'var(--status-warn-fg)',   border: 'var(--status-warn-bd)', dot: 'var(--status-warn)' },
+  error:   { text: 'var(--status-err-fg)',    border: 'var(--status-err-bd)',  dot: 'var(--status-err)' },
+  // 历史调用里有一部分把错误写成 'danger'（16 处），统一归到错误色，
+  // 否则 skins 查不到会回落成正文色，提示看起来像普通文字。
+  danger:  { text: 'var(--status-err-fg)',    border: 'var(--status-err-bd)',  dot: 'var(--status-err)' }
 };
 
 import { ref, reactive, watch, nextTick, onMounted } from 'vue';

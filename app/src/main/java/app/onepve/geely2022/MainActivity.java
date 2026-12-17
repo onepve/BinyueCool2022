@@ -803,7 +803,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
     }
 
     /**
-     * @param durationMs 前端胶囊停留时长；传 0 表示用前端默认 2200ms。
+     * @param durationMs 前端胶囊停留时长；传 0 表示用前端默认 5000ms。
      *                   长指引类文案（ADB 受限后怎么恢复）传 10000，让车主来得及看完。
      */
     public void showToast(final String msg, final String kind, final int durationMs) {
