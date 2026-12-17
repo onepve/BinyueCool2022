@@ -112,6 +112,7 @@
               v-model="manualPriceText"
               @input="saveManualPrice"
               type="number"
+              step="0.001"
               inputmode="decimal"
               placeholder="例如 7.5"
               class="min-h-[60px] flex-1 min-w-0 w-full rounded-xl border-2 border-car-border bg-car-item px-4 text-[18px] font-black text-car-text outline-none focus:border-car-accent"
@@ -265,7 +266,8 @@ function setPriceMode(m) {
 function saveManualPrice() {
   try {
     const n = Number(manualPriceText.value);
-    if (n > 0) localStorage.setItem(DEFAULT_KEYS.price_manual, String(n));
+    // 有的地方油价是三位小数（如 7.585），最多存三位
+    if (n > 0) localStorage.setItem(DEFAULT_KEYS.price_manual, String(Math.round(n * 1000) / 1000));
     else localStorage.removeItem(DEFAULT_KEYS.price_manual);
   } catch (e) { /* 忽略 */ }
 }

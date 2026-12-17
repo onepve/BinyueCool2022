@@ -452,6 +452,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue';
 import { STATIONS, FUEL_TYPES, NOTE_COMMON, NOTE_QUICK, NOTE_CATEGORIES, readDefaultDiscount, readDefaultManualPrice } from '../../data/fuelPresets.js';
+import { fmtOilPrice } from '../../utils/priceFormat.js';
 
 const props = defineProps({
   record: { type: Object, default: () => ({}) },
@@ -474,13 +475,14 @@ const showProvince = ref(false);
 const num = (v) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
 const round1 = (v) => Math.round(v * 10) / 10;
 const round2 = (v) => Math.round(v * 100) / 100;
+const round3 = (v) => Math.round(v * 1000) / 1000;
 const fmt = (v) => {
   // 正在输入的小数中间态（"8." / "8.0"）原样显示，不能被规整成 8 或 8.00
   if (typeof v === 'string') return v;
   const n = num(v);
   return Number.isInteger(n) ? String(n) : String(round2(n));
 };
-const fmtPrice = (v) => (typeof v === 'string' ? v : num(v).toFixed(2));
+const fmtPrice = (v) => (typeof v === 'string' ? v : fmtOilPrice(num(v)) || '0.00');
 // 输入小数时，中间串（末尾是点，或小数点后只有 0）必须原样留在字段里，
 // 否则 "8.0" 会被 parseFloat 成 8，再按一下 8 就拼成了 88。
 const isPartialDecimal = (s) => s.endsWith('.') || /\.0+$/.test(s);
@@ -546,7 +548,7 @@ function sync(field) {
     // 改升数 → 打算加的金额不动，单价按 金额 ÷ 升数 反推（200 元 / 24.75 升 = 8.08）
     const l = num(r.liters);
     const t = num(r.total_amount) || (num(r.actual_paid) + num(r.coupon));
-    if (l > 0 && t > 0) r.price = round2(t / l);
+    if (l > 0 && t > 0) r.price = round3(t / l);
   } else if (field === 'price') {
     const t = num(r.total_amount);
     if (price > 0 && t > 0) r.liters = round2(t / price);
@@ -636,6 +638,11 @@ function onInputKey(char) {
     if (cur === '0') cur = '';
     if (char === '.' && cur.includes('.')) return;
     const next = cur + char;
+    // 油价有的地方是三位小数（如 7.585），单价最多允许三位小数，第四位按不进去
+    if (f === 'price' && char !== '.') {
+      const dot = next.indexOf('.');
+      if (dot >= 0 && next.length - dot - 1 > 3) return;
+    }
     r[f] = typedValue(next);
     sync(f);
   }

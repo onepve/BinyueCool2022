@@ -322,6 +322,7 @@ import { ref, computed } from 'vue';
 import FloatingView from './FloatingView.vue';
 import ThemeV2Panel from '../components/ThemeV2Panel.vue';
 import { getDaysToAdjustment } from '../utils/oilPriceData';
+import { fmtOilPrice } from '../utils/priceFormat.js';
 
 const activeTab = ref('desktop');
 const systemTabs = [
@@ -383,8 +384,8 @@ const currentOilData = computed(() => {
   const p = currentProvinceName.value;
   return store.oilPrice.regionalPrices[p] || store.oilPrice.regionalPrices['北京'];
 });
-const currentOilP92 = computed(() => currentOilData.value?.p92 ? currentOilData.value.p92.toFixed(2) : '--');
-const currentOilP95 = computed(() => currentOilData.value?.p95 ? currentOilData.value.p95.toFixed(2) : '--');
+const currentOilP92 = computed(() => currentOilData.value?.p92 ? fmtOilPrice(currentOilData.value.p92) : '--');
+const currentOilP95 = computed(() => currentOilData.value?.p95 ? fmtOilPrice(currentOilData.value.p95) : '--');
 const oilDaysText = computed(() => {
   if (!store.oilPrice.nextAdjustment?.date) return '同步中';
   const res = getDaysToAdjustment(store.oilPrice.nextAdjustment.date);

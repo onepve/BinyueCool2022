@@ -129,13 +129,13 @@
               class="text-[34px] font-black font-mono leading-none"
               :class="defaultFuelType.includes(item.key) ? 'text-car-accent' : 'text-car-text'"
             >
-              {{ item.price ? item.price.toFixed(2) : '--' }}
+              {{ item.price ? fmtOilPrice(item.price) : '--' }}
             </span>
             <span class="text-[14px] text-car-sub font-bold ml-1">元/升</span>
           </div>
 
           <div class="mt-1 text-[13px] text-rose-400 font-black">
-            上轮: ↑ {{ item.diff ? item.diff.toFixed(2) : '0.00' }}
+            上轮: ↑ {{ item.diff ? fmtOilPrice(item.diff) : '0.00' }}
           </div>
 
           <div class="mt-2.5 pt-2 w-full border-t border-car-border text-[12px] font-bold">
@@ -223,6 +223,7 @@ import {
   showToast
 } from '../../store';
 import { PROVINCE_LIST, getDaysToAdjustment } from '../../utils/oilPriceData';
+import { fmtOilPrice } from '../../utils/priceFormat.js';
 
 const showPicker = ref(false);
 
