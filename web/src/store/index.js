@@ -400,19 +400,34 @@ export function closeModal(modalName) {
   }
 }
 
-// durationMs 默认 5000（普通一句话提示，给足看清内容的时间）。长文案告警（如受限指引）
-// 可继续传更大的值（如 10000），让车主有时间看完多步操作指引再消失。
-export function showToast(msg, kind = 'info', durationMs = 5000) {
+// durationMs 不传（或传 0）时按文案长度自动算停留时长：基础 4 秒 + 每字 180ms，
+// 下限 6 秒、上限 12 秒（中文默认按每秒 5~6 字估阅读，留足「看到→读完→理解」的时间）。
+// 例如「刷新成功」(4 字) 6 秒；「已设为默认油品：92#，全车测算与记账将以此为准」(23 字) 约 8 秒；
+// 两行长文案封顶 12 秒。显式传 durationMs（如 Java 侧长指引传 10000）时以传入值为准。
+export function toastDurationFor(msg) {
+  const len = String(msg == null ? '' : msg).length;
+  return Math.min(12000, Math.max(6000, 4000 + Math.round(len * 180)));
+}
+
+// 手动点一下屏幕（提示本身不接收点击，点穿到底下的界面）立即收起提示，不用等倒计时。
+export function hideToast() {
+  clearTimeout(showToast._t);
+  store.toast.show = false;
+}
+
+export function showToast(msg, kind = 'info', durationMs = 0) {
+  const ms = durationMs > 0 ? durationMs : toastDurationFor(msg);
   store.toast.msg = msg;
   store.toast.kind = kind;
   store.toast.show = true;
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => {
     store.toast.show = false;
-  }, durationMs);
+  }, ms);
 }
 if (typeof window !== 'undefined') {
   window.showToast = showToast;
+  window.hideToast = hideToast;
   window.updateRabbitProgress = function(obj) {
     if (typeof obj === 'object' && obj !== null) {
       Object.keys(obj).forEach(function(k) {
