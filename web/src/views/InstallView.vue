@@ -127,7 +127,7 @@
           </div>
 
           <div class="bg-car-item border border-car-border rounded-xl px-3 py-2 text-[13px] text-car-sub font-bold leading-relaxed">
-            <span class="text-car-accent font-black">【1】</span>原厂商店运行会重置白名单，请先用 ADB助手 把商店冻结。
+            <span class="text-car-accent font-black">【1】</span>原厂商店运行会重置白名单，请先用 ADB 工具把商店冻结。
           </div>
 
           <div class="bg-car-item border border-car-border rounded-xl px-3 py-2 text-[13px] text-car-sub font-bold leading-relaxed">
@@ -259,7 +259,7 @@ function confirmTogglePermanentLock() {
   if (!current) {
     openModal('confirm', {
       title: '【白名单永久放行】确认已用 ADB 冻结原厂商店？',
-      desc: '您确认已用 ADB助手 把吉利应用商店冻结（禁用）。开启后，助手将把白名单永久锁定为放行，下次开机或调出界面时跳过重复自检，0 毫秒直装！',
+      desc: '您确认已用 ADB 工具把吉利应用商店冻结（禁用）。开启后，助手将把白名单永久锁定为放行，下次开机或调出界面时跳过重复自检，0 毫秒直装！',
       tip: '【重要提示】原厂商店若仍在后台运行，会重置白名单导致放行失效，请先用 ADB 工具冻结它。',
       isDanger: false,
       confirmText: '确认已冻结并锁定',
