@@ -7,8 +7,8 @@ import os, sys, time, json, base64, asyncio, subprocess, urllib.request, websock
 
 OUT_DIR = "/home/onepve/hermes-media/blog-screenshots"
 os.makedirs(OUT_DIR, exist_ok=True)
-TOOLBOX_HTML = "file:///data/projects/GeelyPilot/app/src/main/assets/toolbox_ui.html"
-MOBILE_HTML = "file:///data/projects/GeelyPilot/app/src/main/assets/mobile_web.html"
+TOOLBOX_HTML = "file:///data/projects/BinyueCool2022/app/src/main/assets/toolbox_ui.html"
+MOBILE_HTML = "file:///data/projects/BinyueCool2022/app/src/main/assets/mobile_web.html"
 PORT = 9298
 
 # 获取在线 apps.json

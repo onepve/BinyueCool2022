@@ -17,7 +17,7 @@
 """
 import os, sys, json, time, asyncio, subprocess, urllib.request, base64, websockets
 
-ROOT = "/data/projects/GeelyPilot"
+ROOT = "/data/projects/BinyueCool2022"
 HTML = f"file://{ROOT}/app/src/main/assets/toolbox_ui.html"
 PORT = 9341
 OUT = "/data/tmp/ui_audit"

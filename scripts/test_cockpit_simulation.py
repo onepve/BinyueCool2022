@@ -3,7 +3,7 @@
 """
 本地实车全量日志全真仿真测试套件 (Cockpit Full Simulation Engine)
 基于车主在吉利缤越 COOL (SX11A3 / IHU516G) 实车采集的全量原始日志进行端到端全真回放。
-数据源路径：/data/projects/GeelyPilot/local_test_logs/ 下最新的 3 份实车全量日志包。
+数据源路径：/data/projects/BinyueCool2022/local_test_logs/ 下最新的 3 份实车全量日志包。
 """
 
 import os
@@ -12,7 +12,7 @@ import glob
 import zipfile
 import re
 
-LOG_DIR = "/data/projects/GeelyPilot/local_test_logs"
+LOG_DIR = "/data/projects/BinyueCool2022/local_test_logs"
 
 class AudioSpy:
     def __init__(self):

@@ -4,7 +4,7 @@ import asyncio, json, os, signal, subprocess, sys, time, base64
 import urllib.request
 import websockets
 
-HTML = os.environ.get("PROBE_HTML", "/data/projects/GeelyPilot/web/dist/index.html")
+HTML = os.environ.get("PROBE_HTML", "/data/projects/BinyueCool2022/web/dist/index.html")
 PORT = int(os.environ.get("PROBE_PORT", "9345"))
 SHOT = os.environ.get("PROBE_SHOT", "/data/hermes-runtime/workspace/shots/actionselect_float.png")
 

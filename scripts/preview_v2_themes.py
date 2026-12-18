@@ -9,7 +9,7 @@ from PIL import Image
 
 MEDIA_DIR = "/home/onepve/hermes-media/screenshots"
 os.makedirs(MEDIA_DIR, exist_ok=True)
-HTML_FILE = "file:///data/projects/GeelyPilot/app/src/main/assets/toolbox_ui.html"
+HTML_FILE = "file:///data/projects/BinyueCool2022/app/src/main/assets/toolbox_ui.html"
 PORT = 9277
 
 def start_edge():

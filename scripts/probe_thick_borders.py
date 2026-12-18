@@ -6,7 +6,7 @@
 """
 import json, time, asyncio, subprocess, collections, urllib.request, websockets
 
-ROOT = "/data/projects/GeelyPilot"
+ROOT = "/data/projects/BinyueCool2022"
 HTML = f"file://{ROOT}/app/src/main/assets/toolbox_ui.html"
 PORT = 9342
 VIEWS = [("link", "行车联动"), ("body", "车载声音"), ("fuel", "行程油耗"),

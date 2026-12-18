@@ -47,7 +47,7 @@ public class FuelManager {
     private static boolean legacyMigrated = false;
 
     /**
-     * 获取持久化目录: /sdcard/GeelyPilot/fuel
+     * 获取持久化目录: /sdcard/BinyueCool2022/fuel（改名前的 GeelyPilot 目录会先自动搬过来）
      */
     public static File getFuelDir() {
         migrateLegacyDirOnce();

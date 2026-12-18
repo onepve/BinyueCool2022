@@ -8,7 +8,7 @@
 """
 import os, sys, json, time, base64, asyncio, subprocess, urllib.request, websockets
 
-ROOT = "/data/projects/GeelyPilot"
+ROOT = "/data/projects/BinyueCool2022"
 HTML = f"file://{ROOT}/app/src/main/assets/toolbox_ui.html"
 OUT = "/data/tmp/ui_audit"
 PORT = 9333

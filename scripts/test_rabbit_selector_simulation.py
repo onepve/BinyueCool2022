@@ -15,7 +15,7 @@ import re
 
 def test_native_scan_contract():
     print(">> [1/3] 验证 Native 端 scanApksForRabbit 桥接接口与防盲注拦截...")
-    main_activity_path = "/data/projects/GeelyPilot/app/src/main/java/app/onepve/geely2022/MainActivity.java"
+    main_activity_path = "/data/projects/BinyueCool2022/app/src/main/java/app/onepve/geely2022/MainActivity.java"
     with open(main_activity_path, "r", encoding="utf-8") as f:
         content = f.read()
 
@@ -42,7 +42,7 @@ def test_native_scan_contract():
 
 def test_frontend_state_machine():
     print(">> [2/3] 模拟验证前端状态机与多场景选择器逻辑...")
-    vue_path = "/data/projects/GeelyPilot/web/src/components/modals/RabbitInstallModal.vue"
+    vue_path = "/data/projects/BinyueCool2022/web/src/components/modals/RabbitInstallModal.vue"
     with open(vue_path, "r", encoding="utf-8") as f:
         vue_content = f.read()
 
@@ -89,7 +89,7 @@ def test_frontend_state_machine():
 
 def test_installview_entry():
     print(">> [3/3] 验证 InstallView 入口及硬编码彻底清除...")
-    iv_path = "/data/projects/GeelyPilot/web/src/views/InstallView.vue"
+    iv_path = "/data/projects/BinyueCool2022/web/src/views/InstallView.vue"
     with open(iv_path, "r", encoding="utf-8") as f:
         iv_content = f.read()
 

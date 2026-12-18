@@ -10,7 +10,7 @@ import os, json, base64, time, asyncio, subprocess, urllib.request, websockets
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import threading, functools
 
-ASSETS = "/data/projects/GeelyPilot/app/src/main/assets"
+ASSETS = "/data/projects/BinyueCool2022/app/src/main/assets"
 TMP = "/tmp/boot_ab"
 MEDIA_DIR = "/home/onepve/hermes-media/screenshots"
 PORT_HTTP = 9288
