@@ -140,6 +140,8 @@ public final class TripLogRecorder {
                 finalizeStale(candidate);
             }
 
+            closeStaleMarkers(root);
+
             startStamp = fmt(FOLDER_FMT, System.currentTimeMillis());
             tripStartMs = System.currentTimeMillis();
             tripDir = new File(root, startStamp);
@@ -213,6 +215,32 @@ public final class TripLogRecorder {
         return list.get(0);
     }
 
+    /**
+     * 上次断电时文件夹已改名（带结束时刻）但 summary 没来得及改状态的：
+     * 补一个「已结束」，避免列表里一直显示「收尾中」。
+     */
+    private static void closeStaleMarkers(File root) {
+        File[] dirs = root == null ? null : root.listFiles();
+        if (dirs == null) {
+            return;
+        }
+        for (File d : dirs) {
+            if (!d.isDirectory() || !d.getName().contains("-")) {
+                continue;
+            }
+            JSONObject sum = readSummary(d);
+            if ("已结束".equals(sum.optString("state", ""))) {
+                continue;
+            }
+            try {
+                sum.put("state", "已结束");
+                sum.put("finalizedBy", "下次开机补齐");
+                writeJson(new File(d, "summary.json"), sum);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     /** 续写：同一个文件夹往下接分段，不在新开一条行程。 */
     private static void resumeTrip(File dir) {
         JSONObject sum = readSummary(dir);
@@ -268,10 +296,18 @@ public final class TripLogRecorder {
         }
     }
 
-    /** 断电前没来得及收尾的文件夹：补一个「已结束」，留在列表里可供压缩/删除。 */
+    /**
+     * 断电前没来得及收尾的文件夹：
+     * 没点火的预行程（只是上车测试）直接丢弃；已点火的补一个「已结束」，留在列表里可供压缩/删除。
+     */
     private static void finalizeStale(File dir) {
+        JSONObject sum = readSummary(dir);
+        if (!sum.optBoolean("ignited", false)) {
+            deleteRecursive(dir);
+            AppLogger.diag(MODULE, "行程日志：上次未点火的预行程已丢弃（" + dir.getName() + "）");
+            return;
+        }
         try {
-            JSONObject sum = readSummary(dir);
             sum.put("state", "已结束");
             sum.put("finalizedBy", "下次开机补齐");
             File end = new File(dir.getParentFile(), dir.getName() + "-" + fmt(HMS_FMT, System.currentTimeMillis()));
