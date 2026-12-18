@@ -2360,19 +2360,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             }
         }
         @JavascriptInterface
-        public void logUiTiming(String label, String detail) {
-            // 【点击打点】前端量出的「点击→弹窗出现→首帧→画面稳定」耗时。
-            // 走「电源与系统」这个开机常驻模块，保证开关全关也能落进助手日志，
-            // 排查「点完要等一下才弹出」时直接读数字，不用再靠猜。
-            try {
-                String name = label == null ? "弹窗" : label.trim();
-                String body = detail == null ? "" : detail.trim();
-                AppLogger.i("电源与系统", "界面打点【" + name + "】" + body);
-            } catch (Exception e) {
-                Log.w(TAG, "logUiTiming error", e);
-            }
-        }
-        @JavascriptInterface
         public boolean addFuelRecord(String recordJson) {
             try {
                 if (recordJson == null || recordJson.trim().isEmpty()) return false;

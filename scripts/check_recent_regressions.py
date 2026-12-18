@@ -72,7 +72,10 @@ CONTRACTS = [
   # 【2026-12-17 日志 817850】模式语音只认硬证据：光「怠速/行驶」不够（等级 1 挡位旁证也会让
   # isEngineRunning() 返回 true、ign 报成怠速），必须再校验 发动机报文=3 / 车速>0 / 等级 2 锁存。
   [r'getIgnitionState\(\)', r'ign == IGN_IDLE \|\| ign == IGN_DRIVE',
-   r'lastEngineState == 3', r'currentSpeedKmH > 0', r'ignitionLatchLevel >= 2'],
+   r'lastEngineState == 3', r'currentSpeedKmH > 0', r'ignitionLatchLevel >= 2',
+   # 【2026-12-18 日志 601984】点亮仪表屏（钥匙档位=2，发动机未启动）原厂旋钮真实生效，
+   # 只放行这一档且要求 发动机报文明确=0；钥匙=1/0/-1 仍静默。
+   r'lastKeyRawByte == 2 && lastEngineState == 0', r'仪表屏点亮档'],
   [r'lastKeyState == 2\) return true',
    r'ign == IGN_IDLE \|\| ign == IGN_DRIVE\)\s*return true']),
  # 钥匙 ON 不得直接标记点火就绪：必须发动机真源确认在转。

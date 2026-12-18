@@ -31,7 +31,7 @@ static class TextUtils {static boolean isEmpty(String s){return s==null||s.isEmp
 static class Log {static void i(String t,String m){}}
 static class AppLogger {static void diag(String t,String m){}}
 static String TAG="test";
-int lastPowerMode=1; int currentSpeedKmH=0; int lastKeyState=0; int lastEngineState=-1; int lastGearPos=5;
+int lastPowerMode=1; int currentSpeedKmH=0; int lastKeyState=0; int lastEngineState=-1; int lastGearPos=5; int lastKeyRawByte=-1;
 boolean ignitionLatched=false; int ignitionLatchLevel=0;
 void latchIgnition(int level,String reason){if(!ignitionLatched||level>ignitionLatchLevel){ignitionLatched=true;ignitionLatchLevel=level;}}
 void clearIgnitionLatch(String reason){if(ignitionLatched){ignitionLatched=false;ignitionLatchLevel=0;}}
@@ -115,6 +115,14 @@ public static void main(String[] args)throws Exception{
  t.clearIgnitionLatch("测试复位");t.currentSpeedKmH=0;t.lastKeyState=2;t.latchIgnition(2,"车速>0");
  eq(true,t.isDrivingModeAllowed());// 等级 2 锁存保持（覆盖安装重启错过点火报文）→ 模式放行
  t.lastEngineState=0;eq(false,t.isDrivingModeAllowed());// 发动机明确停转 → 锁存解除，模式静默
+ // 【2026-12-18 实车日志 601984】点亮仪表屏（钥匙=2，发动机未启动）→ 原厂旋钮真实生效，模式放行
+ t.clearIgnitionLatch("测试复位");t.lastEngineState=0;t.currentSpeedKmH=0;t.lastKeyState=2;t.lastKeyRawByte=2;
+ eq(true,t.isDrivingModeAllowed());// 钥匙=2 + 发动机报文=0 → 仪表屏点亮档，模式放行
+ t.lastKeyRawByte=1;eq(false,t.isDrivingModeAllowed());// 钥匙=1 只通主机（旋钮无反应）→ 静默
+ t.lastKeyRawByte=0;eq(false,t.isDrivingModeAllowed());// 钥匙=0 熄火 → 静默
+ t.lastKeyRawByte=-1;eq(false,t.isDrivingModeAllowed());// 钥匙未知（覆盖安装重启，817850 现场）→ 静默
+ t.lastKeyRawByte=2;t.lastEngineState=-1;eq(false,t.isDrivingModeAllowed());// 发动机报文未知 → 静默
+ t.lastEngineState=255;eq(false,t.isDrivingModeAllowed());// 熄火瞬间 255 → 静默
  t.clearIgnitionLatch("测试复位");
  System.out.println("PASS production Java: idle formats/clamp, ignition 4-state (通电≠点火), engine truth-source only, mode hard-evidence gate");
 }
