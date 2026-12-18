@@ -29,6 +29,7 @@ static String lastRawValue="";
 static final int IGN_OFF=0,IGN_ACC=1,IGN_IDLE=2,IGN_DRIVE=3;
 static class TextUtils {static boolean isEmpty(String s){return s==null||s.isEmpty();}}
 static class Log {static void i(String t,String m){}}
+static class AppLogger {static void diag(String t,String m){}}
 static String TAG="test";
 int lastPowerMode=1; int currentSpeedKmH=0; int lastKeyState=0; int lastEngineState=-1; int lastGearPos=5;
 boolean ignitionLatched=false; int ignitionLatchLevel=0;
@@ -36,6 +37,8 @@ void latchIgnition(int level,String reason){if(!ignitionLatched||level>ignitionL
 void clearIgnitionLatch(String reason){if(ignitionLatched){ignitionLatched=false;ignitionLatchLevel=0;}}
 %s
 boolean isEngineRunning(){%s}
+public int getIgnitionState(){%s}
+private boolean isDrivingModeAllowed(){%s}
 static void eq(Object want,Object got){if(!want.equals(got))throw new AssertionError(want+" != "+got);}
 public static void main(String[] args)throws Exception{
  int[][] clamps={{-1,-1},{0,3},{2,3},{3,3},{30,30},{600,600},{601,600}};
@@ -100,10 +103,24 @@ public static void main(String[] args)throws Exception{
  t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=0;t.lastGearPos=5;eq(false,t.isEngineRunning());// 熄火后回到静默，绝不误播
  // 点火四态：必须能区分「通电」与「怠速」
  eq(0,IGN_OFF);eq(1,IGN_ACC);eq(2,IGN_IDLE);eq(3,IGN_DRIVE);
- System.out.println("PASS production Java: idle formats/clamp, ignition 4-state (通电≠点火), engine truth-source only");
+ // 【2026-12-17 实车日志 817850 · 只收紧模式语音，挡位语音不动】
+ // 等级 1（收到非 P 挡旁证）只放行挡位语音，绝不放行模式语音：
+ // 817850 通电未点火时假 N 挡触发等级 1 → getIgnitionState 报「怠速」→ 模式每 26 秒乱播「智能」。
+ t.clearIgnitionLatch("测试复位");t.lastEngineState=-1;t.currentSpeedKmH=0;t.lastKeyState=1;t.lastGearPos=5;
+ t.latchIgnition(1,"收到非P挡位");
+ eq(true,t.isEngineRunning());// 挡位语音照旧放行（等级 1 旁证仍有效）
+ eq(false,t.isDrivingModeAllowed());// 【核心】等级 1 旁证绝不放行模式
+ t.lastEngineState=3;eq(true,t.isDrivingModeAllowed());// 发动机报文=3 → 硬证据，模式放行
+ t.clearIgnitionLatch("测试复位");t.lastEngineState=-1;t.currentSpeedKmH=10;eq(true,t.isDrivingModeAllowed());// 车速>0 → 硬证据，模式放行
+ t.clearIgnitionLatch("测试复位");t.currentSpeedKmH=0;t.lastKeyState=2;t.latchIgnition(2,"车速>0");
+ eq(true,t.isDrivingModeAllowed());// 等级 2 锁存保持（覆盖安装重启错过点火报文）→ 模式放行
+ t.lastEngineState=0;eq(false,t.isDrivingModeAllowed());// 发动机明确停转 → 锁存解除，模式静默
+ t.clearIgnitionLatch("测试复位");
+ System.out.println("PASS production Java: idle formats/clamp, ignition 4-state (通电≠点火), engine truth-source only, mode hard-evidence gate");
 }
 }
-''' % (constants, methods, region(service,'public boolean isEngineRunning()'))
+''' % (constants, methods, region(service,'public boolean isEngineRunning()'),
+      region(service,'public int getIgnitionState()'), region(service,'private boolean isDrivingModeAllowed()'))
 java_bin = str(Path(os.environ['JAVA_HOME'])/'bin/java') if os.environ.get('JAVA_HOME') else shutil.which('java')
 if not java_bin:
     raise RuntimeError('JDK required')

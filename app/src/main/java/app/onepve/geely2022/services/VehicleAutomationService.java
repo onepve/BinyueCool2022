@@ -2393,17 +2393,27 @@ public class VehicleAutomationService extends Service {
         //
         // 现改为只认发动机真源：只有发动机确实在转（怠速或行驶）才允许切换驾驶模式。
         int ign = getIgnitionState();
-        if (ign == IGN_IDLE || ign == IGN_DRIVE) return true; // 怠速或行驶：发动机在转，旋钮可用
-        // 【2026-12-09 实车日志 398233 新增 · 车主拍板的保险】模式信号绝不能当点火证据：
-        // 12-07 日志 114268 实测，熄火与通电期间 DM_FUNC_DRIVE_MODE_SELECT 照发 40 多次且值恒为 6，
-        // 那是原厂轮询心跳，不是真实切换；setDriveModeEnable 的 true/false 也只是通电/熄火翻转。
-        // 因此仅凭挡位旁证（锁存等级 1）解锁时，模式语音仍保持静默，
-        // 必须拿到硬证据（车速>0 或 engineState=3，等级 2）才放行 —— 防止挡位信号万一误报时满车乱播。
-        if (ignitionLatched && ignitionLatchLevel >= 2) {
-            AppLogger.diag("挡位与模式", "【模式放行】点火锁存硬证据生效"
-                    + " | 等级=" + ignitionLatchLevel + " | 车速=" + currentSpeedKmH
+        if (ign == IGN_IDLE || ign == IGN_DRIVE) {
+            // 【2026-12-17 实车日志 817850 · 只收紧模式语音，挡位语音原样不动】
+            // 过了点火四态这道门还不够：isEngineRunning() 里的锁存保持还留着一条等级 1
+            // 「收到非 P 挡即点火旁证」——817850 通电未点火时，换挡过渡帧 0x01 被映射成
+            // 假 N 挡，等级 1 锁存让 getIgnitionState() 报出「怠速」，模式语音因此每 26 秒
+            // 乱播一次「智能」。模式放行只认硬证据：发动机报文=3（在转）、车速>0（车在动），
+            // 或此前已拿过硬证据的等级 2 锁存（覆盖安装重启、错过点火报文的场景）。
+            // 等级 1 旁证只给挡位语音用，绝不放行模式。
+            // （12-07 日志 114268 实测：熄火与通电期间 DM_FUNC_DRIVE_MODE_SELECT 照发 40 多次
+            //   且值恒为 6，是原厂轮询心跳；setDriveModeEnable 的 true/false 也只是通电/熄火翻转。）
+            if (lastEngineState == 3 || currentSpeedKmH > 0) return true;
+            if (ignitionLatched && ignitionLatchLevel >= 2) {
+                AppLogger.diag("挡位与模式", "【模式放行】点火锁存硬证据生效"
+                        + " | 等级=" + ignitionLatchLevel + " | 车速=" + currentSpeedKmH
+                        + " | 发动机报文=" + lastEngineState);
+                return true;
+            }
+            AppLogger.diag("挡位与模式", "【模式被挡位旁证静默】锁存等级=" + ignitionLatchLevel
+                    + "（仅挡位旁证，不是模式点火证据） | 车速=" + currentSpeedKmH
                     + " | 发动机报文=" + lastEngineState);
-            return true;
+            return false;
         }
         // 熄火或仅通电：旋钮被底层锁定，一律静默
         return false;

@@ -69,8 +69,12 @@ CONTRACTS = [
   [r'getIgnitionState\(\)', r'ign == IGN_OFF \|\| ign == IGN_ACC', r'syncBaselineSilently\(5\)'],
   []),
  ('mode-gated-by-ignition', JAVA+'services/VehicleAutomationService.java', 'private boolean isDrivingModeAllowed()',
-  [r'getIgnitionState\(\)', r'ign == IGN_IDLE \|\| ign == IGN_DRIVE'],
-  [r'lastKeyState == 2\) return true']),
+  # 【2026-12-17 日志 817850】模式语音只认硬证据：光「怠速/行驶」不够（等级 1 挡位旁证也会让
+  # isEngineRunning() 返回 true、ign 报成怠速），必须再校验 发动机报文=3 / 车速>0 / 等级 2 锁存。
+  [r'getIgnitionState\(\)', r'ign == IGN_IDLE \|\| ign == IGN_DRIVE',
+   r'lastEngineState == 3', r'currentSpeedKmH > 0', r'ignitionLatchLevel >= 2'],
+  [r'lastKeyState == 2\) return true',
+   r'ign == IGN_IDLE \|\| ign == IGN_DRIVE\)\s*return true']),
  # 钥匙 ON 不得直接标记点火就绪：必须发动机真源确认在转。
  ('key-on-not-ignition', JAVA+'services/VehicleAutomationService.java', 'private void handlePowerState',
   [r'if \(isEngineRunning\(\)\)', r'仅通电，未点火'],
