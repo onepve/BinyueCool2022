@@ -7,15 +7,35 @@
     @close="closeModal('tripLog')"
   >
     <div class="flex flex-col space-y-4">
-      <div class="text-[15px] text-car-sub font-bold leading-relaxed bg-car-item border border-car-border rounded-xl px-5 py-4">
-        每次点火到熄火算一次行程：钥匙唤醒就开始记录（含迎宾），点火转正，主驾开门标记结束，一直写到车机断电。
-        只保留最近 5 条。列表只在打开本窗口时读一次。
+      <!-- 行程日志总开关：默认关，车主自己打开之后才记录 -->
+      <div class="flex items-center justify-between bg-car-item border-2 border-car-border rounded-2xl px-5 py-4">
+        <div class="flex flex-col space-y-1 min-w-0 pr-4">
+          <span class="text-[17.5px] font-black text-car-text">行程日志记录</span>
+          <span class="text-[13.5px] text-car-sub font-bold leading-relaxed">
+            <template v-if="enabled">
+              已开启：钥匙唤醒后自动建文件夹记录（含迎宾），点火转正，主驾开门标记结束，一直写到车机断电；只保留最近 5 条。
+            </template>
+            <template v-else>
+              现在是关闭状态，不记录、不占空间。打开后从此开始记录，钥匙唤醒就会自动记。
+            </template>
+          </span>
+        </div>
+        <button
+          @click="toggleEnabled"
+          :disabled="toggling"
+          class="min-h-[54px] px-7 rounded-xl border-2 font-black text-[16.5px] shadow-sm shrink-0 cursor-pointer"
+          :class="enabled
+            ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
+            : 'bg-car-card border-car-border text-car-sub hover:border-car-border-light'"
+        >
+          {{ enabled ? '● 已开启' : '○ 已关闭' }}
+        </button>
       </div>
 
       <div v-if="loading" class="py-10 text-center text-[17px] font-black text-car-sub">正在读取行程…</div>
 
       <div v-else-if="trips.length === 0" class="py-10 text-center text-[17px] font-black text-car-sub">
-        还没有行程日志。钥匙唤醒后助手会自动开始记录。
+        {{ enabled ? '还没有行程日志。钥匙唤醒后助手会自动开始记录。' : '行程日志现在是关闭状态，所以还没有记录。' }}
       </div>
 
       <div v-else class="flex flex-col space-y-3">
@@ -99,6 +119,8 @@ import { store, bridge, closeModal, showToast, openModal } from '../../store';
 
 const trips = ref([]);
 const loading = ref(false);
+const enabled = ref(false);
+const toggling = ref(false);
 const zipping = ref(false);
 const zipPercent = ref(0);
 const zipMessage = ref('');
@@ -124,9 +146,49 @@ function refresh() {
   }
 }
 
+function loadState() {
+  try {
+    const st = JSON.parse(bridge.call('getTripLogEnabled') || '{}');
+    enabled.value = !!st.enabled;
+  } catch (e) {
+    enabled.value = false;
+  }
+}
+
+function toggleEnabled() {
+  if (toggling.value) return;
+  if (enabled.value) {
+    openModal('confirm', {
+      title: '关闭行程日志记录',
+      desc: '关闭后立刻停止记录：当前这趟行程就地收尾保存（如果一直没点火，则整段丢弃不占空间），之后钥匙唤醒也不再自动记录。',
+      tip: '已经保存的行程不会被删，仍然可以压缩或删除。',
+      isDanger: true,
+      confirmText: '确认关闭',
+      onConfirm: () => applyEnabled(false)
+    });
+    return;
+  }
+  applyEnabled(true);
+}
+
+function applyEnabled(next) {
+  toggling.value = true;
+  try {
+    const st = JSON.parse(bridge.call('setTripLogEnabled', next) || '{}');
+    enabled.value = !!st.enabled;
+    showToast(enabled.value ? '✓ 行程日志已开启，从此开始记录' : '行程日志已关闭', enabled.value ? 'success' : 'info');
+  } catch (e) {
+    showToast('切换失败，请重试', 'error');
+  } finally {
+    toggling.value = false;
+    refresh();
+  }
+}
+
 watch(() => store.modals.tripLog, (open) => {
   if (open) {
     // 只有点开「行程」才读一次目录，关掉不再刷新
+    loadState();
     refresh();
     const prog = parse(bridge.call('getTripZipProgress')) || {};
     zipping.value = !!prog.zipping;

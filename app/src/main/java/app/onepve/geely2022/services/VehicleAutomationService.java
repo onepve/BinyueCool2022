@@ -826,7 +826,7 @@ public class VehicleAutomationService extends Service {
         // 【2026-12-18 车主定】行程日志落盘：钥匙唤醒后助手自启即开预行程文件夹并开始写，
         // 点火转正、主驾开门标记结束、写到车机断电。与 all.log 的内存环形缓冲互不相干。
         try {
-            TripLogRecorder.startPreTrip();
+            TripLogRecorder.startPreTrip(this);
         } catch (Throwable e) {
             Log.w(TAG, "Failed to start TripLogRecorder: " + e.getMessage());
         }

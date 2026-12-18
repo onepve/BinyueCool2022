@@ -1735,6 +1735,14 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             }));
         }
         @JavascriptInterface
+        public String getTripLogEnabled() {
+            return safeCall("{\"enabled\":false,\"recording\":false}", () -> TripLogRecorder.enabledStateJson());
+        }
+        @JavascriptInterface
+        public String setTripLogEnabled(boolean enabled) {
+            return safeCall("{\"enabled\":false}", () -> TripLogRecorder.setEnabled(enabled));
+        }
+        @JavascriptInterface
         public String deleteTripLog(String dirName) {
             return safeCall("{\"success\":false,\"message\":\"删除失败\"}", () -> TripLogRecorder.deleteTrip(dirName));
         }

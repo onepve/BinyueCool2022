@@ -1,5 +1,7 @@
 package app.onepve.geely2022.utils;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.HandlerThread;
 
@@ -56,6 +58,10 @@ public final class TripLogRecorder {
     private static final SimpleDateFormat FOLDER_FMT = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US);
     private static final SimpleDateFormat HMS_FMT = new SimpleDateFormat("HHmmss", Locale.US);
     private static final SimpleDateFormat HUMAN_FMT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+
+    /** 开关默认关：车主在「行程」弹窗里打开之后才开始记录（2026-12-18 车主定）。 */
+    private static final String KEY_ENABLED = "trip_log_enabled";
+    private static Context appContext;
 
     private static File tripDir;            // 当前行程文件夹
     private static File partFile;           // 当前分段文件
@@ -123,8 +129,14 @@ public final class TripLogRecorder {
     // ==========================================================================
 
     /** 服务启动（钥匙唤醒后助手自启）时调用：开预行程或续写上次未收尾的行程。 */
-    public static synchronized void startPreTrip() {
+    public static synchronized void startPreTrip(Context context) {
+        if (context != null) {
+            appContext = context.getApplicationContext();
+        }
         if (!closed) {
+            return;
+        }
+        if (!isEnabled()) {
             return;
         }
         try {
@@ -317,6 +329,64 @@ public final class TripLogRecorder {
             writeJson(new File(dir, "summary.json"), sum);
         } catch (Throwable ignored) {
         }
+    }
+
+    // ==========================================================================
+    // 开关（默认关）
+    // ==========================================================================
+
+    public static boolean isEnabled() {
+        if (appContext == null) {
+            return false;
+        }
+        try {
+            SharedPreferences prefs = PrefUtils.getAppPreferences(appContext);
+            return prefs.getBoolean(KEY_ENABLED, false);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * 车主在「行程」弹窗里拨开关：
+     * 打开＝立刻从现在开始记（此刻之前的日志补不回来，开机那一刻的由下次唤醒自然覆盖）；
+     * 关闭＝当前这趟就地收尾（已点火的保留成一条行程，未点火的预行程丢弃），之后不再写。
+     */
+    public static synchronized String setEnabled(boolean enabled) {
+        try {
+            if (appContext != null) {
+                PrefUtils.getAppPreferences(appContext).edit().putBoolean(KEY_ENABLED, enabled).apply();
+            }
+        } catch (Throwable ignored) {
+        }
+        if (enabled) {
+            if (closed) {
+                startPreTrip(null);
+                AppLogger.diag(MODULE, "行程日志已手动开启（从此刻开始记录）");
+            }
+        } else {
+            if (!closed) {
+                shutdown("车主关闭行程日志");
+                AppLogger.diag(MODULE, "行程日志已手动关闭，当前这趟就地收尾");
+            }
+        }
+        JSONObject o = new JSONObject();
+        try {
+            o.put("enabled", isEnabled());
+            o.put("recording", !closed && tripDir != null);
+        } catch (Throwable ignored) {
+        }
+        return o.toString();
+    }
+
+    public static String enabledStateJson() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("enabled", isEnabled());
+            o.put("recording", !closed && tripDir != null);
+        } catch (Throwable ignored) {
+        }
+        return o.toString();
     }
 
     /** 点火（怠速/行驶）＝预行程转正。 */
