@@ -26,6 +26,7 @@ import android.content.pm.ResolveInfo;
 
 import app.onepve.geely2022.utils.QQMusicCarController;
 import app.onepve.geely2022.utils.NetworkPolicyManager;
+import app.onepve.geely2022.utils.TripLogRecorder;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -755,6 +756,10 @@ public class VehicleAutomationService extends Service {
         doorStateManager = new DoorStateManager(this, voicePlayer);
         doorStateManager.setListener((fl, fr, rl, rr) -> {
             if (fl == 1 && currentDoorFL == 0) {
+                // 【2026-12-18 行程日志】打开主驾驶车门＝行程结束（之后继续写到车机断电）
+                try {
+                    TripLogRecorder.markTripEnd("主驾门开启");
+                } catch (Throwable ignored) {}
                 checkParkGearOnDriverDoorOpen();
             }
             currentDoorFL = fl;
@@ -818,6 +823,13 @@ public class VehicleAutomationService extends Service {
 
         registerPowerStateReceiver();
         cachedPlatform = VehiclePlatformFactory.getPlatform(this);
+        // 【2026-12-18 车主定】行程日志落盘：钥匙唤醒后助手自启即开预行程文件夹并开始写，
+        // 点火转正、主驾开门标记结束、写到车机断电。与 all.log 的内存环形缓冲互不相干。
+        try {
+            TripLogRecorder.startPreTrip();
+        } catch (Throwable e) {
+            Log.w(TAG, "Failed to start TripLogRecorder: " + e.getMessage());
+        }
         // 本车唯一信号通道：logcat 实时流监听。
         startLogcatReader();
 
@@ -1094,6 +1106,10 @@ public class VehicleAutomationService extends Service {
 
                 if (realPowerOff) {
                     lastPowerMode = 0; // 真正熄火下电：强制锁定为 0
+                    // 【2026-12-18 行程日志】车机断电＝本次行程日志收尾（数据落盘、关文件）
+                    try {
+                        TripLogRecorder.shutdown("整车下电广播");
+                    } catch (Throwable ignored) {}
                     // 【双保险第2重】：熄火瞬间再次落盘最新快照
                     snapshotFuelStateOnStop("整车熄火下电广播");
                     // 行程彻底结束：复位单次行程加油判定锁，为下次点火重新就绪
@@ -1267,6 +1283,8 @@ public class VehicleAutomationService extends Service {
                                 // 【v1.8.36 补回】历史段的行不参与实时信号解析，但它们正是开机以来的
                                 // 历史录像，必须先进内存缓冲，抓包才有历史段可看。跨界那一行同样只抄一次。
                                 appendRawRing(line);
+                                // 【2026-12-18 行程日志】历史段只抄一次进本次行程（含开机至今的迎宾段）
+                                TripLogRecorder.appendLine(line, true);
                                 if (!bufferDrained) continue;
                             } else {
                                 // 【v1.8.36 补回】读线程把每一行原样抄进内存全量缓冲。
@@ -1276,6 +1294,8 @@ public class VehicleAutomationService extends Service {
                                 // 油量/挡位/方控这些靠读日志的信号整段丢失。
                                 appendRawRing(line);
                             }
+                            // 【2026-12-18 行程日志】实时行原样落进本次行程日志
+                            TripLogRecorder.appendLine(line, false);
                             parseLogLine(line);
                         }
                     } catch (Exception e) {
@@ -2198,6 +2218,12 @@ public class VehicleAutomationService extends Service {
             AppLogger.diag("挡位与模式", "【点火锁存】" + (wasLatched ? "等级提升" : "确认点火")
                     + " | 等级=" + level + (level >= 2 ? "(硬证据·挡位与模式全放行)" : "(仅挡位旁证·模式仍静默)")
                     + " | 原因=" + reason);
+            if (level >= IGN_IDLE) {
+                // 【2026-12-18 行程日志】点火＝预行程转正
+                try {
+                    TripLogRecorder.markIgnition(reason);
+                } catch (Throwable ignored) {}
+            }
         }
     }
 
@@ -2207,6 +2233,10 @@ public class VehicleAutomationService extends Service {
             ignitionLatched = false;
             ignitionLatchLevel = 0;
             AppLogger.diag("挡位与模式", "【点火锁存解除】原因=" + reason);
+            // 【2026-12-18 行程日志】熄火只记时刻，日志继续写到车机断电
+            try {
+                TripLogRecorder.markEngineOff(reason);
+            } catch (Throwable ignored) {}
         }
     }
 
@@ -2790,6 +2820,11 @@ public class VehicleAutomationService extends Service {
         // 第一步：先立停机旗标，让 logcat 读线程与各回调立刻知道服务已死。
         isRunning = false;
         instance = null;
+
+        // 【2026-12-18 行程日志】服务销毁＝本次行程日志收尾
+        try {
+            TripLogRecorder.shutdown("服务销毁onDestroy");
+        } catch (Throwable ignored) {}
 
         // 第二步：清空主线程所有未到期的延时任务（20s 预热、40s 心跳、8s HAL 超时、
         // 音乐延时自启）。不清的话，它们会在服务销毁后继续执行并拉起音乐、唤起 360。

@@ -18,6 +18,7 @@ import android.bluetooth.BluetoothAdapter;
 import android.net.wifi.WifiManager;
 import android.net.wifi.WifiInfo;
 import app.onepve.geely2022.utils.FrameLearningRecorder;
+import app.onepve.geely2022.utils.TripLogRecorder;
 import app.onepve.geely2022.utils.EasMediaBridge;
 import app.onepve.geely2022.utils.NetworkPolicyManager;
 import android.content.pm.ResolveInfo;
@@ -1690,6 +1691,52 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 }
             }, "AsyncLogUpload").start();
             return "{\"success\":true,\"message\":\"已发起后台上传\"}";
+        }
+
+        // ---- 【2026-12-18 行程日志】按行程组织的长日志列表 / 打包 / 删除 ----
+        @JavascriptInterface
+        public String listTripLogs() {
+            return safeCall("[]", () -> TripLogRecorder.listAsJson());
+        }
+        @JavascriptInterface
+        public String getTripZipProgress() {
+            return safeCall("{\"zipping\":false}", () -> TripLogRecorder.progressJson());
+        }
+        @JavascriptInterface
+        public String zipTripLog(final String dirName) {
+            return safeCall("{\"started\":false,\"message\":\"打包启动失败\"}", () -> TripLogRecorder.startZip(dirName, new TripLogRecorder.ZipListener() {
+                @Override
+                public void onProgress(final int percent, final String message) {
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (webView != null) {
+                                String js = String.format(java.util.Locale.US,
+                                        "if (window.onTripZipProgress) window.onTripZipProgress(%d, '%s');",
+                                        percent, message == null ? "" : message.replace("'", "\\'"));
+                                webView.evaluateJavascript(js, null);
+                            }
+                        }
+                    });
+                }
+                @Override
+                public void onFinished(final JSONObject res) {
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            boolean ok = res.optBoolean("success", false);
+                            showToast(ok ? ("✓ " + res.optString("message", "打包完成")) : ("❌ " + res.optString("message", "打包失败")));
+                            if (webView != null) {
+                                webView.evaluateJavascript("if (window.onTripZipFinished) window.onTripZipFinished(" + res.toString() + ");", null);
+                            }
+                        }
+                    });
+                }
+            }));
+        }
+        @JavascriptInterface
+        public String deleteTripLog(String dirName) {
+            return safeCall("{\"success\":false,\"message\":\"删除失败\"}", () -> TripLogRecorder.deleteTrip(dirName));
         }
 
         // ==========================================================================
