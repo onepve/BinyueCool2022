@@ -65,11 +65,6 @@ public class AutoPilotManager {
         return isRunning;
     }
 
-    public static void ensureOverlayPermission(Context context) {
-        if (context == null) return;
-        // 遵循系统权限规范：悬浮窗权限由车主通过系统设置界面授权，不再后台静默调用 ADB
-    }
-
     public synchronized void startAutoInject(final Context context, final File targetApk) {
         startAutoInject(context, targetApk, null);
     }
@@ -98,9 +93,6 @@ public class AutoPilotManager {
         isRunning = true;
         isCancelled = false;
 
-        // 确保悬浮窗权限
-        ensureOverlayPermission(context);
-
         // 启动后台线程执行注入与向导挂起
         workerThread = new Thread(new Runnable() {
             @Override
@@ -123,8 +115,6 @@ public class AutoPilotManager {
         }
         isRunning = true;
         isCancelled = false;
-        ensureOverlayPermission(context);
-
         final File stagedXtz = new File(
             android.os.Environment.getExternalStorageDirectory(), "XUI/theme/clock.rabbit.xtz.tmp");
         if (!stagedXtz.exists() || stagedXtz.length() < 10 * 1024) {

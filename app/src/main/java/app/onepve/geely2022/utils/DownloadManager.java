@@ -80,7 +80,11 @@ public class DownloadManager {
                     String fileName = sanitizeFileName(fileUrl, customFileName);
 
                     final File targetFile = new File(downloadDir, fileName);
-                    tempFile = new File(downloadDir, fileName + ".tmp");
+                    // 每次下载用独占的临时文件名：同一个任务 id 被连点两次时，新线程不会删掉
+                    // 老线程正在写的 .tmp，避免两个线程写同一个文件互相踩
+                    final String tmpPrefix = fileName + ".tmp.";
+                    String myTmpName = tmpPrefix + Math.abs(System.nanoTime());
+                    tempFile = new File(downloadDir, myTmpName);
 
                     // 【2026-12-07 M12】规范路径复核：净化后的文件名必须确实落在 Download 目录内，
                     // 防住「文件名被换了个姿势绕过 getName()」的残余风险（符号链接、编码怪字等）。
@@ -90,11 +94,16 @@ public class DownloadManager {
                         return;
                     }
 
-                    if (targetFile.exists()) {
-                        targetFile.delete();
-                    }
-                    if (tempFile.exists()) {
-                        tempFile.delete();
+                    // 旧包留到新包校验通过再删（见 rename 前那一步），下载失败也不会把能用的旧包弄没
+                    // 顺手清掉以前失败/被取消留下的同名临时件
+                    File[] staleTmp = downloadDir.listFiles();
+                    if (staleTmp != null) {
+                        for (File f : staleTmp) {
+                            String n = f.getName();
+                            if (n.startsWith(tmpPrefix) && !n.equals(myTmpName)) {
+                                f.delete();
+                            }
+                        }
                     }
 
                     String finalUrlStr = fileUrl;

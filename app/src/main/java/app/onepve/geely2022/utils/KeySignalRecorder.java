@@ -71,8 +71,6 @@ public class KeySignalRecorder {
     // ── 通道健康统计（供 CH_CHANNEL 心跳与 summary.json 使用）──
     private static volatile long linesRead = 0L;      // 从管道读到的总行数
     private static volatile long linesMatched = 0L;   // 命中白名单的行数
-    private static volatile long linesDropped = 0L;   // 队列满被主动丢弃的行数
-    private static volatile long chunkGaps = 0L;      // 检测到的行间空档次数（>500ms）
 
     private static String nowStr(long ms) {
         synchronized (FMT) {
@@ -154,16 +152,6 @@ public class KeySignalRecorder {
         if (matched > 0) linesMatched += matched;
     }
 
-    /** 解析队列满主动丢弃的行数 */
-    public static void countLineDropped() {
-        linesDropped++;
-    }
-
-    /** 检测到行间空档（>500ms 无日志）时计数，用于识别「读端被卡住」 */
-    public static void countChunkGap() {
-        chunkGaps++;
-    }
-
     /** 距上次收到车门报文的毫秒数；-1 表示本次开机还没收到过 */
     public static long getDoorFrameSilenceMs() {
         long t = lastDoorFrameAtMs;
@@ -223,7 +211,9 @@ public class KeySignalRecorder {
             sb.append("（命中率 ").append(String.format(java.util.Locale.US, "%.1f", linesMatched * 100.0 / linesRead)).append("%）");
         }
         sb.append('\n');
-        sb.append("解析队列满丢弃 ").append(linesDropped).append(" 行；检测到行间空档 ").append(chunkGaps).append(" 次\n");
+        if (lastDoorFrameCount > 0) {
+            sb.append("车门报文累计 ").append(lastDoorFrameCount).append(" 帧\n");
+        }
 
         sb.append("\n--- 原始车门报文抽样（30 秒 1 帧，最近 ").append(MAX_RAW_FRAMES).append(" 帧）---\n");
         synchronized (RAW_FRAMES) {
@@ -262,7 +252,7 @@ public class KeySignalRecorder {
             s = "车门报文=累计" + lastDoorFrameCount + "帧 最后距今" + (silence / 1000L) + "秒";
             if (silence > 15000L) s += "(偏久,可能主通道读不到车况)";
         }
-        s += " 读到" + linesRead + "行 命中" + linesMatched + " 丢" + linesDropped;
+        s += " 读到" + linesRead + "行 命中" + linesMatched;
         return s;
     }
 
@@ -277,8 +267,6 @@ public class KeySignalRecorder {
             obj.put("door_silence_sec", silence < 0 ? -1 : silence / 1000L);
             obj.put("lines_read", linesRead);
             obj.put("lines_matched", linesMatched);
-            obj.put("lines_dropped", linesDropped);
-            obj.put("chunk_gaps", chunkGaps);
             if (lastDoorFrameRaw != null && lastDoorFrameRaw.length() > 0) {
                 obj.put("last_door_frame", lastDoorFrameRaw);
             }
@@ -311,7 +299,5 @@ public class KeySignalRecorder {
         lastRawSampleAtMs = 0L;
         linesRead = 0L;
         linesMatched = 0L;
-        linesDropped = 0L;
-        chunkGaps = 0L;
     }
 }

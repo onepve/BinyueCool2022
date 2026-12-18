@@ -150,10 +150,6 @@ public class SteeringWheelKeyManager {
     // ================= 热路径运行态缓存（性能铁律） =================
     private static volatile Boolean sMultimediaFrozenCache = null;
 
-    public static void updateMultimediaFrozenCache(boolean frozen) {
-        sMultimediaFrozenCache = frozen;
-    }
-
     public static boolean isMultimediaFrozenFast(Context context) {
         if (sMultimediaFrozenCache != null) {
             return sMultimediaFrozenCache;
@@ -171,6 +167,8 @@ public class SteeringWheelKeyManager {
         try {
             wheelMasterCached = prefs.getBoolean("wheel_master_switch", true);
             wheelModeCached = getWheelMode();
+            // 冻结状态缓存必须跟着配置一起失效，否则车主刚解冻/冻结后仍按旧状态走
+            sMultimediaFrozenCache = null;
         } catch (Throwable ignored) {
         }
     }

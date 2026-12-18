@@ -791,6 +791,10 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         try {
             unregisterReceiver(packageChangeReceiver);
         } catch (Exception ignored) {}
+        // 界面销毁后把排队中的界面任务一起清掉，避免状态 ticker / 胶囊动画继续回打已销毁的 Activity
+        try {
+            mainHandler.removeCallbacksAndMessages(null);
+        } catch (Exception ignored) {}
         // v1.8.33.24: 快传服务已改为进程级常驻（VehicleAutomationService 开机拉起），
         // 退出界面不再关闭 8888 端口 —— 根除「助手退后台手机就连不上快传」的问题
     }
