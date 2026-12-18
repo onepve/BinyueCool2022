@@ -13,6 +13,7 @@ import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.FilenameFilter;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.text.SimpleDateFormat;
@@ -22,18 +23,32 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
  * 【2026-12-18 车主定】行程日志落盘（完整保留，不脱敏、不折叠、不设总量上限）。
  *
- * 一次行程的生命周期：
- *   钥匙唤醒 → 助手自启 = 预行程（立刻建文件夹，迎宾日志一并写入）
+ * 一次行程的完整生命周期（v5，含完成标记与断电兜底）：
+ *
+ *   钥匙唤醒 → 助手自启 = 预行程（立刻建文件夹开始写，迎宾日志一并进来）
  *   → 点火（怠速/行驶）= 预行程转正，同一文件夹继续写
- *   → 熄火 = 继续写（人还在车上测试）
- *   → 打开主驾驶车门 = 标记「行程结束」时刻，文件夹改名补结束时间，进入收尾阶段（每 4 条刷一次盘）
- *   → 车机断电/服务销毁 = 关文件、写最终 summary；预行程期间从未点火则整个文件夹丢弃
+ *   → 熄火 = 只记时刻，日志继续写（人还在车上）
+ *   → 熄火后打开主驾驶车门 = 行程完成：写完成标记 trip_done.json、文件夹改名补结束时刻、
+ *     切到收尾节奏（每 4 条刷盘）继续写「人不在车上到断电」这段黑盒日志
+ *   → 车机断电 = 关文件收尾（能走到这里就顺手补全 summary；走不到也不怕，完成标记已经落盘）
+ *
+ * 三种「结束」路径都要正确处理：
+ *   1) 熄火 → 开主驾门 → 下车走 → 车机断电：正常路径，开门即写完成标记。
+ *   2) 熄火但没开门，人还在车上等，之后又点火：上一段在「再次点火」这一刻结束，
+ *      另开一条新行程（点火态直接转正）。
+ *   3) 开门后又上车点火开走：上一段已结束，另开新行程。
+ *
+ * 下次唤醒时的兜底（settleStaleTrips）：见到完成标记 / 见过开门时刻的，一律补成「已结束」；
+ * 点火过但已过续写窗口的补成「已结束」；只有「从未点火 + 没有完成标记 + 体积很小」的
+ * 才当上车测试整段丢掉。summary.json 缺失或损坏时绝不删数据，改为保留并标已结束。
  *
  * 硬边界：本类只新增独立日志文件，绝不触碰 all.log 的内存环形缓冲、采集与导出脱敏链路。
  */
@@ -42,6 +57,8 @@ public final class TripLogRecorder {
     private static final String MODULE = "电源与系统";
     private static final String ROOT_NAME = "行程日志";
     private static final String ZIP_PREFIX = "行程日志_";
+    /** 行程完成标记：开门即写，证明这条行程已经跑完，后面只是等断电容灾。 */
+    private static final String MARKER_NAME = "trip_done.json";
 
     /** 单个分段上限：20MB 满就切下一个 part。车主定「分段小一点」，不设总量上限。 */
     private static final long PART_MAX_BYTES = 20L * 1024 * 1024;
@@ -54,6 +71,8 @@ public final class TripLogRecorder {
     private static final int KEEP_TRIPS = 5;
     /** 重启续写判定：最后一次落盘在 5 分钟内视为同一次行程，继续往下写。 */
     private static final long RESUME_WINDOW_MS = 5L * 60_000L;
+    /** 判定「上车测试空跑」的体积门槛：从未点火又不到 2MB 才允许整段丢弃。 */
+    private static final long TINY_TRIP_BYTES = 2L * 1024 * 1024;
 
     private static final SimpleDateFormat FOLDER_FMT = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US);
     private static final SimpleDateFormat HMS_FMT = new SimpleDateFormat("HHmmss", Locale.US);
@@ -71,7 +90,7 @@ public final class TripLogRecorder {
     private static final StringBuilder pending = new StringBuilder(256 * 1024);
     private static int pendingLines;
     private static long lastFlushMs;
-    private static boolean finaleMode;      // 主驾开门之后
+    private static boolean finaleMode;      // 主驾开门之后（行程已完成，还在写断电前的黑盒段）
     private static boolean ignited;         // 是否已点火（预行程转正）
     private static boolean closed = true;   // 是否已收尾关闭
     private static boolean writeFailed;
@@ -81,6 +100,7 @@ public final class TripLogRecorder {
     private static long ignitionMs;
     private static long engineOffMs;
     private static long doorOpenMs;
+    private static long pendingDoorOpenMs;  // 先开门、后熄火的顺序：暂存开门时刻，熄火后 2 分钟内直接补判完成
 
     private static HandlerThread tickThread;
     private static Handler tickHandler;
@@ -97,6 +117,10 @@ public final class TripLogRecorder {
         void onFinished(JSONObject result);
     }
     private static volatile ZipListener zipListener;
+
+    /** 分段写满后排队压成 gz（原地保留全文，体积约 1/5~1/8）；压缩交给刷盘线程做，不卡日志读取。 */
+    private static final Object COMPRESS_LOCK = new Object();
+    private static final List<File> compressQueue = new ArrayList<>();
 
     private TripLogRecorder() {
     }
@@ -125,13 +149,80 @@ public final class TripLogRecorder {
     }
 
     // ==========================================================================
+    // 开关
+    // ==========================================================================
+
+    /** 只补上下文，不动开关状态：MainActivity 从 JSBridge 拨开关时用，避免服务没起时开关无效。 */
+    public static void attach(Context context) {
+        if (context != null && appContext == null) {
+            try {
+                appContext = context.getApplicationContext();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    public static boolean isEnabled() {
+        if (appContext == null) {
+            return false;
+        }
+        try {
+            SharedPreferences sp = PrefUtils.getAppPreferences(appContext);
+            return sp != null && sp.getBoolean(KEY_ENABLED, false);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * 车主在「行程」弹窗里拨开关：
+     * 打开＝立刻从现在开始记；关闭＝当前这趟就地收尾，之后不再写。
+     */
+    public static synchronized String setEnabled(boolean on) {
+        try {
+            if (appContext != null) {
+                SharedPreferences sp = PrefUtils.getAppPreferences(appContext);
+                if (sp != null) {
+                    sp.edit().putBoolean(KEY_ENABLED, on).apply();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        if (on) {
+            if (closed) {
+                startPreTrip(null);
+                AppLogger.diag(MODULE, "行程日志已手动开启（从此刻开始记录）");
+            }
+        } else {
+            if (!closed) {
+                shutdown("车主关闭行程日志");
+                AppLogger.diag(MODULE, "行程日志已手动关闭，当前这趟就地收尾");
+            }
+        }
+        return enabledStateJson();
+    }
+
+    public static String enabledStateJson() {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("enabled", isEnabled());
+            o.put("recording", !closed && tripDir != null);
+        } catch (Throwable ignored) {
+        }
+        return o.toString();
+    }
+
+    // ==========================================================================
     // 生命周期
     // ==========================================================================
 
-    /** 服务启动（钥匙唤醒后助手自启）时调用：开预行程或续写上次未收尾的行程。 */
+    /** 服务启动（钥匙唤醒后助手自启）时调用：先把上一条没走完的行程结清，再开新的预行程。 */
     public static synchronized void startPreTrip(Context context) {
         if (context != null) {
-            appContext = context.getApplicationContext();
+            try {
+                appContext = context.getApplicationContext();
+            } catch (Throwable ignored) {
+            }
         }
         if (!closed) {
             return;
@@ -141,42 +232,71 @@ public final class TripLogRecorder {
         }
         try {
             File root = tripRoot();
-
-            // 先处理上一段没有正常收尾的文件夹：最近 5 分钟内还写过 → 续写；否则收成「已结束」。
-            File candidate = findResumeCandidate(root);
-            if (candidate != null) {
-                if (withinResumeWindow(dirLastModified(candidate))) {
-                    resumeTrip(candidate);
-                    return;
-                }
-                finalizeStale(candidate);
+            if (!root.isDirectory() && !root.mkdirs()) {
+                return;
             }
 
-            closeStaleMarkers(root);
+            // 1) 先把历史文件夹全部理顺（补完成标记 / 补结束时刻 / 丢掉空跑测试）
+            File resume = settleStaleTrips(root);
 
+            // 2) 上次进程被杀得急（5 分钟内还在写）：接着写同一条行程，不重复开新条
+            if (resume != null && withinResumeWindow(dirLastModified(resume))) {
+                resumeTrip(resume);
+                return;
+            }
+
+            // 3) 开新的预行程（点火之后转正）
+            if (!startNewTrip(false)) {
+                return;
+            }
+            AppLogger.diag(MODULE, "行程日志已开预行程：" + tripDir.getName()
+                    + "（点火后转正，熄火+主驾开门写完成标记，断电收尾）");
+        } catch (Throwable t) {
+            closed = true;
+            AppLogger.diag(MODULE, "行程日志开预行程失败：" + t.getMessage());
+        }
+    }
+
+    /** 新建一条行程文件夹并开始写盘；ignitedNow=true 表示这条一开就是正式行程。 */
+    private static boolean startNewTrip(boolean ignitedNow) {
+        try {
+            File root = tripRoot();
             startStamp = fmt(FOLDER_FMT, System.currentTimeMillis());
+            if (root == null || (!root.isDirectory() && !root.mkdirs())) {
+                closed = true;
+                return false;
+            }
             tripStartMs = System.currentTimeMillis();
             tripDir = new File(root, startStamp);
             if (!tripDir.exists() && !tripDir.mkdirs()) {
-                return;
+                tripDir = null;
+                closed = true;
+                return false;
             }
             partIndex = 0;
             partBytes = 0;
-            ignited = false;
-            finaleMode = false;
-            doorOpenMs = 0;
-            ignitionMs = 0;
+            pending.setLength(0);
+            pendingLines = 0;
+            ignited = ignitedNow;
+            ignitionMs = ignitedNow ? tripStartMs : 0;
             engineOffMs = 0;
+            doorOpenMs = 0;
+            pendingDoorOpenMs = 0;
+            finaleMode = false;
             writeFailed = false;
             closed = false;
-            backfillAccepted = false;
-            openNextPart();
+            backfillAccepted = ignitedNow; // 另开的新条不能再补灌开机历史段
+            if (!openNextPart()) {
+                closed = true;
+                return false;
+            }
             lastFlushMs = System.currentTimeMillis();
             writeSummary();
             startTicker();
-            AppLogger.diag(MODULE, "行程日志已开预行程：" + tripDir.getName() + "（点火后转正，主驾开门标记结束，断电收尾）");
+            return true;
         } catch (Throwable t) {
             closed = true;
+            return false;
         }
     }
 
@@ -201,22 +321,26 @@ public final class TripLogRecorder {
     }
 
     /**
-     * 找最近一段没写完的行程文件夹（名字不带结束时间尾巴），用于重启续写。
-     * 已经带 "-结束时刻" 的是正式收尾过的，不再续。
+     * 【容错核心】下次唤醒时把所有历史行程文件夹理顺一遍，返回唯一允许续写的候选（可为 null）。
+     *
+     * 判定顺序（任何一步拿不准都往「保留」那边倒，绝不误删真实行程）：
+     *   1. 有完成标记 trip_done.json        → 已结束，补改名补时刻，不再续写
+     *   2. 没标记但 summary 记过开门时刻     → 同上（补写标记后按已结束处理）
+     *   3. 没标记但点火过                    → 记为续写候选（只认最新的一条）
+     *   4. 从未点火 + 没有 summary + 很小     → 残留空目录，清掉
+     *   5. 从未点火 + summary 明确是预行程    → 上车测试空跑，整段丢弃
+     *   6. 其余（summary 缺失/损坏/体积不小） → 一律保留，补标记标已结束
      */
-    private static File findResumeCandidate(File root) {
+    private static File settleStaleTrips(File root) {
         File[] dirs = root == null ? null : root.listFiles();
         if (dirs == null || dirs.length == 0) {
             return null;
         }
         List<File> list = new ArrayList<>();
         for (File d : dirs) {
-            if (d.isDirectory() && !d.getName().contains("-")) {
+            if (d.isDirectory() && !d.getName().startsWith(".")) {
                 list.add(d);
             }
-        }
-        if (list.isEmpty()) {
-            return null;
         }
         Collections.sort(list, new Comparator<File>() {
             @Override
@@ -224,51 +348,67 @@ public final class TripLogRecorder {
                 return b.getName().compareTo(a.getName());
             }
         });
-        return list.get(0);
-    }
-
-    /**
-     * 上次断电时文件夹已改名（带结束时刻）但 summary 没来得及改状态的：
-     * 补一个「已结束」，避免列表里一直显示「收尾中」。
-     */
-    private static void closeStaleMarkers(File root) {
-        File[] dirs = root == null ? null : root.listFiles();
-        if (dirs == null) {
-            return;
-        }
-        for (File d : dirs) {
-            if (!d.isDirectory() || !d.getName().contains("-")) {
-                continue;
-            }
-            JSONObject sum = readSummary(d);
-            if ("已结束".equals(sum.optString("state", ""))) {
-                continue;
-            }
+        File resume = null;
+        for (File d : list) {
             try {
-                sum.put("state", "已结束");
-                sum.put("finalizedBy", "下次开机补齐");
-                writeJson(new File(d, "summary.json"), sum);
+                JSONObject sum = readSummary(d);
+                boolean hasSummary = sum.length() > 0;
+                boolean marker = hasMarker(d);
+                long doorMs = sum.optLong("doorOpenMs", 0);
+                boolean wasIgnited = sum.optBoolean("ignited", false) || sum.optLong("ignitionMs", 0) > 0;
+
+                if (marker || doorMs > 0) {
+                    finalizeDir(d, marker ? "开机确认断电" : "补写完成标记", "开机发现这条已跑完");
+                    continue;
+                }
+                if (wasIgnited) {
+                    if (resume == null) {
+                        resume = d;   // 只留最新一条候选，稍后由调用方按时间窗口决定续写还是补收尾
+                    } else {
+                        finalizeDir(d, "上次异常中断", "同一时刻有多条未收尾行程，除最新一条外一律收尾");
+                    }
+                    continue;
+                }
+                boolean tiny = StorageOps.getDirSizeBytes(d) < TINY_TRIP_BYTES;
+                if (hasSummary && tiny) {
+                    deleteRecursive(d);
+                    AppLogger.diag(MODULE, "行程日志：上次是上车测试没点火，整段丢弃：" + d.getName());
+                } else if (!hasSummary && tiny) {
+                    deleteRecursive(d);
+                    AppLogger.diag(MODULE, "行程日志：残留空目录（无 summary 且很小），已清掉：" + d.getName());
+                } else {
+                    finalizeDir(d, "未点火但体积异常，保留", "summary 缺失或体积较大，保守保留不删");
+                }
             } catch (Throwable ignored) {
             }
         }
+        if (resume != null && !withinResumeWindow(dirLastModified(resume))) {
+            finalizeDir(resume, "上次异常中断", "超过续写窗口，按中断收尾");
+            resume = null;
+        }
+        return resume;
     }
 
     /** 续写：同一个文件夹往下接分段，不在新开一条行程。 */
     private static void resumeTrip(File dir) {
         JSONObject sum = readSummary(dir);
         tripDir = dir;
-        startStamp = dir.getName();
+        String span = dir.getName();
+        startStamp = span.contains("-") ? span.substring(0, span.indexOf('-')) : span;
         tripStartMs = sum.optLong("startMs", dirLastModified(dir));
         ignitionMs = sum.optLong("ignitionMs", 0);
         engineOffMs = sum.optLong("engineOffMs", 0);
         doorOpenMs = sum.optLong("doorOpenMs", 0);
         ignited = sum.optBoolean("ignited", ignitionMs > 0);
-        finaleMode = false;
+        finaleMode = false;      // 有开门记录的不会走到这里（已在 settle 里收尾）
+        pendingDoorOpenMs = 0;
         writeFailed = false;
         closed = false;
         backfillAccepted = true;
+        pending.setLength(0);
+        pendingLines = 0;
         // 找到最大分段号，按追加方式续写
-        partIndex = 0;
+        int maxPart = 0;
         File lastPart = null;
         File[] files = dir.listFiles();
         if (files != null) {
@@ -276,26 +416,46 @@ public final class TripLogRecorder {
                 String n = f.getName();
                 if (n.startsWith("part_") && n.endsWith(".log")) {
                     int idx = parsePartIndex(n);
-                    if (idx > partIndex) {
-                        partIndex = idx;
+                    if (idx >= maxPart) {
+                        maxPart = idx;
                         lastPart = f;
                     }
                 }
             }
         }
+        partIndex = maxPart;
+        partFile = lastPart;
+        partBytes = lastPart == null ? 0 : lastPart.length();
+        boolean ok;
         if (lastPart == null) {
-            openNextPart();
+            ok = openNextPart();
+        } else if (partBytes >= PART_MAX_BYTES) {
+            ok = openNextPart();
         } else {
-            partFile = lastPart;
-            partBytes = lastPart.length();
-            if (!openWriter(lastPart, true)) {
-                openNextPart();
+            ok = openWriter(lastPart, true);
+            if (!ok) {
+                ok = openNextPart();
+            }
+        }
+        if (!ok) {
+            closed = true;
+            return;
+        }
+        // 上次没压完的旧分段，排队补压（正在追加的那一段不压）
+        if (files != null) {
+            String keep = partFile == null ? "" : partFile.getName();
+            for (File f : files) {
+                if (f.getName().startsWith("part_") && f.getName().endsWith(".log")
+                        && !f.getName().equals(keep)) {
+                    enqueueCompress(f);
+                }
             }
         }
         lastFlushMs = System.currentTimeMillis();
         writeSummary();
         startTicker();
-        AppLogger.diag(MODULE, "行程日志续写上次未收尾的行程：" + dir.getName() + "（点火态=" + (ignited ? "已点火" : "未点火") + "）");
+        AppLogger.diag(MODULE, "行程日志续写上次未收尾的行程：" + dir.getName()
+                + "（分段=" + partIndex + "，已点火=" + ignited + "）");
     }
 
     private static int parsePartIndex(String name) {
@@ -308,99 +468,31 @@ public final class TripLogRecorder {
         }
     }
 
-    /**
-     * 断电前没来得及收尾的文件夹：
-     * 没点火的预行程（只是上车测试）直接丢弃；已点火的补一个「已结束」，留在列表里可供压缩/删除。
-     */
-    private static void finalizeStale(File dir) {
-        JSONObject sum = readSummary(dir);
-        if (!sum.optBoolean("ignited", false)) {
-            deleteRecursive(dir);
-            AppLogger.diag(MODULE, "行程日志：上次未点火的预行程已丢弃（" + dir.getName() + "）");
-            return;
-        }
-        try {
-            sum.put("state", "已结束");
-            sum.put("finalizedBy", "下次开机补齐");
-            File end = new File(dir.getParentFile(), dir.getName() + "-" + fmt(HMS_FMT, System.currentTimeMillis()));
-            if (dir.renameTo(end)) {
-                dir = end;
-            }
-            writeJson(new File(dir, "summary.json"), sum);
-        } catch (Throwable ignored) {
-        }
-    }
-
-    // ==========================================================================
-    // 开关（默认关）
-    // ==========================================================================
-
-    public static boolean isEnabled() {
-        if (appContext == null) {
-            return false;
-        }
-        try {
-            SharedPreferences prefs = PrefUtils.getAppPreferences(appContext);
-            return prefs.getBoolean(KEY_ENABLED, false);
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    /**
-     * 车主在「行程」弹窗里拨开关：
-     * 打开＝立刻从现在开始记（此刻之前的日志补不回来，开机那一刻的由下次唤醒自然覆盖）；
-     * 关闭＝当前这趟就地收尾（已点火的保留成一条行程，未点火的预行程丢弃），之后不再写。
-     */
-    public static synchronized String setEnabled(boolean enabled) {
-        try {
-            if (appContext != null) {
-                PrefUtils.getAppPreferences(appContext).edit().putBoolean(KEY_ENABLED, enabled).apply();
-            }
-        } catch (Throwable ignored) {
-        }
-        if (enabled) {
-            if (closed) {
-                startPreTrip(null);
-                AppLogger.diag(MODULE, "行程日志已手动开启（从此刻开始记录）");
-            }
-        } else {
-            if (!closed) {
-                shutdown("车主关闭行程日志");
-                AppLogger.diag(MODULE, "行程日志已手动关闭，当前这趟就地收尾");
-            }
-        }
-        JSONObject o = new JSONObject();
-        try {
-            o.put("enabled", isEnabled());
-            o.put("recording", !closed && tripDir != null);
-        } catch (Throwable ignored) {
-        }
-        return o.toString();
-    }
-
-    public static String enabledStateJson() {
-        JSONObject o = new JSONObject();
-        try {
-            o.put("enabled", isEnabled());
-            o.put("recording", !closed && tripDir != null);
-        } catch (Throwable ignored) {
-        }
-        return o.toString();
-    }
-
-    /** 点火（怠速/行驶）＝预行程转正。 */
+    /** 点火（怠速/行驶）＝预行程转正；上一段已结束的则另开新行程。 */
     public static synchronized void markIgnition(String reason) {
         if (tripDir == null || closed) {
             return;
         }
-        if (ignited) {
+        if (!ignited) {
+            ignited = true;
+            ignitionMs = System.currentTimeMillis();
+            writeSummary();
+            AppLogger.diag(MODULE, "行程日志：预行程转正式行程（点火，原因=" + reason + "）");
             return;
         }
-        ignited = true;
-        ignitionMs = System.currentTimeMillis();
-        writeSummary();
-        AppLogger.diag(MODULE, "行程日志：预行程转正式行程（点火，原因=" + reason + "）");
+        // 已经点过火，再收到点火信号只有两种真情况：
+        // a) 主驾已开门（行程完成，正在写断电前黑盒段）→ 上一段结束，另开新条
+        // b) 熄过火但没开门、人还在车上等，再点火 → 上一段到此结束，另开新条
+        if (finaleMode || engineOffMs > 0) {
+            String by = finaleMode ? "开车门后再次点火" : "熄火后未开车门再次点火";
+            closeCurrentTrip(by, reason);
+            if (startNewTrip(true)) {
+                AppLogger.diag(MODULE, "行程日志：上一段已收尾（" + by + "），已另开新行程 "
+                        + tripDir.getName() + "（点火态直接转正）");
+            }
+            return;
+        }
+        AppLogger.diag(MODULE, "行程日志：点火信号重复（原因=" + reason + "），仍是同一条行程");
     }
 
     /** 熄火：只记时刻，日志继续写。 */
@@ -408,35 +500,69 @@ public final class TripLogRecorder {
         if (tripDir == null || closed) {
             return;
         }
+        if (engineOffMs > 0) {
+            return;
+        }
         engineOffMs = System.currentTimeMillis();
         writeSummary();
         AppLogger.diag(MODULE, "行程日志：记录熄火时刻（原因=" + reason + "），日志继续写到车机断电");
+        // 有人先开门、后熄火（停车时先拉开车门再按熄火）：熄火后 2 分钟内补判为行程完成
+        if (pendingDoorOpenMs > 0 && !finaleMode && ignited
+                && engineOffMs - pendingDoorOpenMs <= 120_000L) {
+            enterFinale("熄火（此前已打开主驾门）");
+        }
     }
 
     /**
-     * 打开主驾驶车门＝行程结束：记时刻、文件夹改名补结束时间、切到收尾的快速刷盘节奏。
-     * 未点火的预行程（只是上车测试）不在此收尾，等锁车/断电时整个丢掉。
+     * 打开主驾驶车门：只有在「已经点火并且已经熄火」时才算行程完成。
+     * 未点火（上车测试）或发动机还在转（中途下人）都只做记录，不结束行程。
      */
     public static synchronized void markTripEnd(String reason) {
         if (tripDir == null || closed || finaleMode) {
             return;
         }
         if (!ignited) {
+            AppLogger.diag(MODULE, "行程日志：预行程期间开主驾门（原因=" + reason + "），未点火不结束行程");
+            return;
+        }
+        if (engineOffMs <= 0) {
+            // 顺序反过来（先开门、后熄火）：先记下开门时刻，熄火那一刻再补判完成
+            pendingDoorOpenMs = System.currentTimeMillis();
+            AppLogger.diag(MODULE, "行程日志：主驾门开启但发动机还在运转（原因=" + reason
+                    + "），先记下开门时刻，熄火后再判定行程完成");
+            return;
+        }
+        enterFinale(reason);
+    }
+
+    /** 行程完成：写完成标记 → 关文件 → 改名 → 重新打开句柄写断电前的黑盒段。 */
+    private static void enterFinale(String reason) {
+        if (tripDir == null || closed || finaleMode) {
             return;
         }
         finaleMode = true;
-        doorOpenMs = System.currentTimeMillis();
-        flushNow();
-        String newName = startStamp + "-" + fmt(HMS_FMT, System.currentTimeMillis());
-        File renamed = new File(tripDir.getParentFile(), newName);
-        if (tripDir.renameTo(renamed)) {
-            tripDir = renamed;
+        doorOpenMs = pendingDoorOpenMs > 0 ? pendingDoorOpenMs : System.currentTimeMillis();
+        pendingDoorOpenMs = 0;
+        try {
+            flushNow();
+        } catch (Throwable ignored) {
         }
+        // 先落完成标记（fsync），再关文件、改名：万一改名失败，标记也已经证明这条跑完了
+        writeMarker(tripDir, "主驾门开启", reason, doorOpenMs);
+        closeWriter();
+        renameToFinished(doorOpenMs);
         writeSummary();
-        AppLogger.diag(MODULE, "行程日志：主驾门开启＝行程结束（原因=" + reason + "），进入收尾阶段继续写到车机断电，文件夹=" + tripDir.getName());
+        // 改名后重新打开写入句柄，继续写「人下车→车机断电」这段黑盒日志
+        boolean reopened = partFile != null && openWriter(partFile, true);
+        if (!reopened) {
+            openNextPart();
+        }
+        AppLogger.diag(MODULE, "行程日志：熄火+主驾门开启＝行程完成（原因=" + reason
+                + "），已写完成标记，进入收尾阶段写到车机断电，文件夹="
+                + (tripDir == null ? "?" : tripDir.getName()));
     }
 
-    /** 车机断电/服务销毁：收尾关文件。预行程从未点火则整个文件夹丢弃。 */
+    /** 车机断电/服务销毁/关开关：收尾关文件；从未点火的预行程整段丢弃。 */
     public static synchronized void shutdown(String reason) {
         if (tripDir == null || closed) {
             return;
@@ -445,36 +571,159 @@ public final class TripLogRecorder {
             flushNow();
         } catch (Throwable ignored) {
         }
-        closeWriter();
-        closed = true;
-        File finished = tripDir;
         boolean wasIgnited = ignited;
-        boolean wasFinale = finaleMode;
         try {
             if (!wasIgnited) {
-                deleteRecursive(finished);
-                AppLogger.diag(MODULE, "行程日志：预行程全程未点火（" + reason + "），整段丢弃，不进行程列表");
+                File doomed = tripDir;
+                closeWriter();
+                closed = true;
+                deleteRecursive(doomed);
+                AppLogger.diag(MODULE, "行程日志：预行程全程未点火（" + reason + "），整段丢弃，不进列表");
             } else {
-                if (!wasFinale) {
-                    // 没等到主驾开门就断电：结束时刻按断电时刻补，文件夹改名
-                    doorOpenMs = System.currentTimeMillis();
-                    String newName = startStamp + "-" + fmt(HMS_FMT, System.currentTimeMillis());
-                    File renamed = new File(finished.getParentFile(), newName);
-                    if (finished.renameTo(renamed)) {
-                        finished = renamed;
-                        tripDir = renamed;
-                    }
-                }
-                writeSummary();
-                AppLogger.diag(MODULE, "行程日志：行程收尾完成（" + reason + "），文件夹=" + finished.getName()
-                        + "，分段=" + partIndex + "，大小=" + StorageOps.formatFileSize(StorageOps.getDirSizeBytes(finished)));
+                closeCurrentTrip("整车断电", reason);
             }
         } catch (Throwable ignored) {
         }
         tripDir = null;
         partFile = null;
+        closed = true;
+        finaleMode = false;
         stopTicker();
         pruneOldTrips();
+    }
+
+    /**
+     * 结束当前这条行程：刷盘 → 补完成标记（没有才补）→ 关文件 → 改名补结束时刻 → summary 写「已结束」。
+     * 关文件放在改名之前，避免目录被占用导致改名失败。
+     */
+    private static void closeCurrentTrip(String finalizedBy, String reason) {
+        if (tripDir == null) {
+            return;
+        }
+        File dir = tripDir;
+        long endMs = doorOpenMs > 0 ? doorOpenMs : System.currentTimeMillis();
+        if (doorOpenMs <= 0) {
+            doorOpenMs = endMs;
+        }
+        try {
+            flushNow();
+        } catch (Throwable ignored) {
+        }
+        if (!hasMarker(dir)) {
+            writeMarker(dir, finalizedBy, reason, endMs);
+        }
+        closeWriter();
+        partFile = null;
+        closed = true;
+        finaleMode = false;
+        compressAllLogsInDir(dir);   // 收尾这段最后的分段也压掉，省体积
+        renameToFinished(endMs);
+        writeSummary();
+        AppLogger.diag(MODULE, "行程日志：行程结束（" + finalizedBy + "，原因=" + reason
+                + "），文件夹=" + (tripDir == null ? "?" : tripDir.getName()) + "，分段=" + partIndex);
+    }
+
+    /** 把当前文件夹改名成「起始-结束」并更新 tripDir；改名失败不影响完成标记。 */
+    private static void renameToFinished(long endMs) {
+        if (tripDir == null) {
+            return;
+        }
+        String name = tripDir.getName();
+        if (name.contains("-")) {
+            return;
+        }
+        String base = (startStamp == null || startStamp.isEmpty()) ? name : startStamp;
+        File target = new File(tripDir.getParentFile(), base + "-" + fmt(HMS_FMT, endMs));
+        try {
+            if (tripDir.renameTo(target)) {
+                tripDir = target;
+                if (partFile != null) {
+                    partFile = new File(target, partFile.getName());
+                }
+            } else {
+                AppLogger.diag(MODULE, "行程日志：文件夹改名失败（不影响记录，完成标记已落盘）：" + name);
+            }
+        } catch (Throwable t) {
+            AppLogger.diag(MODULE, "行程日志：文件夹改名异常：" + t.getMessage());
+        }
+    }
+
+    // ==========================================================================
+    // 完成标记
+    // ==========================================================================
+
+    private static File markerFile(File dir) {
+        return dir == null ? null : new File(dir, MARKER_NAME);
+    }
+
+    private static boolean hasMarker(File dir) {
+        File f = markerFile(dir);
+        return f != null && f.isFile() && f.length() > 0;
+    }
+
+    /** 写完成标记并 fsync 落盘：这是「这条行程跑完了」的唯一硬证明，突然断电也不丢。 */
+    private static void writeMarker(File dir, String by, String reason, long endMs) {
+        if (dir == null || !dir.isDirectory()) {
+            return;
+        }
+        try {
+            JSONObject o = new JSONObject();
+            o.put("done", true);
+            o.put("finalizedBy", by);
+            o.put("reason", reason == null ? "" : reason);
+            o.put("endMs", endMs);
+            o.put("endTime", fmtHuman(endMs));
+            o.put("startTime", fmtHuman(tripStartMs));
+            o.put("parts", partIndex);
+            o.put("appVersion", app.onepve.geely2022.BuildConfig.VERSION_NAME);
+            writeJsonSynced(markerFile(dir), o);
+        } catch (Throwable t) {
+            AppLogger.diag(MODULE, "行程日志：完成标记写入失败（不影响日志本体）：" + t.getMessage());
+        }
+    }
+
+    /** 对历史文件夹补收尾：补标记、补结束时刻、改名、summary 改「已结束」。 */
+    private static void finalizeDir(File dir, String finalizedBy, String reason) {
+        try {
+            compressAllLogsInDir(dir);   // 上次没压完的明文分段，收尾时一并补压
+            JSONObject sum = readSummary(dir);
+            long endMs = sum.optLong("doorOpenMs", 0);
+            if (endMs <= 0) {
+                endMs = sum.optLong("engineOffMs", 0);
+            }
+            if (endMs <= 0) {
+                endMs = dirLastModified(dir);
+            }
+            if (endMs <= 0) {
+                endMs = System.currentTimeMillis();
+            }
+            if (!hasMarker(dir)) {
+                JSONObject mk = new JSONObject();
+                mk.put("done", true);
+                mk.put("finalizedBy", finalizedBy);
+                mk.put("reason", reason == null ? "" : reason);
+                mk.put("endMs", endMs);
+                mk.put("endTime", fmtHuman(endMs));
+                mk.put("startTime", fmtHuman(sum.optLong("startMs", 0)));
+                mk.put("parts", sum.optInt("parts", 0));
+                mk.put("appVersion", app.onepve.geely2022.BuildConfig.VERSION_NAME);
+                writeJsonSynced(new File(dir, MARKER_NAME), mk);
+            }
+            sum.put("state", "已结束");
+            sum.put("finalizedBy", finalizedBy);
+            if (sum.optLong("doorOpenMs", 0) <= 0) {
+                sum.put("doorOpenMs", endMs);
+                sum.put("doorOpenTime", fmtHuman(endMs));
+            }
+            writeJson(new File(dir, "summary.json"), sum);
+            if (!dir.getName().contains("-")) {
+                File target = new File(dir.getParentFile(), dir.getName() + "-" + fmt(HMS_FMT, endMs));
+                if (dir.renameTo(target)) {
+                    AppLogger.diag(MODULE, "行程日志：补收尾并改名 " + dir.getName() + " → " + target.getName());
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     // ==========================================================================
@@ -512,7 +761,19 @@ public final class TripLogRecorder {
     }
 
     private static void flushNow() {
-        if (writer == null || pending.length() == 0) {
+        if (writer == null) {
+            // 句柄丢了（改名/切段后没打开成功）：先补开，攒着的内容不能丢
+            if (pending.length() > 0 && tripDir != null && !closed) {
+                if (partFile == null || !openWriter(partFile, true)) {
+                    openNextPart();
+                }
+            }
+            if (writer == null) {
+                lastFlushMs = System.currentTimeMillis();
+                return;
+            }
+        }
+        if (pending.length() == 0) {
             lastFlushMs = System.currentTimeMillis();
             return;
         }
@@ -534,23 +795,131 @@ public final class TripLogRecorder {
     }
 
     private static void rotate() {
+        File finished = partFile;
         closeWriter();
+        if (finished != null) {
+            enqueueCompress(finished);
+        }
         openNextPart();
     }
 
-    private static void openNextPart() {
+    // --------------------------------------------------------------------------
+    // 分段压缩：内容一字不动，只是把 .log 压成 .log.gz，省 80% 左右体积
+    // --------------------------------------------------------------------------
+
+    private static void enqueueCompress(File log) {
+        if (log == null || !log.isFile() || log.getName().endsWith(".gz")) {
+            return;
+        }
+        String name = log.getName();
+        if (!name.startsWith("part_") || !name.endsWith(".log")) {
+            return;
+        }
+        synchronized (COMPRESS_LOCK) {
+            if (!compressQueue.contains(log)) {
+                compressQueue.add(log);
+            }
+        }
+    }
+
+    /** 刷盘线程每 5 秒消化最多 2 个分段，避免压缩把 CPU 吃满影响写日志。 */
+    private static void drainCompressQueue() {
+        for (int i = 0; i < 2; i++) {
+            File log;
+            synchronized (COMPRESS_LOCK) {
+                if (compressQueue.isEmpty()) {
+                    return;
+                }
+                log = compressQueue.remove(0);
+            }
+            gzipFile(log);
+        }
+    }
+
+    /** 把一个分段压成同名 .gz，成功后删掉原文件；任何一步失败都保留原文件，数据优先。 */
+    private static boolean gzipFile(File log) {
+        if (log == null || !log.isFile() || log.getName().endsWith(".gz")) {
+            return false;
+        }
+        File gz = new File(log.getParentFile(), log.getName() + ".gz");
+        try {
+            if (gz.exists() && gz.length() > 0) {
+                // 已经压过一份：原文件是重复的，直接删掉
+                log.delete();
+                return true;
+            }
+            byte[] buf = new byte[64 * 1024];
+            FileInputStream in = new FileInputStream(log);
+            GZIPOutputStream out = new GZIPOutputStream(new FileOutputStream(gz));
+            try {
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                }
+                out.finish();
+            } finally {
+                try {
+                    in.close();
+                } catch (Throwable ignored) {
+                }
+                try {
+                    out.close();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (gz.length() > 0 && log.length() > gz.length()) {
+                log.delete();
+                return true;
+            }
+            // 压出来反而更大（几乎不可能）：留原文件
+            gz.delete();
+            return false;
+        } catch (Throwable t) {
+            AppLogger.diag(MODULE, "行程日志：分段压缩失败，保留原文 " + log.getName() + "：" + t.getMessage());
+            return false;
+        }
+    }
+
+    /** 行程结束时把这条行程里剩下的明文分段全部压掉（通常只剩最后一段）。 */
+    private static void compressAllLogsInDir(File dir) {
+        if (dir == null) {
+            return;
+        }
+        File[] files = dir.listFiles();
+        if (files == null) {
+            return;
+        }
+        for (File f : files) {
+            String n = f.getName();
+            if (n.startsWith("part_") && n.endsWith(".log")) {
+                gzipFile(f);
+            }
+        }
+    }
+
+    private static boolean openNextPart() {
+        if (tripDir == null) {
+            return false;
+        }
         partIndex++;
         partFile = new File(tripDir, String.format(Locale.US, "part_%03d.log", partIndex));
         partBytes = 0;
-        openWriter(partFile, false);
+        boolean ok = openWriter(partFile, false);
+        if (!ok) {
+            AppLogger.diag(MODULE, "行程日志：新建分段失败 " + partFile.getName());
+        }
+        return ok;
     }
 
     private static boolean openWriter(File file, boolean append) {
         try {
-            writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file, append), "UTF-8"), 64 * 1024);
+            writer = new BufferedWriter(new OutputStreamWriter(
+                    new FileOutputStream(file, append), "UTF-8"), 64 * 1024);
             return true;
         } catch (Throwable t) {
             writeFailed = true;
+            AppLogger.diag(MODULE, "行程日志：打开文件失败 " + (file == null ? "?" : file.getName())
+                    + "：" + t.getMessage());
             return false;
         }
     }
@@ -580,6 +949,8 @@ public final class TripLogRecorder {
         tickHandler.postDelayed(new Runnable() {
             @Override
             public void run() {
+                // 压缩放在锁外做：gzip 几十兆要一两秒，不能卡住日志读取线程
+                drainCompressQueue();
                 synchronized (TripLogRecorder.class) {
                     if (closed || tripDir == null) {
                         return;
@@ -615,8 +986,8 @@ public final class TripLogRecorder {
     // ==========================================================================
 
     private static JSONObject readSummary(File dir) {
-        File f = new File(dir, "summary.json");
-        if (!f.exists()) {
+        File f = dir == null ? null : new File(dir, "summary.json");
+        if (f == null || !f.exists()) {
             return new JSONObject();
         }
         try {
@@ -649,7 +1020,8 @@ public final class TripLogRecorder {
             o.put("doorOpenMs", doorOpenMs);
             o.put("doorOpenTime", doorOpenMs > 0 ? fmtHuman(doorOpenMs) : "");
             o.put("ignited", ignited);
-            o.put("state", closed ? "已结束" : (finaleMode ? "收尾中" : (ignited ? "行程中" : "预行程")));
+            o.put("done", hasMarker(tripDir));
+            o.put("state", closed ? "已结束" : (finaleMode ? "待断电" : (ignited ? "行程中" : "预行程")));
             o.put("parts", partIndex);
             o.put("appVersion", app.onepve.geely2022.BuildConfig.VERSION_NAME);
             writeJson(new File(tripDir, "summary.json"), o);
@@ -670,6 +1042,32 @@ public final class TripLogRecorder {
             tmp.renameTo(file);
         } catch (Throwable ignored) {
         }
+    }
+
+    /** 完成标记专用：先写临时文件再 fsync 改名，断电也不会留半截。 */
+    private static void writeJsonSynced(File file, JSONObject o) {
+        if (file == null) {
+            return;
+        }
+        File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
+        FileOutputStream fo = new FileOutputStream(tmp, false);
+        try {
+            fo.write(o.toString(2).getBytes("UTF-8"));
+            fo.flush();
+            try {
+                fo.getFD().sync();
+            } catch (Throwable ignored) {
+            }
+        } finally {
+            try {
+                fo.close();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (file.exists()) {
+            file.delete();
+        }
+        tmp.renameTo(file);
     }
 
     private static String fmtHuman(long ms) {
@@ -696,7 +1094,7 @@ public final class TripLogRecorder {
             if (dirs != null) {
                 List<File> list = new ArrayList<>();
                 for (File d : dirs) {
-                    if (d.isDirectory()) {
+                    if (d.isDirectory() && !d.getName().startsWith(".")) {
                         list.add(d);
                     }
                 }
@@ -727,7 +1125,8 @@ public final class TripLogRecorder {
             File[] files = d.listFiles();
             if (files != null) {
                 for (File f : files) {
-                    if (f.getName().startsWith("part_") && f.getName().endsWith(".log")) {
+                    String fn = f.getName();
+                    if (fn.startsWith("part_") && (fn.endsWith(".log") || fn.endsWith(".gz"))) {
                         parts++;
                     }
                 }
@@ -736,6 +1135,7 @@ public final class TripLogRecorder {
             o.put("name", name);
             o.put("running", running);
             o.put("ignited", sum.optBoolean("ignited", false));
+            o.put("done", hasMarker(d));
             o.put("startTime", sum.optString("startTime", name));
             o.put("endTime", endMs > 0 ? fmtHuman(endMs) : "");
             long spanMs = (endMs > 0 ? endMs : System.currentTimeMillis()) - (startMs > 0 ? startMs : System.currentTimeMillis());
@@ -745,9 +1145,12 @@ public final class TripLogRecorder {
             o.put("parts", parts);
             String state;
             if (running) {
-                state = finaleMode ? "收尾中" : (ignited ? "进行中" : "预行程");
+                state = finaleMode ? "待断电" : (ignited ? "行程中" : "预行程");
             } else {
                 state = sum.optString("state", "已结束");
+                if ("预行程".equals(state) || "行程中".equals(state) || "收尾中".equals(state)) {
+                    state = "已结束";
+                }
             }
             o.put("stateText", state);
             o.put("zipName", ZIP_PREFIX + name + ".zip");
@@ -859,8 +1262,19 @@ public final class TripLogRecorder {
         long done = 0;
         try {
             for (File f : ordered) {
-                zos.putNextEntry(new ZipEntry(f.getName()));
-                BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), "UTF-8"), 32 * 1024);
+                // 分段可能是明文 .log，也可能是写满后压过的 .log.gz：
+                // 压过的在这里解开、脱敏后按原名写回 zip，车主拿到的仍是可直接看的文本文档
+                String entryName = f.getName();
+                boolean gz = entryName.endsWith(".gz");
+                if (gz) {
+                    entryName = entryName.substring(0, entryName.length() - 3);
+                }
+                zos.putNextEntry(new ZipEntry(entryName));
+                java.io.InputStream rawIn = new FileInputStream(f);
+                if (gz) {
+                    rawIn = new GZIPInputStream(rawIn);
+                }
+                BufferedReader r = new BufferedReader(new InputStreamReader(rawIn, "UTF-8"), 32 * 1024);
                 String line;
                 StringBuilder chunk = new StringBuilder(32 * 1024);
                 int sinceTick = 0;
@@ -911,7 +1325,7 @@ public final class TripLogRecorder {
         }
     }
 
-    /** 删除整条行程（含所有分段与 summary）。 */
+    /** 删除整条行程（含所有分段、summary 与完成标记）。 */
     public static synchronized String deleteTrip(String dirName) {
         JSONObject res = new JSONObject();
         try {
@@ -924,6 +1338,11 @@ public final class TripLogRecorder {
             if (tripDir != null && !closed && tripDir.getAbsolutePath().equals(dir.getAbsolutePath())) {
                 res.put("success", false);
                 res.put("message", "这条行程还在写，结束后才能删");
+                return res.toString();
+            }
+            if (zipping && dirName.equals(zipDirName)) {
+                res.put("success", false);
+                res.put("message", "这条行程正在打包，请稍候再删");
                 return res.toString();
             }
             boolean ok = deleteRecursive(dir);
@@ -946,43 +1365,62 @@ public final class TripLogRecorder {
 
     /** 防止路径穿越：只允许行程根目录下的一级子目录名。 */
     private static File safeChild(File root, String name) {
-        if (name == null || name.isEmpty() || name.contains("/") || name.contains("..")) {
+        if (name == null || name.isEmpty() || name.contains("/") || name.contains("\\")
+                || name.contains("..") || name.startsWith(".")) {
             return null;
         }
         return new File(root, name);
     }
 
-    /** 只按行程条数滚动：保留最近 5 条，连同对应压缩包一起清掉。 */
+    /** 只按行程条数滚动：保留最近 5 条，连压缩包一起清掉；正在写、正在压的永远不删。 */
     private static void pruneOldTrips() {
         try {
             File root = tripRoot();
             File[] dirs = root.listFiles();
-            if (dirs == null) {
-                return;
-            }
-            List<File> list = new ArrayList<>();
-            for (File d : dirs) {
-                if (d.isDirectory()) {
-                    list.add(d);
+            if (dirs != null) {
+                List<File> list = new ArrayList<>();
+                for (File d : dirs) {
+                    if (d.isDirectory() && !d.getName().startsWith(".")) {
+                        list.add(d);
+                    }
+                }
+                Collections.sort(list, new Comparator<File>() {
+                    @Override
+                    public int compare(File a, File b) {
+                        return b.getName().compareTo(a.getName());
+                    }
+                });
+                for (int i = KEEP_TRIPS; i < list.size(); i++) {
+                    File old = list.get(i);
+                    if (tripDir != null && !closed && tripDir.getAbsolutePath().equals(old.getAbsolutePath())) {
+                        continue;
+                    }
+                    if (zipping && old.getName().equals(zipDirName)) {
+                        continue;
+                    }
+                    deleteRecursive(old);
+                    File zip = new File(StorageOps.getAppDownloadDir(), ZIP_PREFIX + old.getName() + ".zip");
+                    if (zip.exists()) {
+                        zip.delete();
+                    }
+                    AppLogger.diag(MODULE, "行程日志超过 " + KEEP_TRIPS + " 条，已自动清掉最旧的：" + old.getName());
                 }
             }
-            Collections.sort(list, new Comparator<File>() {
+            // 顺带清理「压缩包还在、源文件夹早被删」的孤儿包，避免 Download 里越堆越多
+            File[] zips = StorageOps.getAppDownloadDir().listFiles(new FilenameFilter() {
                 @Override
-                public int compare(File a, File b) {
-                    return b.getName().compareTo(a.getName());
+                public boolean accept(File d, String n) {
+                    return n.startsWith(ZIP_PREFIX) && n.endsWith(".zip");
                 }
             });
-            for (int i = KEEP_TRIPS; i < list.size(); i++) {
-                File old = list.get(i);
-                if (tripDir != null && tripDir.getAbsolutePath().equals(old.getAbsolutePath())) {
-                    continue;
+            if (zips != null) {
+                for (File z : zips) {
+                    String n = z.getName();
+                    String dirName = n.substring(ZIP_PREFIX.length(), n.length() - 4);
+                    if (!new File(root, dirName).exists() && !dirName.equals(zipDirName)) {
+                        z.delete();
+                    }
                 }
-                deleteRecursive(old);
-                File zip = new File(StorageOps.getAppDownloadDir(), ZIP_PREFIX + old.getName() + ".zip");
-                if (zip.exists()) {
-                    zip.delete();
-                }
-                AppLogger.diag(MODULE, "行程日志超过 " + KEEP_TRIPS + " 条，已自动清掉最旧的：" + old.getName());
             }
         } catch (Throwable ignored) {
         }

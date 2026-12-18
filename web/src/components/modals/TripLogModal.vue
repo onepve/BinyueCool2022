@@ -97,7 +97,7 @@
     <template #footer>
       <div class="flex items-center justify-between w-full">
         <div class="text-[13.5px] text-car-sub font-bold">
-          压缩包放在 Download 根目录，手机扫快传二维码下载后发给助手分析。
+          写满 20MB 的分段会自动压缩存放（内容一个字不丢）；点「压缩」生成的压缩包放在 Download 根目录，手机扫码下载后发给助手分析。
         </div>
         <button
           @click="refresh"
