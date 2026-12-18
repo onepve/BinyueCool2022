@@ -52,6 +52,8 @@ public class DownloadManager {
     private static final ExecutorService executor = Executors.newFixedThreadPool(3);
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
 
+    
+
     public static void startDownload(final String taskId, final String fileUrl, final String customFileName, final DownloadListener listener) {
         startDownload(taskId, fileUrl, customFileName, 0, listener);
     }

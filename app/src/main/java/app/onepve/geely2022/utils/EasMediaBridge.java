@@ -150,6 +150,9 @@ public class EasMediaBridge {
         return MEDIA_MODE_TAKEOVER.equals(getMediaMode(ctx));
     }
 
+    /** 写入蓝牙接管模式（前端按钮调用） */
+    
+
     public static EasMediaBridge getInstance(Context context) {
         if (sInstance == null) {
             synchronized (EasMediaBridge.class) {
@@ -294,7 +297,6 @@ public class EasMediaBridge {
             AppLogger.e("音频与蓝牙", "EAS 注册异常: " + t.getMessage());
         }
     }
-
 
     /**
      * 【冻结托底专属】发送原厂小部件广播保持蓝牙音源

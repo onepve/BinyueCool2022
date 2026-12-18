@@ -1448,6 +1448,8 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         }
                     }).start();
                 } else if ("open_key_capture".equals(action)) {
+                    // 手机端发起时 App 可能还在后台，先拉到前台再开弹窗，否则界面起不来
+                    MainActivity.this.bringAppToFront();
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
@@ -1457,6 +1459,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         }
                     });
                 } else if ("open_qr_code".equals(action)) {
+                    MainActivity.this.bringAppToFront();
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {

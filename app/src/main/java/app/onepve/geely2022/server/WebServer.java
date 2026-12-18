@@ -1149,6 +1149,11 @@ public class WebServer {
         sendJsonResponse(out, resp);
     }
 
+    /** 车机 MainActivity.onActionRequested 真正支持的动作；新增动作必须两边同步，否则手机端会被如实拒收 */
+    private static final java.util.Set<String> KNOWN_ACTIONS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "open_files", "open_settings", "open_apps", "open_accessibility",
+            "edit_desktop_widget", "open_key_capture", "open_qr_code", "enable_whitelist"));
+
     private void handleApiAction(InputStream in, int length, OutputStream out) throws IOException {
         byte[] body = readExactBytes(in, length);
         String bodyStr = new String(body, StandardCharsets.UTF_8);
@@ -1164,14 +1169,21 @@ public class WebServer {
             sendJsonResponse(out, "{\"success\":false,\"message\":\"没收到动作名，请检查参数名 action\"}");
             return;
         }
+        // 车机只认这 8 个动作；不认识的当场拒掉，不能回 success 让手机以为已经执行
+        final String act = action.trim();
+        if (!KNOWN_ACTIONS.contains(act)) {
+            sendJsonResponse(out, "{\"success\":false,\"action\":" + org.json.JSONObject.quote(act)
+                    + ",\"message\":\"车机不认识这个动作，请更新车机版本再试\"}");
+            return;
+        }
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
-                cb.onActionRequested(action);
+                cb.onActionRequested(act);
             }
         });
 
-        sendJsonResponse(out, "{\"success\":true,\"action\":\"" + action + "\"}");
+        sendJsonResponse(out, "{\"success\":true,\"action\":" + org.json.JSONObject.quote(act) + "}");
     }
 
     private void handleApiPushCmd(InputStream in, int length, OutputStream out) throws IOException {

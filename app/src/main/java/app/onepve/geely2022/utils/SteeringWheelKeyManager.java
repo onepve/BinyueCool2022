@@ -59,6 +59,42 @@ public class SteeringWheelKeyManager {
 
     // 手势常量
     public static final String GESTURE_SINGLE = "single";
+    public static final String GESTURE_LONG = "long";
+    public static final int LONG_PRESS_MS = 1500; // 长按判定门限明确锁定 1.5 秒 (远离 10 秒看门狗硬重启)
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // 方控接管模式：本键只管「方向盘按键归谁」，绝不掺和蓝牙多媒体
+    // 蓝牙归谁由 EasMediaBridge 的 media_control_mode 独立决定，两者互不影响
+    // ═══════════════════════════════════════════════════════════════════════
+    /** 方向盘按键由助手接管 */
+    public static final String MODE_TAKEOVER = "takeover";
+    /** 方向盘按键全部交回原厂 */
+    public static final String MODE_FACTORY = "factory";
+
+    // ── 已下线的旧档位：仅用于老车主配置自动迁移，不得再写入 ──
+    private static final String LEGACY_CARMEDIA_FIRST  = "carmedia_first";
+    private static final String LEGACY_TOOLBOX_ALONE   = "toolbox_alone";
+    private static final String LEGACY_WHEEL_ONLY      = "wheel_only";
+    private static final String LEGACY_BT_ONLY         = "bt_only";
+    private static final String LEGACY_FACTORY_DEFAULT = "factory_default";
+
+    // 按键功能选项
+    public static final String ACTION_OPEN_360 = "open_360";
+    public static final String ACTION_OPEN_NAVI = "open_navi";
+    public static final String ACTION_OPEN_MEDIA_SOURCE = "open_media_source";
+    public static final String ACTION_PLAY_PAUSE = "play_pause";
+    public static final String ACTION_NEXT_TRACK = "next_track";
+    public static final String ACTION_PREV_TRACK = "prev_track";
+    public static final String ACTION_MUTE_TOGGLE = "mute_toggle";
+    public static final String ACTION_SCREEN_OFF = "screen_off";
+    public static final String ACTION_DEFAULT = "default";
+
+    // ═══ 方控按键学习录制 (借鉴米小江 CarMedia 1.6.8 KeyMonitor.startRecording/stopRecording) ═══
+    // 静态单回调：服务端 logcat 通道与 UI 发起的 HW_KEY_INPUT 注册通道共用同一录制入口，
+    // 谁先捕获第一个按键谁消费，捕获即自动结束（互斥不双写）。
+    public interface KeyLearningCapture {
+        void onKeyCaptured(int keyCode);
+    }
     private static volatile KeyLearningCapture sKeyLearningCallback = null;
 
     // 键码定义 (SX-0017)
@@ -138,7 +174,6 @@ public class SteeringWheelKeyManager {
         } catch (Throwable ignored) {
         }
     }
-
 
     /**
      * 读取方控接管模式：只回 takeover / factory 两个值。
@@ -455,6 +490,11 @@ public class SteeringWheelKeyManager {
         // 单击即发极速模式无需等待抬起
     }
 
+    /**
+     * 单次兼容分发入口 (兼容旧调用)
+     */
+    
+
     // ================= 方控按键学习 (录制键码) =================
 
     /**
@@ -473,6 +513,9 @@ public class SteeringWheelKeyManager {
     public static void stopKeyLearning() {
         sKeyLearningCallback = null;
     }
+
+    /** 当前是否处于学习录制态 */
+    
 
     private String getKeyName(int keyCode) {
         switch (keyCode) {

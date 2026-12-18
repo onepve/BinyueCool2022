@@ -25,7 +25,6 @@ public class AndroidCarClient {
     public static final int IGNITION_STATE = 289408009;      // 0x11400409 (VehicleProperty.IGNITION_STATE)
     public static final int PERF_VEHICLE_SPEED = 291504647;  // 0x11600207 (VehicleProperty.PERF_VEHICLE_SPEED)
     public static final int DOOR_POS = 641736873;           // 0x26400B09 (DOOR_POS)
-    public static final int TRUNK_POS = 557850643;          // 0x21400213 (BODY_DOOR_TRUNK_DOOR_POS)
 
     // 车门 Area ID 掩码
     public static final int AREA_DOOR_ROW_1_LEFT = 1;   // 主驾门

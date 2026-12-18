@@ -44,7 +44,6 @@ public class FuelManager {
 
     private static final Object LOCK = new Object();
 
-
     /**
      * 获取持久化目录: /sdcard/GeelyPilot/fuel（与通用版共用同一份台账）
      */
@@ -1550,6 +1549,8 @@ public class FuelManager {
         return monthlyList;
     }
 
+    
+
     /**
      * 跨年自动归纳压缩：
      * 自动扫描并提取非当年的往年明细流水，将其卷叠压实为年度历史归档 (写入 fuel_config.json 的 yearly_archives)，
@@ -1894,7 +1895,6 @@ public class FuelManager {
             root.put("fuel_percent", curFuelPct);
             root.put("fuel_liters", (double) curFuelLit);
             root.put("is_car_device", app.onepve.geely2022.MainActivity.isCarDevice(context));
-
 
             return root.toString();
         } catch (Throwable t) {

@@ -378,6 +378,11 @@ public class AppLogger {
     }
 
     /**
+     * 将当前内存守护日志直接打包压缩为 ZIP，并在完成时物理清理历史碎片
+     */
+    
+
+    /**
      * 读取最近的 N 行守护日志（直接从纯内存环形缓冲区读取，0 磁盘 I/O 损耗）
      */
     public static String readRecentLogs(int maxLines) {
