@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Geely2022"
+rootProject.name = "BinyueCool2022"
 include ':app'

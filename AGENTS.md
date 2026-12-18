@@ -1,7 +1,7 @@
-# Agent Guidelines - Geely Cockpit Projects (Geely2022)
+# Agent Guidelines - Geely Cockpit Projects (BinyueCool2022)
 
 ## 1. Project Context
-- **Description**: 吉利车机辅助悬浮窗、桌面悬浮胶囊、硬件按键与系统级车载服务 (Geely2022).
+- **Description**: 吉利车机辅助悬浮窗、桌面悬浮胶囊、硬件按键与系统级车载服务 (BinyueCool2022).
 - **Tech Stack**: Android Java 8 (AOSP / ECarX SDK / OEM Services) + 内置 Web 前端 (Vue 3 / Vite).
 - **Docs 真源（单一真源铁律）**: 数据通道、踩坑与实现细节**只写在本地技能** `onepve-geelytoolbox`（`references/data-channels.md` 等），本仓库**不建任何解释性 MD**；`docs/changelog/` 只留当次要发的说明文件（正式版一份 / 在测测试版一份），旧件发完即删。发现仓库与技能说法冲突，一律以技能为准并立刻修仓库代码，绝不维护第二份文档。
 

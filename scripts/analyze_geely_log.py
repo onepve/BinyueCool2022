@@ -83,13 +83,13 @@ def get_dynamic_version_info():
     """
     import time
     ts = int(time.time())
-    rel_meta = fetch_remote_manifest(f"https://dl.onepve.com/Geely2022/version.json?t={ts}")
+    rel_meta = fetch_remote_manifest(f"https://dl.onepve.com/BinyueCool2022/version.json?t={ts}")
     latest_release = rel_meta.get("version", "").lstrip("v") if rel_meta else ""
 
     history = []
     try:
         import subprocess
-        res = subprocess.run(["git", "-C", "/home/onepve/Geely2022", "tag", "-l", "binyue-cool-v*", "--sort=-v:refname"],
+        res = subprocess.run(["git", "-C", "/data/projects/BinyueCool2022", "tag", "-l", "binyue-cool-v*", "--sort=-v:refname"],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=2)
         if res.returncode == 0 and res.stdout.strip():
             history = [t.replace("binyue-cool-v", "").strip() for t in res.stdout.splitlines()
