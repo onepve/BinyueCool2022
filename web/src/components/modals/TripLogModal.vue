@@ -2,7 +2,7 @@
   <ModalWrapper
     :show="!!store.modals.tripLog"
     title="行程日志"
-    :badge="`共 ${trips.length} 条`"
+    :badge="`共 ${trips.length} 趟`"
     maxWidthClass="max-w-[1080px]"
     bodyClass="p-6 space-y-4"
     @close="closeModal('tripLog')"
@@ -11,7 +11,7 @@
       <!-- 行程日志总开关：默认关，车主自己打开之后才记录（一行搞定，不占竖向空间） -->
       <div class="flex items-center justify-between bg-car-item border-2 border-car-border rounded-xl px-5 py-3">
         <div class="flex items-center space-x-4 min-w-0">
-          <span class="text-[17px] font-black text-car-text shrink-0">行程日志记录</span>
+          <span class="text-[17px] font-black text-car-text shrink-0">记录行程日志</span>
           <span class="text-[13.5px] text-car-sub font-bold truncate">
             {{ stateText }}
           </span>
@@ -24,14 +24,14 @@
             ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
             : 'bg-car-card border-car-border text-car-sub hover:border-car-border-light'"
         >
-          {{ enabled ? '● 已开启' : '○ 已关闭' }}
+          {{ enabled ? '● 已打开' : '○ 已关闭' }}
         </button>
       </div>
 
       <div v-if="loading" class="py-8 text-center text-[16.5px] font-black text-car-sub">正在读取行程…</div>
 
       <div v-else-if="trips.length === 0" class="py-8 text-center text-[16.5px] font-black text-car-sub">
-        {{ enabled ? '还没有行程日志。钥匙唤醒后助手会自动开始记录。' : '行程日志现在是关闭状态，所以还没有记录。' }}
+        {{ enabled ? '还没有记过。下一趟点着火就会开始记。' : '现在是关着的，所以没有记录。' }}
       </div>
 
       <!-- 最多 5 条，两列铺开一屏放完，不需要上下拖动 -->
@@ -50,8 +50,8 @@
               >{{ t.stateText }}</span>
             </div>
             <div class="text-[13.5px] text-car-sub font-bold truncate">
-              {{ t.durationText }} · {{ t.sizeText }} · {{ t.parts }} 段
-              <span v-if="t.zipExists" class="text-emerald-400"> · 已打包</span>
+              {{ t.durationText }} · {{ t.sizeText }} · 共 {{ t.parts }} 个文件
+              <span v-if="t.zipExists" class="text-emerald-400"> · 已打包好</span>
             </div>
           </div>
 
@@ -64,7 +64,7 @@
                 ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
                 : 'bg-car-item border-car-accent text-car-accent cursor-pointer'"
             >
-              压缩
+              打包
             </button>
             <button
               @click="askDelete(t)"
@@ -83,7 +83,7 @@
       <!-- 打包进度：单行 + 细条，出现时也不把列表顶出屏幕 -->
       <div v-if="zipping" class="bg-car-item border-2 border-car-accent rounded-xl px-4 py-2.5">
         <div class="flex items-center justify-between mb-1.5">
-          <span class="text-[14px] font-black text-car-accent truncate">正在打包：{{ zipName }}</span>
+          <span class="text-[14px] font-black text-car-accent truncate">正在打包这一趟…</span>
           <span class="text-[14px] font-black text-car-sub shrink-0 ml-3">{{ zipPercent }}%</span>
         </div>
         <div class="h-1.5 w-full bg-car-border rounded-full overflow-hidden">
@@ -95,14 +95,14 @@
     <template #footer>
       <div class="flex items-center justify-between w-full">
         <div class="text-[13.5px] text-car-sub font-bold">
-          导航、WiFi、蓝牙、摄像头这类重复刷屏的噪音只留一两条，其余折成一行「已折叠 N 条」；分段写满 20MB 自动压缩存放。点「压缩」生成的压缩包放在 Download 根目录，手机扫码下载后发给助手分析。
+          导航、蓝牙、WiFi、摄像头这些反复刷屏的内容只留一两条，其余折成一行「已折叠 N 条」，不影响查问题也不占地方。一段写满 20MB 会自动压小存好。点「打包」会生成一个压缩包放进 Download，手机扫码取下来发给助手。
         </div>
         <button
           @click="refresh"
           :disabled="loading || zipping"
           class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm mr-4"
         >
-          刷新列表
+          刷新
         </button>
       </div>
     </template>
@@ -137,7 +137,7 @@ function refresh() {
     trips.value = parse(bridge.call('listTripLogs'));
   } catch (e) {
     trips.value = [];
-    showToast('读取行程列表失败', 'error');
+    showToast('没读到行程列表，再试一次', 'error');
   } finally {
     loading.value = false;
   }
@@ -150,16 +150,16 @@ const ignited = ref(false);
 const stateText = computed(() => {
   if (enabled.value && recording.value) {
     return ignited.value
-      ? '已开启 · 正在记这一条（已点火，算正式行程）：熄火+开主驾门标记完成，记到车机断电'
-      : '已开启 · 正在记这一条（还没点火，点火后转正式行程）';
+      ? '正在记这一趟：熄火后开主驾门就算记完，一直记到车机断电'
+      : '正在记这一趟：点着火之后才算正式开始';
   }
   if (enabled.value) {
-    return '已开启 · 本条已结束，下次上车点火时开始记新的一条';
+    return '已经打开：下一趟点着火就开始记';
   }
   if (recording.value) {
-    return '已关闭 · 这一条还在记，记到它自己结束为止（下一条行程起不再记）';
+    return '已经关掉：这一趟还会记完，下一趟起不再记';
   }
-  return '关闭中：不记录、不占空间。打开后从下一趟行程开始记';
+  return '关着：不记、不占地方。打开后下一趟点着火开始记';
 });
 
 function loadState() {
@@ -189,7 +189,7 @@ function applyEnabled(next) {
     ignited.value = !!st.ignited;
     showToast(st.toast || (enabled.value ? '行程日志已打开' : '行程日志已关闭'), enabled.value ? 'success' : 'info');
   } catch (e) {
-    showToast('切换失败，请重试', 'error');
+    showToast('开关没拨成功，再试一次', 'error');
   } finally {
     toggling.value = false;
     refresh();
@@ -228,15 +228,15 @@ function stateClass(t) {
 function askZip(t) {
   if (t.running) return;
   openModal('confirm', {
-    title: '打包这条行程日志',
-    desc: `即将把 ${t.startTime || t.name} 这一整条行程的日志脱敏后打包成压缩包，放到 Download 根目录，手机扫快传二维码下载。\n\n打包成功后车机里的源文件夹会自动删除，只保留压缩包（约 ${t.sizeText}）。`,
-    tip: '打包过程需要几十秒到一两分钟，期间不要关闭本窗口。',
+    title: '打包这一趟的日志',
+    desc: `会把 ${t.startTime || t.name} 这一趟的日志里车架号、手机号这类私人信息先抹掉，再打成一个压缩包放进 Download，手机扫快传二维码就能取走。\n\n打包好之后车机里这份原始文件会自动删掉，只留压缩包（约 ${t.sizeText}）。`,
+    tip: '大概要几十秒到一两分钟，这期间别关这个窗口。',
     confirmText: '开始打包',
     onConfirm: () => {
       zipping.value = true;
       zipPercent.value = 0;
       zipName.value = t.name;
-      zipMessage.value = '准备打包';
+      zipMessage.value = '马上开始打包';
       bridge.call('zipTripLog', t.name);
     }
   });
@@ -245,19 +245,19 @@ function askZip(t) {
 function askDelete(t) {
   if (t.running) return;
   openModal('confirm', {
-    title: '删除整条行程日志',
-    desc: `即将删除 ${t.startTime || t.name} 这一整条行程的全部日志（含所有分段文件和摘要），删除后不可恢复。`,
-    tip: '若还想留档，先点「压缩」生成压缩包再删。',
+    title: '删除这一趟的日志',
+    desc: `会把 ${t.startTime || t.name} 这一趟的日志文件全删掉，删了找不回来。`,
+    tip: '想留底就先点「打包」，打包完再删。',
     isDanger: true,
     confirmText: '确认删除',
     onConfirm: () => {
-      let res = { success: false, message: '删除失败' };
+      let res = { success: false, message: '没删掉' };
       try {
         res = JSON.parse(bridge.call('deleteTripLog', t.name) || '{}');
       } catch (e) {
-        res = { success: false, message: '删除失败' };
+        res = { success: false, message: '没删掉' };
       }
-      showToast(res.success ? '✓ 已删除整条行程日志' : ('❌ ' + (res.message || '删除失败')));
+      showToast(res.success ? '✓ 已经删掉这一趟' : ('❌ ' + (res.message || '没删掉')));
       refresh();
     }
   });
@@ -274,7 +274,7 @@ window.onTripZipFinished = (res) => {
   zipPercent.value = 0;
   zipMessage.value = '';
   if (res && res.success) {
-    showToast('✓ ' + (res.message || '打包完成'), 'success');
+    showToast('✓ ' + (res.message || '打包好了'), 'success');
   } else if (res) {
     showToast('❌ ' + (res.message || '打包失败'), 'error');
   }

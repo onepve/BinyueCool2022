@@ -1704,7 +1704,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         }
         @JavascriptInterface
         public String zipTripLog(final String dirName) {
-            return safeCall("{\"started\":false,\"message\":\"打包启动失败\"}", () -> TripLogRecorder.startZip(dirName, new TripLogRecorder.ZipListener() {
+            return safeCall("{\"started\":false,\"message\":\"打包没启动起来\"}", () -> TripLogRecorder.startZip(dirName, new TripLogRecorder.ZipListener() {
                 @Override
                 public void onProgress(final int percent, final String message) {
                     mainHandler.post(new Runnable() {
@@ -1725,9 +1725,11 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         @Override
                         public void run() {
                             boolean ok = res.optBoolean("success", false);
-                            showToast(ok ? ("✓ " + res.optString("message", "打包完成")) : ("❌ " + res.optString("message", "打包失败")));
                             if (webView != null) {
+                                // 界面自己会弹提示，这里不再重复弹一次系统提示，避免双响
                                 webView.evaluateJavascript("if (window.onTripZipFinished) window.onTripZipFinished(" + res.toString() + ");", null);
+                            } else {
+                                showToast(ok ? ("✓ " + res.optString("message", "打包好了")) : ("❌ " + res.optString("message", "打包失败")));
                             }
                         }
                     });
@@ -1750,7 +1752,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         }
         @JavascriptInterface
         public String deleteTripLog(String dirName) {
-            return safeCall("{\"success\":false,\"message\":\"删除失败\"}", () -> TripLogRecorder.deleteTrip(dirName));
+            return safeCall("{\"success\":false,\"message\":\"没删掉\"}", () -> TripLogRecorder.deleteTrip(dirName));
         }
 
         // ==========================================================================

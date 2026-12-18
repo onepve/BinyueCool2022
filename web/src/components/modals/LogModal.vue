@@ -430,7 +430,7 @@ class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border hove
         <div class="flex items-center space-x-4">
           <button
             @click="openModal('tripLog')"
-            title="按行程查看完整长日志（压缩打包 / 删除整条行程）"
+            title="按趟查看完整长日志（打包带走 / 删除整趟）"
             class="min-h-[50px] px-6 bg-car-item border-2 border-car-border text-car-text font-black text-[16.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm"
           >
             <span class="mr-1.5">📁</span><span>行程</span>

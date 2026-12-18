@@ -197,14 +197,14 @@ public final class TripLogRecorder {
         String tip;
         if (on) {
             tip = active
-                    ? "已打开：下一条行程开始后生效，本条照常记完"
-                    : "已打开：下次上车点火时开始记录";
+                    ? "已打开：这一趟照常记完，下一趟也接着记"
+                    : "已打开：下一次点着火就开始记";
         } else if (!active) {
-            tip = "已关闭：以后不再记录行程";
+            tip = "已关闭：以后都不记了";
         } else if (!ignited) {
-            tip = "已关闭：本条还没点火，结束时会当作空跑丢掉；下一条行程起不再记录";
+            tip = "已关闭：这一趟还没点火，会直接丢掉；下一趟起不再记";
         } else {
-            tip = "已关闭：本条照常记完，下一条行程起不再记录";
+            tip = "已关闭：这一趟照常记完，下一趟起不再记";
         }
         AppLogger.diag(MODULE, "行程日志开关拨到「" + (on ? "开" : "关") + "」：" + tip);
         JSONObject o = stateObject();
@@ -1069,7 +1069,7 @@ public final class TripLogRecorder {
             o.put("doorOpenTime", doorOpenMs > 0 ? fmtHuman(doorOpenMs) : "");
             o.put("ignited", ignited);
             o.put("done", hasMarker(tripDir));
-            o.put("state", closed ? "已结束" : (finaleMode ? "待断电" : (ignited ? "行程中" : "预行程")));
+            o.put("state", closed ? "已记完" : "正在记");
             o.put("parts", partIndex);
             o.put("filteredLines", filteredBase + (noise == null ? 0 : noise.droppedLines()));
             o.put("keptLines", noise == null ? 0 : noise.writtenLines());
@@ -1195,7 +1195,7 @@ public final class TripLogRecorder {
             o.put("parts", parts);
             String state;
             if (running) {
-                state = finaleMode ? "待断电" : (ignited ? "行程中" : "预行程");
+                state = "正在记";
             } else {
                 state = sum.optString("state", "已结束");
                 if ("预行程".equals(state) || "行程中".equals(state) || "收尾中".equals(state)) {
@@ -1242,7 +1242,7 @@ public final class TripLogRecorder {
     public static synchronized String startZip(final String dirName, ZipListener listener) {
         zipListener = listener;
         if (zipping) {
-            return "{\"started\":false,\"message\":\"正在打包上一条行程，请稍候\"}";
+            return "{\"started\":false,\"message\":\"正在打包上一趟，稍等一下\"}";
         }
         final File root = tripRoot();
         final File dir = safeChild(root, dirName);
@@ -1250,12 +1250,12 @@ public final class TripLogRecorder {
             return "{\"started\":false,\"message\":\"行程不存在\"}";
         }
         if (tripDir != null && !closed && tripDir.getAbsolutePath().equals(dir.getAbsolutePath())) {
-            return "{\"started\":false,\"message\":\"这条行程还在写，等结束后再打包\"}";
+            return "{\"started\":false,\"message\":\"这一趟还在记，等它记完再打包\"}";
         }
         zipping = true;
         zipDirName = dirName;
         zipPercent = 0;
-        zipMessage = "准备打包";
+        zipMessage = "马上开始打包";
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -1305,7 +1305,7 @@ public final class TripLogRecorder {
         File zip = new File(StorageOps.getAppDownloadDir(), ZIP_PREFIX + dir.getName() + ".zip");
         if (zip.exists() && !zip.delete()) {
             res.put("success", false);
-            res.put("message", "旧压缩包删不掉，请稍后重试");
+            res.put("message", "旧的压缩包删不掉，过一会儿再试");
             return res;
         }
         ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zip));
@@ -1355,11 +1355,11 @@ public final class TripLogRecorder {
             }
         }
         reportZipProgress(96);
-        zipMessage = "清理源文件";
+        zipMessage = "正在收拾文件";
         deleteRecursive(dir);
         pruneOldTrips();
         res.put("success", true);
-        res.put("message", "已打包：" + zip.getName() + "（" + StorageOps.formatFileSize(zip.length()) + "），源文件夹已删除");
+        res.put("message", "已打包：" + zip.getName() + "（" + StorageOps.formatFileSize(zip.length()) + "），车机里的原文件已经删掉");
         res.put("file", zip.getAbsolutePath());
         res.put("sizeText", StorageOps.formatFileSize(zip.length()));
         reportZipProgress(100);
@@ -1382,17 +1382,17 @@ public final class TripLogRecorder {
             File dir = safeChild(tripRoot(), dirName);
             if (dir == null || !dir.isDirectory()) {
                 res.put("success", false);
-                res.put("message", "行程不存在");
+                res.put("message", "这条行程找不到了");
                 return res.toString();
             }
             if (tripDir != null && !closed && tripDir.getAbsolutePath().equals(dir.getAbsolutePath())) {
                 res.put("success", false);
-                res.put("message", "这条行程还在写，结束后才能删");
+                res.put("message", "这一趟还在记，等它记完再删");
                 return res.toString();
             }
             if (zipping && dirName.equals(zipDirName)) {
                 res.put("success", false);
-                res.put("message", "这条行程正在打包，请稍候再删");
+                res.put("message", "正在打包，等打包完再删");
                 return res.toString();
             }
             boolean ok = deleteRecursive(dir);
@@ -1402,7 +1402,7 @@ public final class TripLogRecorder {
             }
             pruneOldTrips();
             res.put("success", ok);
-            res.put("message", ok ? "已删除整条行程日志" : "删除不完整，请重试");
+            res.put("message", ok ? "已经删掉这一趟的日志" : "没删干净，再试一次");
         } catch (Throwable t) {
             try {
                 res.put("success", false);
