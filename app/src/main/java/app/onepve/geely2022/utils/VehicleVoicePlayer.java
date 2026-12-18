@@ -252,6 +252,19 @@ public class VehicleVoicePlayer {
                             // 排查「换挡/模式无声」只能靠播放器侧反推，等于白加。
                             // 改用 diag()：不受领域开关管控，只进系统 logcat（all.log 天然包含），
                             // 不占内存环形缓冲区，不会把业务日志挤出窗口。
+                            //
+                            // 【2026-12-18 降噪·车主定】一次播报原来要写 5~6 行流水账
+                            // （submit / begin / p1-latest / engine-started / engine-finished），
+                            // 601984 实测 79 秒里「语音仲裁」写了 77 行，大部分是固定步骤。
+                            // 现在固定步骤 submit / begin / dequeue / p2-enqueue 一律不记；
+                            // 保留：engine-started（真出声）、engine-finished（正常收尾）、
+                            // p1-latest（被更新播报顶替）、preempt / drop-* / dedupe-same /
+                            // stale-* / queue-* / engine-play-failed / prepare-timeout（全部异常）。
+                            // 只影响打不打日志，仲裁逻辑一字未改。
+                            if (event.startsWith("submit ") || event.startsWith("begin ")
+                                    || event.startsWith("dequeue ") || event.startsWith("p2-enqueue ")) {
+                                return;
+                            }
                             AppLogger.diag("语音仲裁", event);
                         }
                     });

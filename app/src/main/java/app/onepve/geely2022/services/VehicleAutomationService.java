@@ -142,6 +142,8 @@ public class VehicleAutomationService extends Service {
     // 只影响「打不打日志」，不影响任何业务逻辑 —— 存盘、基准同步照旧每次执行。
     private String lastFuelSnapshotLogLine = null;
     private String lastGearSilentSyncLogLine = null;
+    // 【2026-12-18 降噪·车主定】「模式被点火关静默」上一次写过的整行，同内容不再重复刷屏。
+    private String lastModeSilencedLogLine = null;
     // 【2026-12-07 新增】点火四态上一次的值，用于只在状态真正跃迁时写一条留证日志。
     // 初值 -1 表示尚未观测到任何电源报文，首次收到报文时必写一条初始状态。
     private int lastIgnitionState = -1;
@@ -2441,10 +2443,18 @@ public class VehicleAutomationService extends Service {
             // 【2026-12-09 诊断补全】392721 实测 11:29:02~11:29:05 连续 6 次模式确认却 0 次播报，
             // 日志里同样查不到拒绝原因。现在把拒绝时的完整判据写进 diag，下次可直接定位
             // 是熄火、通电，还是发动机/车速旁证未到导致的静默。
-            AppLogger.diag("挡位与模式", "【模式被点火关静默】收到模式=" + mode
+            // 【2026-12-18 降噪·车主定】同判据只记首条：601984 实测 79 秒写了 48 条，去重后只有 9 种，
+            // 37 条一模一样在刷屏。现在把整行拼出来和上一条比，内容完全相同就不再重复写；
+            // 判据（模式 / 点火态 / 车速 / 发动机报文 / 钥匙）任一项变了立刻写新的一条。
+            // 只影响打不打日志，下面的静默基准跟踪一字未改。
+            String silentLine = "【模式被点火关静默】收到模式=" + mode
                     + " | 点火态=" + ignitionStateName(getIgnitionState())
                     + " | 车速=" + currentSpeedKmH + " | 发动机报文=" + lastEngineState
-                    + " | 钥匙=" + lastKeyRawByte);
+                    + " | 钥匙=" + lastKeyRawByte;
+            if (!silentLine.equals(lastModeSilencedLogLine)) {
+                lastModeSilencedLogLine = silentLine;
+                AppLogger.diag("挡位与模式", silentLine);
+            }
             if (driveModeManager != null) {
                 driveModeManager.updateDriveMode(mode, false, getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE));
             }

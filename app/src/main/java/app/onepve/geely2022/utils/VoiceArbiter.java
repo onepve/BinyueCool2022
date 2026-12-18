@@ -254,11 +254,13 @@ final class VoiceArbiter {
         p2Queue.clear();
         if (state != State.IDLE) {
             stopCurrentLocked(reason);
+            // 【2026-12-18 降噪·车主定】只有真的掐断了正在播的语音才记 stop-all；
+            // 空闲时反复空停不再写（601984 实测 79 秒里 12 条连续空停刷屏）。只动日志，状态机不变。
+            emit("stop-all " + reason);
         } else {
             generation++; // 空闲时也推进代数，作废在途回调
         }
         state = State.IDLE;
-        emit("stop-all " + reason);
     }
 
     // ---------------- 内部 ----------------
