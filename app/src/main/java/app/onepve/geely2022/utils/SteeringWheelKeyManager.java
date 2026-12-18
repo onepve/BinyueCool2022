@@ -512,9 +512,6 @@ public class SteeringWheelKeyManager {
         sKeyLearningCallback = null;
     }
 
-    /** 当前是否处于学习录制态 */
-    
-
     private String getKeyName(int keyCode) {
         switch (keyCode) {
             case KEY_BACK: return "右方向盘 ① 主页/返回键";

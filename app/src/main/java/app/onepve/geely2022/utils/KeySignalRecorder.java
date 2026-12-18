@@ -167,12 +167,6 @@ public class KeySignalRecorder {
         return lastDoorFrameRaw;
     }
 
-    /**
-     * 通道心跳：每 60 秒由服务调用一次，把当时的吞吐与丢行情况记一条到 CH_CHANNEL。
-     * 车主这次遇到的正是「通道没断，但信号整段消失」，只有这种心跳才查得出「丢行」。
-     */
-    
-
     /** 通道事件（建立/断开/兜底接管/兜底收回/静默超时）统一从这里记 */
     public static void recordChannelEvent(String event) {
         if (event == null || event.length() == 0) return;

@@ -58,9 +58,6 @@ public class HwKeyInputChannel {
         return mLastErrorDetail;
     }
 
-    /** 事件计数：注册成功后一直为 0 就说明车机根本不推这个属性，而不是我们没注册上 */
-    
-
     /** 给上层写取证日志用的一句话摘要 */
     public String getHealthSummary() {
         if (mRegistered.get()) {
