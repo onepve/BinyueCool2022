@@ -133,6 +133,11 @@ jobs:
       - name: Build Release APK (Verification)
         run: ./gradlew assembleRelease --stacktrace
 
+      - name: JVM Regression Tests (纯 Java 自测 · 152 项断言)
+        # app/src/test 下是 main() 直跑的纯 Java 自测，没有 @Test，Gradle 的 test 任务永远不会执行它们，
+        # 所以这里显式编译并运行；依赖 R/BuildConfig 的用例借用上面 assembleRelease 生成的 class。
+        run: python3 scripts/run_jvm_tests.py
+
       - name: Copy & Rename APK
         run: |
           mkdir -p output
@@ -340,7 +345,7 @@ jobs:
           echo "3. Cleaning up old workflow runs (keeping current)..."
           # 铁律：只清「已经结束且至少 1 小时前」的运行。
           # 以前这里无条件删掉除自己以外的所有 run，结果同一次推送里 main 与 tag
-          # 两条流水线并发启动时，先结束的那条把还在跑的 tag 发布彻底删掉 —— 
+          # 两条流水线并发启动时，先结束的那条把还在跑的 tag 发布彻底删掉 ——
           # beta-v1.8.33.1 实测：tag run 被兄弟 run 清理掉，仓库里只剩一条 main run。
           gh run list -R "${{ github.repository }}" -L 100 --json databaseId,status,createdAt \
             -q '.[] | select(.databaseId != ${{ github.run_id }}) | select(.status == "completed") | select((.createdAt | fromdateiso8601) < (now - 3600)) | .databaseId' \

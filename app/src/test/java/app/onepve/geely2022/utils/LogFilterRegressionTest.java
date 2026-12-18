@@ -35,8 +35,11 @@ public class LogFilterRegressionTest {
                 "ecarx_avm_ModelDraw 360 逐帧渲染应被判定为噪音并拦截");
         check(LogArchive.isNoiseLogLine("10-22 13:36:52.347 D/LiteCameraFrame(  307): ~LiteCameraFrame:  releaseBuffer ret 0"),
                 "LiteCameraFrame 相机 buffer 释放应被判定为噪音并拦截");
-        check(LogArchive.isNoiseLogLine("10-22 13:33:24.261 I/chatty  (  871): uid=1000 system_server identical 396 lines"),
-                "chatty 日志压制行应被判定为噪音并拦截");
+        // chatty 是 logd 的限流记账行，只说明某进程刷屏被压了，不证明缓冲区被覆盖。
+        // 产品层 2026-12-16 起有意保留它做「日志是不是被限流吃掉」的排查线索，
+        // 所以这里必须断言「放行」，而不是拦掉。
+        check(!LogArchive.isNoiseLogLine("10-22 13:33:24.261 I/chatty  (  871): uid=1000 system_server identical 396 lines"),
+                "chatty 限流记账行必须保留（排查日志被压掉的唯一线索）");
         check(LogArchive.isNoiseLogLine("10-22 13:34:00.123 I/art   ( 1234): Explicit concurrent mark sweep GC freed 1024KB"),
                 "GC 垃圾回收脉冲应被判定为噪音并拦截");
         check(LogArchive.isNoiseLogLine("10-22 13:35:00.456 I/Choreographer( 1234): Skipped 45 frames! The application may be doing too much work"),
@@ -89,6 +92,7 @@ public class LogFilterRegressionTest {
                 "埋点 uid.string 设备 UID 必须打码");
 
         System.out.println("\n测试结果: 通过 " + passes + ", 失败 " + failures);
+        System.out.println("==== RESULT: pass=" + passes + " fail=" + failures + " ====");
         if (failures > 0) {
             System.exit(1);
         }
