@@ -97,7 +97,7 @@
     <template #footer>
       <div class="flex items-center justify-between w-full">
         <div class="text-[13.5px] text-car-sub font-bold">
-          写满 20MB 的分段会自动压缩存放（内容一个字不丢）；点「压缩」生成的压缩包放在 Download 根目录，手机扫码下载后发给助手分析。
+          导航、WiFi、蓝牙、摄像头这类重复刷屏的噪音只留一两条，其余折成一行「已折叠 N 条」；分段写满 20MB 自动压缩存放。点「压缩」生成的压缩包放在 Download 根目录，手机扫码下载后发给助手分析。
         </div>
         <button
           @click="refresh"

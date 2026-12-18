@@ -89,6 +89,10 @@ public final class TripLogRecorder {
     private static int partIndex;
     private static final StringBuilder pending = new StringBuilder(256 * 1024);
     private static int pendingLines;
+    /** 行程日志噪音折叠（只作用于助手自己写的日志） */
+    private static TripNoiseFilter noise;
+    /** 续写旧行程时把之前已折叠的条数接上，summary 里才是一个完整数 */
+    private static long filteredBase;
     private static long lastFlushMs;
     private static boolean finaleMode;      // 主驾开门之后（行程已完成，还在写断电前的黑盒段）
     private static boolean ignited;         // 是否已点火（预行程转正）
@@ -277,6 +281,8 @@ public final class TripLogRecorder {
             partBytes = 0;
             pending.setLength(0);
             pendingLines = 0;
+            noise = new TripNoiseFilter();
+            filteredBase = 0;
             ignited = ignitedNow;
             ignitionMs = ignitedNow ? tripStartMs : 0;
             engineOffMs = 0;
@@ -407,6 +413,8 @@ public final class TripLogRecorder {
         backfillAccepted = true;
         pending.setLength(0);
         pendingLines = 0;
+        noise = new TripNoiseFilter();
+        filteredBase = sum.optLong("filteredLines", 0);
         // 找到最大分段号，按追加方式续写
         int maxPart = 0;
         File lastPart = null;
@@ -675,6 +683,8 @@ public final class TripLogRecorder {
             o.put("endTime", fmtHuman(endMs));
             o.put("startTime", fmtHuman(tripStartMs));
             o.put("parts", partIndex);
+            o.put("filteredLines", filteredBase + (noise == null ? 0 : noise.droppedLines()));
+            o.put("keptLines", noise == null ? 0 : noise.writtenLines());
             o.put("appVersion", app.onepve.geely2022.BuildConfig.VERSION_NAME);
             writeJsonSynced(markerFile(dir), o);
         } catch (Throwable t) {
@@ -745,8 +755,19 @@ public final class TripLogRecorder {
         } else {
             backfillAccepted = true;
         }
-        pending.append(line).append('\n');
-        pendingLines++;
+        String kept = noise == null ? line : noise.filter(line);
+        if (kept == null) {
+            return;
+        }
+        if (kept.indexOf('\n') >= 0) {
+            for (String seg : kept.split("\n")) {
+                pending.append(seg).append('\n');
+                pendingLines++;
+            }
+        } else {
+            pending.append(kept).append('\n');
+            pendingLines++;
+        }
         if (finaleMode) {
             // 收尾阶段：每 4 条刷一次，尽量不丢熄火/开门之后的后台动作
             if (pendingLines >= FINALE_FLUSH_LINES) {
@@ -771,6 +792,13 @@ public final class TripLogRecorder {
             if (writer == null) {
                 lastFlushMs = System.currentTimeMillis();
                 return;
+            }
+        }
+        if (noise != null) {
+            String markers = noise.drainMarkers();
+            if (markers != null) {
+                pending.append(markers);
+                pendingLines++;
             }
         }
         if (pending.length() == 0) {
@@ -1023,6 +1051,8 @@ public final class TripLogRecorder {
             o.put("done", hasMarker(tripDir));
             o.put("state", closed ? "已结束" : (finaleMode ? "待断电" : (ignited ? "行程中" : "预行程")));
             o.put("parts", partIndex);
+            o.put("filteredLines", filteredBase + (noise == null ? 0 : noise.droppedLines()));
+            o.put("keptLines", noise == null ? 0 : noise.writtenLines());
             o.put("appVersion", app.onepve.geely2022.BuildConfig.VERSION_NAME);
             writeJson(new File(tripDir, "summary.json"), o);
         } catch (Throwable ignored) {
