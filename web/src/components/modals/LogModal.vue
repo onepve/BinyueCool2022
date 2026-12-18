@@ -103,7 +103,7 @@
     <ModalWrapper
       :show="showUploadModal"
       title="诊断日志已准备就绪"
-      :badge="uploadStatus === 'success' ? '上传成功' : (uploadStatus === 'uploading' ? '正在上传' : (isPausedCountdown ? '倒计时已暂停' : `仅保留30天 · ${uploadCountdown}s`))"
+      :badge="uploadStatus === 'success' ? '上传成功' : (uploadStatus === 'uploading' ? '正在上传' : (isPausedCountdown ? '自动上传已暂停' : `仅保留30天 · ${uploadCountdown}s后自动上传`))"
       maxWidthClass="max-w-[1100px]"
       zIndexClass="z-[9999]"
       :showCloseButton="true"
@@ -130,7 +130,7 @@
               ● 待上传云端
             </span>
             <span v-if="isPausedCountdown" class="text-[12px] font-normal text-amber-500 bg-amber-500/15 px-2.5 py-0.5 rounded-full border border-amber-500/30">
-              已停止倒计时
+              已暂停自动上传
             </span>
           </div>
         </div>
@@ -322,16 +322,13 @@
  class="min-h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg flex items-center space-x-2"
             >
               <span>{{ logMeta.isUploaded ? '重新上传该日志' : '立即上传并获取识别码' }}</span>
-              <span v-if="!isPausedCountdown && !logMeta.isUploaded" class="px-2 py-0.5 rounded-full text-[13px] font-mono" style="background-color: rgba(255, 255, 255, 0.2);">
-                {{ uploadCountdown }}s
-              </span>
             </button>
 
             <button 
               @click="cancelUpload"
- class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer shadow-sm flex items-center"
+class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer shadow-sm flex items-center"
             >
-              <span>放弃上传 {{ isPausedCountdown ? '(已暂停)' : `(${uploadCountdown}s)` }}</span>
+              <span>放弃上传</span>
             </button>
           </div>
         </template>
@@ -680,8 +677,11 @@ function startCountdown() {
     if (uploadCountdown.value > 1) {
       uploadCountdown.value--;
     } else {
+      // 【2026-12-18 车主定】倒计时归零是「自动上传」，不是「放弃上传」：
+      // 抓取诊断日志后 20 秒没人动，就自动把已脱敏的日志传到云端并出识别码；
+      // 真要不上传，点「放弃上传」或关掉弹窗即可。
       stopCountdown();
-      cancelUpload(true);
+      if (!logMeta.value.isUploaded) confirmUpload();
     }
   }, 1000);
 }
@@ -690,7 +690,7 @@ function pauseCountdown() {
   if (!isPausedCountdown.value && countdownTimer) {
     stopCountdown();
     isPausedCountdown.value = true;
-    showToast('💡 倒计时已暂停，您可以从容查阅说明');
+    showToast('💡 已暂停自动上传，您可以从容查阅说明');
   }
 }
 
@@ -709,19 +709,15 @@ function openUploadConfirm() {
 
 function promptCancelUpload() {
   if (confirm('正在安全传输至云端，是否确认中断上传？\n（日志已安全保存在车机内部存储，您可以随时再次发起上传）')) {
-    cancelUpload(false);
+    cancelUpload();
   }
 }
 
-function cancelUpload(isTimeout = false) {
+function cancelUpload() {
   stopCountdown();
   showUploadModal.value = false;
   isPausedCountdown.value = false;
-  if (isTimeout) {
-    showToast('倒计时结束：日志已保存在车机，未上传云端');
-  } else {
-    showToast('已取消上传：日志仅保存在车机内部存储');
-  }
+  showToast('已放弃上传：日志已保存在车机，可随时再次发起上传');
 }
 
 function closeUploadModal() {
