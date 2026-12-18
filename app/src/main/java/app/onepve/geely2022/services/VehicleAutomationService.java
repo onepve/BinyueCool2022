@@ -1865,7 +1865,8 @@ public class VehicleAutomationService extends Service {
             // 主通道要抄全量日志，CPU 被抢占时会滞后上秒，滞后处理的旧帧会把挡位倒灌回上一个挡
             // （先报 D，再被滞后的旧 N 帧改回空挡）。只在「快速通道 10 秒内确实收到过挡位帧」时让路，
             // 标签改名或进程被杀即自动回落到本通道，行为与改造前完全一致。
-            if (Thread.currentThread() != gearFastThread && isGearFastChannelFresh()) {
+            if (Thread.currentThread() != gearFastThread && isGearFastChannelFresh()
+                    && line.contains("ecarx_avm_state")) {
                 return;
             }
             try {
