@@ -137,13 +137,6 @@ public final class FrameLearningRecorder {
         schedulePush();
     }
 
-    /** 其他通道（HAL 属性、挡位、车速）也可以上报，前端统一展示 */
-    public static void onSignal(String name, String value, String meaning) {
-        if (!active.get()) return;
-        putSignal(name, value, meaning);
-        schedulePush();
-    }
-
     private static void putSignal(String name, String value, String meaning) {
         JSONObject o = new JSONObject();
         try {
