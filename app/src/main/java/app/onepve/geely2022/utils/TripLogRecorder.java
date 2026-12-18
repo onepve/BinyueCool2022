@@ -1045,7 +1045,7 @@ public final class TripLogRecorder {
     }
 
     /** 完成标记专用：先写临时文件再 fsync 改名，断电也不会留半截。 */
-    private static void writeJsonSynced(File file, JSONObject o) {
+    private static void writeJsonSynced(File file, JSONObject o) throws Exception {
         if (file == null) {
             return;
         }
