@@ -1351,13 +1351,13 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                             if (savedFile.getName().toLowerCase().endsWith(".apk")) {
                                                 boolean hasSettings = AppCatalog.isPackageInstalled(MainActivity.this, "com.android.settings");
                                                 if (hasSettings) {
-                                                    Toast.makeText(context, "下载完成，正在调起系统安装器...", Toast.LENGTH_SHORT).show();
+                                                    Toast.makeText(MainActivity.this, "下载完成，正在调起系统安装器...", Toast.LENGTH_SHORT).show();
                                                     PrivilegedExec.installApkViaProvider(MainActivity.this, savedFile);
                                                 } else {
-                                                    Toast.makeText(context, "下载完成: " + savedFile.getName() + "，请通过文件管理器安装", Toast.LENGTH_LONG).show();
+                                                    Toast.makeText(MainActivity.this, "下载完成: " + savedFile.getName() + "，请通过文件管理器安装", Toast.LENGTH_LONG).show();
                                                 }
                                             } else {
-                                                Toast.makeText(context, "下载完成: " + savedFile.getName() + "，已保存在 Download 目录", Toast.LENGTH_LONG).show();
+                                                Toast.makeText(MainActivity.this, "下载完成: " + savedFile.getName() + "，已保存在 Download 目录", Toast.LENGTH_LONG).show();
                                             }
                                         }
                                     });
@@ -1369,7 +1369,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                         @Override
                                         public void run() {
                                             AppLogger.e("应用安装", "推送下载失败: " + errorMsg);
-                                            Toast.makeText(context, "下载失败: " + errorMsg, Toast.LENGTH_LONG).show();
+                                            Toast.makeText(MainActivity.this, "下载失败: " + errorMsg, Toast.LENGTH_LONG).show();
                                         }
                                     });
                                 }
@@ -2834,7 +2834,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                     if (!id.startsWith("amap") && !id.contains("firmware") && !id.contains("rescue")) {
                                         boolean hasSettings = AppCatalog.isPackageInstalled(MainActivity.this, "com.android.settings");
                                         if (hasSettings) {
-                                            Toast.makeText(context, "下载完成，正在调起系统安装器...", Toast.LENGTH_SHORT).show();
+                                            Toast.makeText(MainActivity.this, "下载完成，正在调起系统安装器...", Toast.LENGTH_SHORT).show();
                                             PrivilegedExec.installApkViaProvider(MainActivity.this, savedFile);
                                         } else {
                                             Toast.makeText(context, "下载完成: " + savedFile.getName() + "，请通过任务管理或文件管理安装", Toast.LENGTH_LONG).show();
@@ -2857,7 +2857,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                     if (webView != null) {
                                         webView.evaluateJavascript("if(window.updateDownloadError) window.updateDownloadError('" + appId + "', '" + errorMsg.replace("'", "\\'") + "');", null);
                                     }
-                                    Toast.makeText(context, "下载失败: " + errorMsg, Toast.LENGTH_LONG).show();
+                                    Toast.makeText(MainActivity.this, "下载失败: " + errorMsg, Toast.LENGTH_LONG).show();
                                 }
                             });
                         }

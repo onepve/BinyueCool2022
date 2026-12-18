@@ -21,7 +21,7 @@ import app.onepve.geely2022.utils.PrivilegedExec;
 
 /**
  * 燃油管家核心数据中枢 (FuelManager)
- * 物理存储路径: /sdcard/BinyueCool2022/fuel/ (与 voices 平级，卸载绝不丢数据；改名前的 GeelyPilot 目录会自动搬过来)
+ * 物理存储路径: /sdcard/GeelyPilot/fuel/ (与 voices 平级，卸载绝不丢数据；该目录与通用版共用，刻意保持原名)
  * 包含:
  * 1. fuel_config.json: 基础参数、标称容积、常用油品、配对码
  * 2. fuel_records.json: 加油流水与能耗台账
@@ -30,9 +30,9 @@ import app.onepve.geely2022.utils.PrivilegedExec;
 public class FuelManager {
 
     private static final String TAG = "FuelManager";
-    private static final String DIR_NAME = "BinyueCool2022/fuel";
-    /** 改名前的目录，仅用于一次性搬家（老车机里已有加油台账，绝不能丢） */
-    private static final String LEGACY_DIR_NAME = "GeelyPilot/fuel";
+    // 【刻意不改名】/sdcard/GeelyPilot/fuel 是专用版与通用版共用的台账目录，
+    // 两边都能读写同一份加油流水才算「配置互通」；一旦单方面改名，车主换版本就看不到自己的台账了。
+    private static final String DIR_NAME = "GeelyPilot/fuel";
     private static final String FILE_CONFIG = "fuel_config.json";
     private static final String FILE_RECORDS = "fuel_records.json";
 
@@ -44,13 +44,11 @@ public class FuelManager {
 
     private static final Object LOCK = new Object();
 
-    private static boolean legacyMigrated = false;
 
     /**
-     * 获取持久化目录: /sdcard/BinyueCool2022/fuel（改名前的 GeelyPilot 目录会先自动搬过来）
+     * 获取持久化目录: /sdcard/GeelyPilot/fuel（与通用版共用同一份台账）
      */
     public static File getFuelDir() {
-        migrateLegacyDirOnce();
         File dir = new File(Environment.getExternalStorageDirectory(), DIR_NAME);
         if (!dir.exists() && !dir.mkdirs()) {
             // 目录建不出来时绝不返回「看起来能用」的路径：后续写盘必然失败，
@@ -59,55 +57,6 @@ public class FuelManager {
             return null;
         }
         return dir;
-    }
-
-    /**
-     * 一次性把旧目录 /sdcard/GeelyPilot 整个搬到 /sdcard/BinyueCool2022。
-     * 只在「新目录还不存在 + 旧目录存在」时动手，搬完标记一下，之后永不再碰旧目录。
-     */
-    private static void migrateLegacyDirOnce() {
-        synchronized (LOCK) {
-            if (legacyMigrated) return;
-            legacyMigrated = true;
-            try {
-                File ext = Environment.getExternalStorageDirectory();
-                File legacy = new File(ext, LEGACY_DIR_NAME);
-                File target = new File(ext, DIR_NAME);
-                if (legacy.exists() && !target.exists()) {
-                    File legacyRoot = new File(ext, "GeelyPilot");
-                    File targetRoot = new File(ext, "BinyueCool2022");
-                    if (legacyRoot.renameTo(targetRoot)) {
-                        Log.i(TAG, "旧数据目录已搬家: " + legacyRoot.getAbsolutePath() + " -> " + targetRoot.getAbsolutePath());
-                    } else {
-                        // rename 失败（跨分区/权限）时退化成逐文件搬，宁可慢也不能丢台账
-                        if (targetRoot.mkdirs()) {
-                            moveDirContents(legacyRoot, targetRoot);
-                            Log.i(TAG, "旧数据目录已逐文件搬完: " + legacyRoot.getAbsolutePath());
-                        }
-                    }
-                }
-            } catch (Throwable t) {
-                Log.e(TAG, "旧数据目录搬家失败（保留原地不动）: " + t.getMessage());
-            }
-        }
-    }
-
-    private static void moveDirContents(File from, File to) {
-        File[] children = from == null ? null : from.listFiles();
-        if (children == null) return;
-        for (File child : children) {
-            File dest = new File(to, child.getName());
-            if (child.isDirectory()) {
-                if (dest.exists() || dest.mkdirs()) {
-                    moveDirContents(child, dest);
-                }
-            } else {
-                if (!dest.exists()) {
-                    //noinspection ResultOfMethodCallIgnored
-                    child.renameTo(dest);
-                }
-            }
-        }
     }
 
     /**
