@@ -30,7 +30,14 @@
         </slot>
         <slot name="badge" />
       </div>
-      <div v-if="(desc || $slots.desc) && !helpText && !tighter" class="text-[15.5px] text-car-sub font-bold leading-relaxed">
+      <!-- 说明文字一律要看得见：以前只要配了问号帮助、或卡片走紧凑模式，这段就被整段吞掉，
+           车主在方向盘按键页看到的只有标题，说明写了等于没写。紧凑模式只压字号与行高。 -->
+      <div
+        v-if="desc || $slots.desc"
+        :class="tighter
+          ? 'text-[11.5px] text-car-sub font-bold leading-snug mt-0.5'
+          : 'text-[15.5px] text-car-sub font-bold leading-relaxed'"
+      >
         <slot name="desc">{{ desc }}</slot>
       </div>
     </div>

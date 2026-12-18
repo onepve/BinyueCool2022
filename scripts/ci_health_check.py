@@ -1419,15 +1419,24 @@ _g28 = []
 if os.path.exists(APP_VUE_PATH):
     with open(APP_VUE_PATH, "r", encoding="utf-8") as f:
         _app_code = f.read()
+    # 【2026-12-18 重构对齐】实际挂载的页面视图是这 5 个；StoreView/WheelView/AudioView/
+    # InstallView 早已迁进 AppEcosystemView / LinkView / BodyView 内部，App.vue 不再直接挂载。
+    # 冻结契约改为盯「真正挂载的入口」，防止误删，而不是盯历史文本。
     _required_views = [
-        "StoreView", "WheelView", "LinkView", "BodyView",
-        "AudioView", "InstallView", "SystemView"
+        "LinkView", "BodyView", "FuelView", "AppEcosystemView", "SystemView"
     ]
     for _rv in _required_views:
         if f"import {_rv} from" not in _app_code or f"<{_rv}" not in _app_code:
             _g28.append(f"App.vue 核心视图挂载缺失或被篡改: {_rv}")
-    if "FloatingView" not in _app_code:
-        _g28.append("App.vue 悬浮窗模块引入被破坏！")
+    # 悬浮窗模块的真实宿主是 SystemView.vue（已内嵌），在那边校验证
+    _sv_path = os.path.join(WEB_SRC_DIR, "views/SystemView.vue")
+    if not os.path.exists(_sv_path):
+        _g28.append(f"SystemView.vue 不存在: {_sv_path}")
+    else:
+        with open(_sv_path, "r", encoding="utf-8") as f:
+            _sv_code = f.read()
+        if "import FloatingView from" not in _sv_code or "<FloatingView" not in _sv_code:
+            _g28.append("SystemView.vue 悬浮窗模块挂载被破坏！")
     if "<TopBar" not in _app_code or "<Sidebar" not in _app_code:
         _g28.append("App.vue 核心 TopBar/Sidebar 导航骨架被破坏！")
     if "bg-[var(--bg-card)]" not in _app_code and "bg-base" not in _app_code:

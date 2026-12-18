@@ -15,8 +15,6 @@ android {
         // versionCode = (主*10000 + 次*100 + 修订)*100 + 序号（正式版序号 99）
         versionCode 1008199
         versionName "1.0.81"
-
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildFeatures {

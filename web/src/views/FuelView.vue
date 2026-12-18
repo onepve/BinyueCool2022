@@ -519,8 +519,8 @@ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-
                 <div class="flex flex-col text-right">
                   <span class="text-[19px] font-black text-car-accent font-mono leading-tight whitespace-nowrap">¥{{ rec.actual_paid ? rec.actual_paid.toFixed(1) : (rec.amount ? rec.amount.toFixed(1) : '0.0') }}</span>
                   <!-- 省下的钱只显示文字，不套白框；「手动」已统一挪到标号后面，这里不再重复 -->
-                  <span v-if="Number(rec.coupon || 0) > 0" class="text-[12.5px] text-car-accent font-bold whitespace-nowrap mt-0.5">
-                    {{ (Number(rec.discount || 10) < 10 && Number(rec.discount || 10) > 0) ? `${Number(rec.discount).toFixed(1)}折·` : '' }}省¥{{ Number(rec.coupon).toFixed(1) }}
+                  <span v-if="hasDiscount(rec)" class="text-[12.5px] text-car-accent font-bold whitespace-nowrap mt-0.5">
+                    {{ Number(rec.discount || 10) < 10 ? `${Number(rec.discount || 10).toFixed(1)}折` : '' }}<template v-if="Number(rec.coupon || 0) > 0">{{ Number(rec.discount || 10) < 10 ? '·' : '' }}省¥{{ Number(rec.coupon).toFixed(1) }}</template>
                   </span>
                 </div>
               </div>
@@ -1134,12 +1134,33 @@ function onSaveEditedRecord() {
   // 原生写失败时弹窗必须留着让车主重试，不能假装保存成功
   let ok = false;
   try {
-    ok = updateFuelRecord(rec);
+    ok = updateFuelRecord(normalizeSavings(rec));
   } finally {
     unlockSave();
   }
   if (!ok) return;
   showEditModal.value = false;
+}
+
+// 折扣单（8.5 折这类）在表单里 coupon 恒为 0，只有 total_amount 能看出原价。
+// 列表与统计都按「省了多少钱」这一个口径出数，所以保存前先把折扣换算成 coupon。
+function normalizeSavings(rec) {
+  if (!rec || typeof rec !== 'object') return rec;
+  const total = Number(rec.total_amount) || 0;
+  const paid = Number(rec.actual_paid) || 0;
+  const disc = Number(rec.discount) || 0;
+  if (total > 0 && paid >= 0 && disc > 0 && disc < 10) {
+    rec.coupon = Math.max(0, Math.round((total - paid) * 100) / 100);
+    rec.discount = Math.round((paid / total * 10) * 10) / 10;
+  } else if (!rec.discount) {
+    rec.discount = 10;
+  }
+  return rec;
+}
+
+function hasDiscount(rec) {
+  return Number(rec.coupon || 0) > 0
+    || (Number(rec.discount || 10) > 0 && Number(rec.discount || 10) < 10);
 }
 
 function onDeleteCurrentRecord() {
@@ -1291,7 +1312,7 @@ function onSaveNewRecord() {
   let ok = false;
   try {
     // 原生写失败时弹窗必须留着让车主重试，不能假装记账成功
-    ok = addFuelRecord(newRecord.value);
+    ok = addFuelRecord(normalizeSavings(newRecord.value));
   } finally {
     unlockSave();
   }

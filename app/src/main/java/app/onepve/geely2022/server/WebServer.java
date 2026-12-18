@@ -51,7 +51,6 @@ public class WebServer {
     private static final String MODULE = "电源与系统";
 
     public interface WebServerCallback {
-        void onUrlPushed(String url, String fileName);
         void onFileUploaded(File file);
         void onActionRequested(String action);
         void onAdbCommandPushed(String command, boolean autoExec);
@@ -721,18 +720,10 @@ public class WebServer {
             }
         }
 
-        final String finalUrl = pushUrl;
-        final String finalName = fileName;
-        if (!finalUrl.isEmpty()) {
-            mainHandler.post(new Runnable() {
-                @Override
-                public void run() {
-                    if (callback != null) {
-                        callback.onUrlPushed(finalUrl, finalName);
-                    }
-                }
-            });
-            sendJsonResponse(out, "{\"success\":true,\"message\":\"已向车机推送下载任务\"}");
+        if (!pushUrl.isEmpty()) {
+            // 车机侧没有任何下载能力（Manifest 里没有 DOWNLOAD 授权，也没有下载服务），
+            // 以前这里回「已推送下载任务」属于纯粹的假成功：手机以为车机会下，车机什么都没发生。
+            sendJsonResponse(out, "{\"success\":false,\"message\":\"车机不做下载，请在手机上直接点下载，装好后用文件传输送进车机\"}");
         } else {
             // 【2026-12-07 修复假成功】原实现无论 url 是否解析出来都回 success:true，
             //   手机端看到「已推送」但车机根本没收到任何下载任务（多半是参数名写错或空提交）。
@@ -1143,12 +1134,20 @@ public class WebServer {
         String bodyStr = new String(body, StandardCharsets.UTF_8);
         final String action = extractJsonValue(bodyStr, "action");
 
+        final WebServerCallback cb = callback;
+        if (cb == null) {
+            // 车机界面没挂接收方时动作没人执行，如实报错而不是回 success:true
+            sendJsonResponse(out, "{\"success\":false,\"message\":\"车机界面还没准备好，请打开车机应用后重试\"}");
+            return;
+        }
+        if (action == null || action.trim().isEmpty()) {
+            sendJsonResponse(out, "{\"success\":false,\"message\":\"没收到动作名，请检查参数名 action\"}");
+            return;
+        }
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
-                if (callback != null) {
-                    callback.onActionRequested(action);
-                }
+                cb.onActionRequested(action);
             }
         });
 
@@ -1190,18 +1189,24 @@ public class WebServer {
             return;
         }
 
-        if (!finalCmd.isEmpty()) {
-            mainHandler.post(new Runnable() {
-                @Override
-                public void run() {
-                    if (callback != null) {
-                        callback.onAdbCommandPushed(finalCmd, finalAutoExec);
-                    }
-                }
-            });
+        if (finalCmd.isEmpty()) {
+            sendJsonResponse(out, "{\"success\":false,\"message\":\"没收到指令内容，请检查参数名 cmd\"}");
+            return;
         }
+        final WebServerCallback cb = callback;
+        if (cb == null) {
+            // 车机界面还没挂上接收方时，指令根本没人接，不能回「已推送」
+            sendJsonResponse(out, "{\"success\":false,\"message\":\"车机界面还没准备好接收指令，请打开车机应用后重试\"}");
+            return;
+        }
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                cb.onAdbCommandPushed(finalCmd, finalAutoExec);
+            }
+        });
 
-        String msg = finalAutoExec ? "指令已推送至车机并正在自动执行" : "指令已推送至车机屏幕，请在车机大屏核对后点击执行";
+        String msg = finalAutoExec ? "指令已下发给车机并正在自动执行" : "指令已送到车机屏幕，请在车机大屏核对后点击执行";
         String resp = "{\"success\":true,\"message\":\"" + msg + "\"}";
         sendJsonResponse(out, resp);
     }

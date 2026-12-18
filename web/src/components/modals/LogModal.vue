@@ -19,7 +19,7 @@
       <!-- 模块日志开关：用户可独立控制高频模块写入，默认全关以避免日志风暴卡死界面 -->
       <div class="bg-car-item border border-car-border rounded-xl p-3 shadow-sm shrink-0">
         <div class="text-[13.5px] text-car-sub font-bold mb-2 flex items-center justify-between">
-          <span>8大核心业务日志采集开关（默认全关，按需开启）</span>
+          <span>9 个分类的日志采集开关（默认全关，「电源与系统」常驻不可关）</span>
           <div class="flex items-center space-x-2">
             <button
               @click="setAllModules(false)"

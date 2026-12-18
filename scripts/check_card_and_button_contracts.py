@@ -250,20 +250,11 @@ CARD_BUTTON_CONTRACTS = [
         [],
         "85b060a2d416e5e7406fded251c8868a40cf606123924edc09c8f7620fa3d1d3"
     ),
-    (
-        "多媒体接管卡片", "微信音频平滑压低与自动恢复音量锁死 (duckMediaVolume)",
-        os.path.join(JAVA_BASE, "utils/EasMediaBridge.java"),
-        "public synchronized void duckMediaVolume",
-        [r"setStreamVolume", r"STREAM_MUSIC"],
-        []
-    ),
-    (
-        "多媒体接管卡片", "微信语音音量智能动态补偿锁死 (syncVoiceCompensationConfig)",
-        os.path.join(JAVA_BASE, "utils/EasMediaBridge.java"),
-        "public synchronized void syncVoiceCompensationConfig",
-        [r"voiceCompensationEnabled", r"voiceCompensationOffset"],
-        []
-    ),
+    # 【2026-12-18 车主授权改动 · 审计整改】「微信音量压低/动态补偿」整条链路作废：
+    #   原 duckMediaVolume / restoreMediaVolume / syncVoiceCompensationConfig 三个方法
+    #   全仓零调用，界面上的补偿开关早已下线，点开关只写 prefs 不改任何音量 —— 属「假成功」。
+    #   车主确认按「整条清掉」处理，字段、方法、prefs 键导出与对应契约一并删除。
+    #   仍然有效、必须锁死的是上面那条 ensureNoDuckingFocus（绝不抢 MAY_DUCK 焦点）。
     (
         "多媒体接管卡片", "微信播放前静音/暂停状态机守卫锁死 (严禁误自启音乐)",
         os.path.join(JAVA_BASE, "services/VehicleAutomationService.java"),

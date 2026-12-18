@@ -505,12 +505,6 @@ public class VehicleAutomationService extends Service {
                 EasMediaBridge.getInstance(context).syncConfig(wheelMode);
             } catch (Throwable ignored) {}
 
-            boolean voiceCompEnabled = prefs.getBoolean("voice_gain_compensation_enabled", true);
-            int voiceCompOffset = prefs.getInt("voice_gain_compensation_offset", 3);
-            try {
-                EasMediaBridge.getInstance(context).syncVoiceCompensationConfig(voiceCompEnabled, voiceCompOffset);
-            } catch (Throwable ignored) {}
-
             boolean turn360 = PrefUtils.getBoolean(prefs, "vehicle_turn_signal_360_enabled", false);
             if (instance != null) {
                 instance.enableTurnSignal360 = turn360;
@@ -712,6 +706,12 @@ public class VehicleAutomationService extends Service {
         instance = this;
         voicePlayer = VehicleVoicePlayer.getInstance(this);
         wheelKeyManager = new SteeringWheelKeyManager(this);
+
+        // 油价是自动记账的金额来源：服务一起来就确保缓存是当日的（12 小时内不重复联网）。
+        // 拉不到时记账金额留空待补，绝不拿固定单价糊弄。
+        try {
+            app.onepve.geely2022.utils.OilPriceHelper.ensureFreshAsync(this);
+        } catch (Throwable ignored) {}
 
         // v1.8.33.24: 开机常驻拉起无线快传服务 (8888 端口) —— 与界面解耦，
         // 助手退后台/无界面时手机也能直连快传，根除「打开助手界面才能连上」的旧疾
@@ -3191,17 +3191,18 @@ public class VehicleAutomationService extends Service {
     private long autoRecordRefuelSilently(double addedLiters, double currentOil) {
         try {
             JSONObject config = FuelManager.getConfig(this);
-            String fuelType = config.optString("fuel_type", "92#");
+            String fuelType = config.optString("default_fuel_type", "92#");
             String province = OilPriceHelper.getFavoriteProvince(this);
             double defaultCapacity = VehiclePlatformFactory.getPlatform(this).getDefaultFuelCapacityLiters();
             double capacity = config.optDouble("fuel_capacity", defaultCapacity);
 
-            // 铁律：优先使用车主收藏的基准省份及对应标号的当日真实油价
+            // 铁律：优先使用车主收藏的基准省份及对应标号的当日真实油价；
+            // 拿不到就留空（0），绝不编一个兜底单价糊进台账。
             double price = OilPriceHelper.getFavoriteOilPrice(this, fuelType);
-            if (price <= 4.0 || price >= 25.0) {
-                price = 7.60; // 极度异常时安全兜底
+            if (price <= 0.0 || price >= 25.0) {
+                price = 0.0;
             }
-            double amount = Math.round(addedLiters * price * 10.0) / 10.0;
+            double amount = price > 0 ? Math.round(addedLiters * price * 10.0) / 10.0 : 0.0;
             double odo = currentTotalOdoKm > 0 ? Math.round(currentTotalOdoKm * 10.0) / 10.0 : 0.0;
             long recordId = System.currentTimeMillis();
 
@@ -3218,7 +3219,7 @@ public class VehicleAutomationService extends Service {
             record.put("fuel_type", fuelType);
             record.put("province", province);
             record.put("gas_station", "智能自动感知");
-            record.put("note", "⚡自动记账");
+            record.put("note", price > 0 ? "⚡自动记账" : "⚡自动记账（油价未同步，金额待补）");
             record.put("needs_review", true); // 待核对状态独立存储，车主保存核对后立即清除，绝不写死在备注文案里
             record.put("source", "auto");
             record.put("is_auto_detected", true);
@@ -3244,8 +3245,8 @@ public class VehicleAutomationService extends Service {
             for (int i = 0; i < records.length(); i++) {
                 JSONObject r = records.getJSONObject(i);
                 if (r.optLong("id", 0) == recordId) {
-                    double price = r.optDouble("price", 7.60);
-                    double amount = Math.round(newAddedLiters * price * 10.0) / 10.0;
+                    double price = r.optDouble("price", 0.0);
+                    double amount = price > 0 ? Math.round(newAddedLiters * price * 10.0) / 10.0 : 0.0;
                     JSONObject config = FuelManager.getConfig(this);
                     double defaultCapacity = VehiclePlatformFactory.getPlatform(this).getDefaultFuelCapacityLiters();
                     double capacity = config.optDouble("fuel_capacity", defaultCapacity);

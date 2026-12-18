@@ -78,8 +78,6 @@ public class EasMediaBridge {
     private MediaBrowser btMediaBrowser;
     private MediaController btMediaController;
     private volatile boolean btMediaBrowserConnected = false;
-    private volatile boolean voiceCompensationEnabled = true;
-    private volatile int voiceCompensationOffset = 3;
 
     private final AudioManager.OnAudioFocusChangeListener frozenFallbackFocusListener = new AudioManager.OnAudioFocusChangeListener() {
         @Override
@@ -175,21 +173,7 @@ public class EasMediaBridge {
 
     private EasMediaBridge(Context context) {
         this.appContext = context;
-        try {
-            SharedPreferences prefs = context.getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
-            this.voiceCompensationEnabled = prefs.getBoolean("voice_gain_compensation_enabled", true);
-            this.voiceCompensationOffset = prefs.getInt("voice_gain_compensation_offset", 3);
-        } catch (Throwable ignored) {}
         registerA2dpReceiver();
-    }
-
-    /**
-     * 同步微信/蓝牙语音音量智能补偿配置
-     */
-    public synchronized void syncVoiceCompensationConfig(boolean enabled, int offset) {
-        this.voiceCompensationEnabled = enabled;
-        this.voiceCompensationOffset = Math.max(-10, Math.min(25, offset));
-        AppLogger.i("音频与蓝牙", "同步微信语音补偿配置: enabled=" + enabled + ", offset=" + this.voiceCompensationOffset);
     }
 
     /**
@@ -499,34 +483,6 @@ public class EasMediaBridge {
         } catch (Throwable t) {
             AppLogger.w("音频与蓝牙", "abandonDuckingFocus 异常: " + t.getMessage());
         }
-    }
-
-    /**
-     * 保持车载多媒体音量稳定安全 (杜绝起播停播瞬态抽搐篡改)
-     */
-    public synchronized void duckMediaVolume() {
-        try {
-            if (audioManager == null) {
-                audioManager = (AudioManager) appContext.getSystemService(Context.AUDIO_SERVICE);
-            }
-            if (audioManager == null) {
-                return;
-            }
-            int currentVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
-            // 保持车主设定的真实硬件媒体音量，仅在底层异常静音(0)时安全兜底
-            if (currentVol == 0) {
-                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 12, 0);
-            }
-        } catch (Throwable t) {
-            AppLogger.w("音频与蓝牙", "duckMediaVolume 异常: " + t.getMessage());
-        }
-    }
-
-    /**
-     * 恢复媒体背景音量 (极简架构下无需反复横跳，保持平稳)
-     */
-    public synchronized void restoreMediaVolume() {
-        abandonDuckingFocus();
     }
 
     public synchronized void activateBluetoothChannel() {

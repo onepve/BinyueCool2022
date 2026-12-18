@@ -90,7 +90,7 @@ function toggleKeyEventCapture() {
 
 function startKeyEventCapture() {
   if (store.deviceInfo.adb_master_switch === false) {
-    showToast('系统特权通道未开启，该功能暂不可用');
+    showToast('ADB 授权通道没开，这个功能现在用不了');
     return;
   }
   try {

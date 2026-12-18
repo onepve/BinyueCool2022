@@ -190,7 +190,7 @@ const statusPills = computed(() => {
         if (isCellular) return 'SIM: 流量在线';
         return '网络: 未连热点';
       })(), 
-      dotClass: (() => {
+      dot: (() => {
         const ip = store.deviceInfo.car_ip || store.deviceInfo.ip || '';
         const isWifi = store.deviceInfo.is_wifi || (ip && (ip.startsWith('192.168.') || ip.startsWith('10.') || ip.startsWith('172.')));
         const isCellular = store.deviceInfo.is_cellular || (ip && !ip.startsWith('127.') && !isWifi);

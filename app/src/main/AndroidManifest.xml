@@ -25,13 +25,11 @@
     <!-- 原厂 Automotive HAL 直通: 读动力总成档位属性 (GEAR_SELECTION / CURRENT_GEAR) -->
     <uses-permission android:name="android.car.permission.CAR_POWERTRAIN" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.car.permission.CAR_VENDOR_EXTENSION" tools:ignore="ProtectedPermissions" />
-    <!-- 原厂 HAL 电子手刹状态旁证 -->
-    <uses-permission android:name="android.car.permission.CAR_ENERGY" tools:ignore="ProtectedPermissions" />
     <!-- 语音播报单项音量增益：临时调节系统流音量(媒体/导航/系统提示)后还原 -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- 主页面（桌面）前台判定：用于「闲置自动屏保」仅在主页面生效（需车主在系统设置中授权一次「使用情况访问」） -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
-    <!-- 车规系统权限声明 -->
+    <!-- 车规系统权限声明：厂商自定义权限，代码侧无任何消费点，但无法确认车机侧是否依赖，保留 -->
     <uses-permission android:name="com.flyme.auto.user.permission.USER" />
 
     <application

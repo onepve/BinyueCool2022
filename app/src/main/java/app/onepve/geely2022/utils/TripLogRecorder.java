@@ -1000,12 +1000,13 @@ public final class TripLogRecorder {
                 // 压缩放在锁外做：gzip 几十兆要一两秒，不能卡住日志读取线程
                 drainCompressQueue();
                 synchronized (TripLogRecorder.class) {
-                    if (closed || tripDir == null) {
-                        return;
-                    }
-                    long now = System.currentTimeMillis();
-                    if (pendingLines > 0 && (finaleMode || now - lastFlushMs >= FLUSH_INTERVAL_MS)) {
-                        flushNow();
+                    // 收尾关闭时只是这一轮不刷盘，绝不能 return 掉自己：
+                    // 一旦 return，下一次 start() 看到线程还活着就不会重新排队，刷盘就此永久停摆。
+                    if (!closed && tripDir != null) {
+                        long now = System.currentTimeMillis();
+                        if (pendingLines > 0 && (finaleMode || now - lastFlushMs >= FLUSH_INTERVAL_MS)) {
+                            flushNow();
+                        }
                     }
                 }
                 if (tickHandler != null) {
@@ -1356,6 +1357,12 @@ public final class TripLogRecorder {
         }
         reportZipProgress(96);
         zipMessage = "正在收拾文件";
+        // 只有压缩包确实写出来了，才允许删源文件夹；空包、写失败一律保留原文件等车主重试
+        if (!zip.exists() || zip.length() <= 0) {
+            res.put("success", false);
+            res.put("message", "压缩包没写成功，原文件我先留着，稍后再试一次");
+            return res;
+        }
         deleteRecursive(dir);
         pruneOldTrips();
         res.put("success", true);

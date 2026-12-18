@@ -157,16 +157,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import FeatureCard from '../components/FeatureCard.vue';
 import HelpDot from '../components/HelpDot.vue';
 import { store, bridge, openModal, showToast, getInstalledMusicAppsCached } from '../store';
-
-// 本页挂在 BodyView 的页签面板里，面板常驻但可能处于隐藏状态。
-// 昂贵的蓝牙/WiFi 轮询只在页签真正可见时才跑，隐藏时一律停表。
-const props = defineProps({
-  active: { type: Boolean, default: true }
-});
 
 function showBluetoothCoexistHelp() {
   openModal('confirm', {
@@ -434,98 +428,6 @@ function pinToTop(item) {
   showToast(`已将「${item.name}」置顶并设为首选音源`);
 }
 
-const connStatus = ref({
-  bluetooth_enabled: false,
-  bluetooth_connected: false,
-  bluetooth_device_name: '未连接设备',
-  wifi_enabled: false,
-  wifi_connected: false,
-  wifi_ssid: '未连接热点',
-  car_ip: '127.0.0.1',
-  eas_channel_active: false
-});
-
-function refreshConnectivity() {
-  try {
-    const raw = bridge.call('getConnectivityStatus');
-    if (raw) {
-      connStatus.value = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    }
-  } catch (e) {}
-}
-
-function toggleBluetooth() {
-  const next = !connStatus.value.bluetooth_enabled;
-  connStatus.value.bluetooth_enabled = next;
-  bridge.call('toggleBluetooth', next);
-  setTimeout(refreshConnectivity, 1500);
-}
-
-// 原厂系统设置页入口：Java 侧已改为 UI 线程直启（不再卡 JS 线程）+ 显式指定唯一组件
-// （消除系统「应用选择器」）+ 900ms 连点防抖。此处再加一道前端闸门：
-// 旧版正是「点了没反应 → 车主再点一次 → 两个窗口叠出来」，闸门期间给即时反馈，
-// 让车主不必、也无法重复点击。
-let settingsLaunchLockUntil = 0;
-function launchSystemSettingsPage(kind) {
-  const now = Date.now();
-  if (now < settingsLaunchLockUntil) return;   // 闸门内重复点击直接吞掉
-  settingsLaunchLockUntil = now + 900;
-  bridge.call(kind === 'bluetooth' ? 'openBluetoothSettings' : 'openWifiSettings');
-  showToast(kind === 'bluetooth' ? '正在打开系统蓝牙设置...' : '正在打开系统 Wi-Fi 设置...');
-}
-
-function openBluetoothSettings() {
-  launchSystemSettingsPage('bluetooth');
-}
-
-function toggleWifi() {
-  const next = !connStatus.value.wifi_enabled;
-  connStatus.value.wifi_enabled = next;
-  bridge.call('toggleWifi', next);
-  setTimeout(refreshConnectivity, 1500);
-}
-
-function openWifiSettings() {
-  launchSystemSettingsPage('wifi');
-}
-
-function forceActivateBluetooth() {
-  bridge.call('forceActivateBluetoothChannel');
-  refreshConnectivity();
-}
-
-function testBluetoothAudio() {
-  bridge.call('testBluetoothAudio');
-}
-
-// 切页首帧优先：桥调用一律延后到首帧绘制之后执行。
-// getConnectivityStatus（内部 5+ 次蓝牙/WiFi binder IPC，含昂贵的 getBondedDevices）
-// 是同步 JSBridge，写在 onMounted 里会阻塞「本页首次绘制」，
-// 车主观感就是「点一下语音，要等一小会才切过去」。延后一帧后画面先出、数据随后到。
-function afterFirstPaint(fn) {
-  if (typeof requestAnimationFrame === 'function') {
-    requestAnimationFrame(() => setTimeout(fn, 0));
-  } else {
-    setTimeout(fn, 0);
-  }
-}
-
-// 轮询句柄必须持有：漏清就会多留一条同步跨端轮询（越用越卡的实测铁证）。
-let connectivityTimer = null;
-
-function stopConnectivityPolling() {
-  if (connectivityTimer) {
-    clearInterval(connectivityTimer);
-    connectivityTimer = null;
-  }
-}
-
-function startConnectivityPolling() {
-  stopConnectivityPolling();
-  // 连接状态变化很慢，10 秒一次足够；间隔拉长是为了让昂贵的 binder IPC
-  // 少打断车主正在进行的操作。
-  connectivityTimer = setInterval(refreshConnectivity, 10000);
-}
 
 function showAudioHelp() {
   openModal('confirm', {
@@ -546,24 +448,9 @@ onMounted(() => {
     }
   }, 30);
 
-  // 3. 蓝牙/WiFi 连接状态是昂贵 Binder IPC，进一步错峰延后 100ms
-  setTimeout(() => {
-    refreshConnectivity();
-    if (props.active) startConnectivityPolling();
-  }, 100);
-});
-
-watch(() => props.active, (on) => {
-  if (on) {
-    refreshConnectivity();
-    startConnectivityPolling();
-  } else {
-    stopConnectivityPolling();
-  }
 });
 
 onBeforeUnmount(() => {
-  stopConnectivityPolling();
   if (window.onSystemVolumeChanged) {
     delete window.onSystemVolumeChanged;
   }

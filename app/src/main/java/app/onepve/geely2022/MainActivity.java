@@ -1298,9 +1298,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         }
     }
 
-    // WebServer Callbacks
-    @Override
-    public void onUrlPushed(String url, String fileName) {}
     @Override
     public void onFileUploaded(final File file) {
         mainHandler.post(new Runnable() {
@@ -1369,7 +1366,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                     if (ok) {
                                         Toast.makeText(MainActivity.this, "已调起车机桌面卡片编辑界面", Toast.LENGTH_SHORT).show();
                                     } else {
-                                        Toast.makeText(MainActivity.this, "调起桌面卡片编辑失败，请确认 ADB 通道可用", Toast.LENGTH_LONG).show();
+                                        Toast.makeText(MainActivity.this, "调起桌面卡片编辑失败，请先确认 ADB 授权通道是开着的", Toast.LENGTH_LONG).show();
                                     }
                                 }
                             });
@@ -1411,7 +1408,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                     if (ok) {
                                         Toast.makeText(MainActivity.this, "车机安装白名单已成功放行 (sys.jsbd.apk_verify = 1) (๑•̀ㅂ•́)و", Toast.LENGTH_LONG).show();
                                     } else {
-                                        Toast.makeText(MainActivity.this, "白名单放行未成功，请确认 ADB 通道可用后重试", Toast.LENGTH_LONG).show();
+                                        Toast.makeText(MainActivity.this, "白名单放行没成功，请先确认 ADB 授权通道是开着的，再试一次", Toast.LENGTH_LONG).show();
                                     }
                                     pushDeviceInfoToWeb();
                                 }
@@ -1964,15 +1961,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 }
             });
         }
-        /** 立即触发一次原厂屏保（供调试与验证使用），返回可读结果字符串 */
-        @JavascriptInterface
-        public String triggerScreenSaverNow() {
-            try {
-                return IdleScreensaverManager.triggerNow(context);
-            } catch (Throwable e) {
-                return "[FAIL] " + e.getClass().getSimpleName() + ": " + e.getMessage();
-            }
-        }
         @JavascriptInterface
         public boolean isNightMode() {
             try {
@@ -2261,34 +2249,8 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         // ==========================================================================
 
         @JavascriptInterface
-        public void toggleBluetooth(boolean enable) {
-            BluetoothAdapter ba = BluetoothAdapter.getDefaultAdapter();
-            if (ba != null) {
-                if (enable) ba.enable();
-                else ba.disable();
-                showToast(enable ? "正在开启车机蓝牙..." : "已关闭车机蓝牙");
-            } else {
-                AdbClient.execute(MainActivity.this, "svc bluetooth " + (enable ? "enable" : "disable"));
-                showToast(enable ? "已下发指令开启蓝牙" : "已下发指令关闭蓝牙");
-            }
-        }
-        @JavascriptInterface
         public void openBluetoothSettings() {
             openSystemSettingsPage("android.settings.BLUETOOTH_SETTINGS");
-        }
-        @JavascriptInterface
-        public String forceActivateBluetoothChannel() {
-            EasMediaBridge.getInstance(MainActivity.this).activateBluetoothChannelExplicit();
-            showToast("已强制选通 2 号蓝牙物理声道");
-            return "{\"success\":true}";
-        }
-        @JavascriptInterface
-        public void testBluetoothAudio() {
-            VehicleVoicePlayer player = VehicleVoicePlayer.getInstance(MainActivity.this);
-            if (player != null) {
-                player.play("gear_d.mp3", "蓝牙音频通道测试");
-                showToast("正在通过当前音频通道播放测试样音...");
-            }
         }
         /**
          * 原厂多媒体（com.ecarx.multimedia）当前状态，供方控档位按钮点击时按需查询一次。
@@ -2904,11 +2866,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 }
             });
         }
-        @JavascriptInterface
-        public boolean isPackageInstalled(String pkg) {
-            if (pkg == null || pkg.isEmpty()) return false;
-            return AppCatalog.isPackageInstalled(context, pkg);
-        }
 
         // ==========================================================================
         // 白名单与授权
@@ -3195,23 +3152,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         } else {
                             prefs.edit().remove(key).putString(key, value).apply();
                         }
-                        VehicleAutomationService.syncState(MainActivity.this);
-                        AppLogger.i("电源与系统", "更新字符串设置项: " + key + " -> " + value);
-                    } catch (Exception e) {
-                        AppLogger.e("电源与系统", "更新字符串设置失败: " + e.getMessage());
-                    }
-                }
-            });
-            return true;
-        }
-        @JavascriptInterface
-        public boolean setVehicleAutomationStringSetting(final String key, final String value) {
-            mainHandler.post(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        android.content.SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
-                        prefs.edit().putString(key, value).apply();
                         VehicleAutomationService.syncState(MainActivity.this);
                         AppLogger.i("电源与系统", "更新字符串设置项: " + key + " -> " + value);
                     } catch (Exception e) {

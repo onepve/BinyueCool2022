@@ -99,7 +99,7 @@
             </span>
           </div>
           <div class="text-[12.5px] text-car-sub font-bold leading-snug mt-1.5">
-            {{ store.settings.expert_rabbit ? '已解除签名限制，可向原厂时钟屏保注入第三方应用。' : '解除地图与音乐签名限制，突破特定机型白名单。' }}
+            专家模式只负责「原厂时钟屏保主题替换」这一个通道，与签名限制、机型白名单都无关。
           </div>
           <div class="mt-3 pt-3 border-t border-car-border flex items-center justify-between">
             <span class="text-[12.5px] text-car-sub font-bold min-w-0 truncate">
@@ -202,8 +202,8 @@
           </div>
 
           <div class="mt-2.5 pt-4 border-t border-car-border flex items-center justify-between text-[11.5px] text-car-sub">
-            <span>本地沙盒运行 · 无联网泄露风险</span>
-            <span class="font-mono text-car-accent font-bold">GeelyOS HMI Safe Guard</span>
+            <span>安装全程在本机完成 · 不上传任何数据</span>
+            <span class="text-car-accent font-bold">仅在本机校验</span>
           </div>
         </div>
       </div>
@@ -252,7 +252,7 @@ function openHelpModal(title, desc, tip) {
 function confirmTogglePermanentLock() {
   playTouchFeedback();
   if (store.deviceInfo.adb_master_switch === false) {
-    showToast('系统特权通道未开启，该功能暂不可用');
+    showToast('ADB 授权通道没开，这个功能现在用不了');
     return;
   }
   const current = !!store.settings.whitelist_permanent_lock;
@@ -291,7 +291,7 @@ function confirmTogglePermanentLock() {
 function confirmEnableWhitelist() {
   playTouchFeedback();
   if (store.deviceInfo.adb_master_switch === false) {
-    showToast('系统特权通道未开启，该功能暂不可用');
+    showToast('ADB 授权通道没开，这个功能现在用不了');
     return;
   }
   if (store.deviceInfo.whitelist) {
@@ -318,7 +318,7 @@ function confirmToggleAdbSwitch() {
   openModal('confirm', {
     title: next ? '开启 ADB 授权通道' : '关闭 ADB 授权通道',
     desc: next
-      ? '开启后，助手才能通过本机 ADB 通道写入白名单属性（sys.jsbd.apk_verify=1）并执行方向盘按键码抓取。'
+      ? '开启后，助手才能通过本机 ADB 授权通道写入白名单属性（sys.jsbd.apk_verify=1）并执行方向盘按键码抓取。'
       : '关闭后，白名单放行与方向盘按键码抓取都将无法执行，已放行状态不会回退。确认关闭？',
     tip: '本车型无需借助 ADB 做任何外部操作，此处仅控制上述两项功能是否可用。',
     isDanger: !next,

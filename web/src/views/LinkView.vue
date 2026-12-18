@@ -16,7 +16,7 @@
         tag="起步盲区"
         help-text="gear_d_360"
         flow-sub="从 P 挡或 R 挡切入前进 D 挡起步 (本次起步仅触发一次)"
-        flow-main="自动打开 360 扫除起步盲区；车速超 15 km/h 自动退出全景"
+        flow-main="自动打开 360 扫除起步盲区；收起时机由原车判断，助手不强行关"
         :clickable="true"
         :active="store.vehicleAuto.vehicle_d_gear_360_enabled"
         @toggle="toggleSetting('vehicle_d_gear_360_enabled')"

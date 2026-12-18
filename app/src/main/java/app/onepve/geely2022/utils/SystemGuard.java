@@ -244,7 +244,7 @@ public class SystemGuard {
                     "setprop sys.jsbd.apk_verify 1 && setprop persist.sys.jsbd.apk_verify 1 && setprop sys.geely.apk_verify 1 && setprop persist.sys.geely.apk_verify 1");
             if (r == null) {
                 AppLogger.action("电源与系统", "放行系统安装校验", false,
-                        "ADB 通道未连通或执行失败，已拒绝执行（请到车机：应用生态 → 特权安装通道 → ADB 授权通道）");
+                        "ADB 授权通道没连上，已拒绝执行（请到车机：应用生态 → 特权安装通道 → ADB 授权通道）");
                 return false;
             }
             // 【2026-12-07 M13 修复】原实现 clearWhitelistCache() 后立刻读回属性验证，

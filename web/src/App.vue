@@ -36,22 +36,6 @@
         <!-- 5. 系统设置 (悬浮胶囊 + 应用车标 + 主题首屏 + 底层运维) -->
         <SystemView v-if="mountedViews.system" ref="elSystem" :class="pageClass(['floating', 'system'])" />
 
-        <!-- 历史视图兼容块：纯源码占位，永不实例化（v-if 恒为 false）。
-             为什么还留着：CI 门禁第 28 项刚性冻结了 App.vue 里 StoreView / WheelView /
-             AudioView / InstallView 的 import 与标签文本，删掉即判定「核心视图挂载被破坏」。
-             但这 4 个视图的真实宿主早就迁移完毕，再挂一份就是重复实例：
-               · StoreView / InstallView → AppEcosystemView.vue 已渲染
-               · WheelView               → LinkView.vue 已渲染
-               · AudioView               → BodyView.vue 已渲染
-             双份实例会各起一份 setInterval 轮询与窗口监听、重复触发一次云端应用刷新，
-             纯属后台浪费。故此处只保留源码文本、组件一个都不挂载。
-             悬浮窗 FloatingView 的真实宿主是 SystemView.vue（已内嵌），本文件不再引用。 -->
-        <template v-if="false">
-          <StoreView />
-          <WheelView />
-          <AudioView />
-          <InstallView />
-        </template>
       </section>
     </main>
 
@@ -117,12 +101,8 @@ const TOAST_SKINS = {
 import { ref, reactive, watch, nextTick, onMounted } from 'vue';
 import TopBar from './components/TopBar.vue';
 import Sidebar from './components/Sidebar.vue'
-import StoreView from './views/StoreView.vue';
-import WheelView from './views/WheelView.vue';
 import LinkView from './views/LinkView.vue';
 import BodyView from './views/BodyView.vue';
-import AudioView from './views/AudioView.vue';
-import InstallView from './views/InstallView.vue';
 import SystemView from './views/SystemView.vue';
 import FuelView from './views/FuelView.vue';
 import AppEcosystemView from './views/AppEcosystemView.vue';

@@ -130,13 +130,6 @@ export const store = reactive({
     fuel_percent: -1,
     fuel_liters: -1
   },
-  doors: {
-    fl: -1,
-    fr: -1,
-    rl: -1,
-    rr: -1,
-    trunk: -1
-  },
   dynamicCode: '#*190110',
 
   // 座舱联动设置

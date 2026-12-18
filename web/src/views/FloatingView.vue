@@ -164,7 +164,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, onMounted, onUnmounted } from 'vue';
 import { store, bridge, showToast, openModal } from '../store';
 import StatusDot from '../components/StatusDot.vue';
 import HelpDot from '../components/HelpDot.vue';
@@ -207,7 +207,6 @@ const ssEnabled = ref(false);
 const ssSeconds = ref(30);
 const ssMinSeconds = 3;
 const ssMaxSeconds = 180;
-const ssHomeOnly = ref(false);
 const ssPolicy = ref('avoid_navi');
 const ssPolicyOptions = [
   { value: 'all', label: '全局生效' },
@@ -215,37 +214,7 @@ const ssPolicyOptions = [
   { value: 'avoid_navi', label: '避让导航' }
 ];
 
-const ssUsageAccess = ref(false);
-const ssChannel = ref('未启动');
-const ssFailReason = ref('');
-const ssChannelAReady = ref(false);
-const ssPresets = [
-  { value: 5, label: '5 秒 (极速)' },
-  { value: 15, label: '15 秒 (推荐)' },
-  { value: 30, label: '30 秒 (半分)' },
-  { value: 60, label: '1 分钟 (中度)' },
-  { value: 180, label: '3 分钟 (深度)' },
-];
 let ssTimer = null;
-
-const ssDegraded = computed(() => {
-  const c = String(ssChannel.value || '');
-  return c.indexOf('失败') >= 0 || c.indexOf('不可用') >= 0;
-});
-
-const ssStatusText = computed(() => {
-  if (!ssEnabled.value) return '已关闭';
-  if (ssChannelAReady.value) return '运行中';
-  if (ssDegraded.value) return '已降级熄屏兜底';
-  return '启动中';
-});
-
-const ssStatusDot = computed(() => {
-  if (!ssEnabled.value) return 'offDim';
-  if (ssChannelAReady.value) return 'okBright';
-  if (ssDegraded.value) return 'err';
-  return 'warnSoft';
-});
 
 function toggleScreensaver() {
   const next = !ssEnabled.value;
@@ -261,11 +230,6 @@ function adjustSeconds(delta) {
   saveSeconds();
 }
 
-function setSecondsPreset(val) {
-  ssSeconds.value = val;
-  saveSeconds();
-}
-
 function saveSeconds() {
   bridge.call('setScreensaverConfig', JSON.stringify({ seconds: ssSeconds.value }));
   showToast(`屏保闲置时长已设为: ${ssSeconds.value} 秒`);
@@ -273,19 +237,9 @@ function saveSeconds() {
 
 function setPolicy(p) {
   ssPolicy.value = p;
-  ssHomeOnly.value = (p === 'home');
   bridge.call('setScreensaverConfig', JSON.stringify({ policy: p, home_only: p === 'home' }));
   const label = ssPolicyOptions.find(opt => opt.value === p)?.label || p;
   showToast(`屏保策略已设为: ${label}`);
-}
-
-function toggleHomeOnly() {
-  setPolicy(ssPolicy.value === 'home' ? 'all' : 'home');
-}
-
-function openUsageAccess() {
-  bridge.call('openUsageAccessSettings');
-  showToast('正在打开权限设置...');
 }
 
 function fetchScreensaverState() {
@@ -297,23 +251,16 @@ function fetchScreensaverState() {
       if (typeof cfg.seconds === 'number' && cfg.seconds >= ssMinSeconds) {
         ssSeconds.value = cfg.seconds;
       }
-      if (cfg.policy) {
-        ssPolicy.value = cfg.policy;
-      } else {
-        ssPolicy.value = cfg.home_only !== false ? 'home' : 'all';
-      }
-      ssHomeOnly.value = ssPolicy.value === 'home';
-      ssUsageAccess.value = !!cfg.usage_access;
-      ssChannel.value = cfg.channel || '未启动';
-      ssChannelAReady.value = !!cfg.channel_a_ready;
-      ssFailReason.value = cfg.fail_reason || '';
+      ssPolicy.value = cfg.policy || (cfg.home_only !== false ? 'home' : 'all');
     }
   } catch (e) {}
 }
 
 onMounted(() => {
   fetchScreensaverState();
-  ssTimer = setInterval(fetchScreensaverState, 3000);
+  // 屏保状态是同步跨端调用，本页自己的操作已经即时更新界面；
+  // 3 秒一次纯属空转，改成 15 秒兜一次（外部改配置也能在半分钟内显示出来）。
+  ssTimer = setInterval(fetchScreensaverState, 15000);
 });
 
 onUnmounted(() => {

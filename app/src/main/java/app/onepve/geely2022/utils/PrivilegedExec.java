@@ -301,21 +301,42 @@ public class PrivilegedExec {
             drain.setDaemon(true);
             drain.start();
 
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()), 1024)) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    sb.append(line).append("\n");
+            // 读 stdout 必须放在独立线程里：直接在调用线程 readLine 时，
+            // 命令只要不退出就永远等不到 EOF，后面那句 waitFor(超时) 根本没机会执行。
+            final StringBuilder sb = new StringBuilder();
+            Thread readerThread = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(proc.getInputStream()), 1024)) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            synchronized (sb) {
+                                sb.append(line).append("\n");
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
                 }
+            }, "SysShellStdoutReader");
+            readerThread.setDaemon(true);
+            readerThread.start();
+
+            try {
+                readerThread.join(SHELL_TIMEOUT_MS);
+            } catch (InterruptedException ignored) {
             }
-            // 硬超时：shell 命令挂死时绝不能把调用线程（可能是 UI / 轮询线程）一起拖死
-            if (!process.waitFor(SHELL_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            if (readerThread.isAlive()) {
                 process.destroyForcibly();
-                process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS);
                 AppLogger.w("电源与系统", "普通命令执行超时，已强制结束");
                 return null;
             }
-            return sb.toString().trim();
+            if (!process.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                process.destroyForcibly();
+                return null;
+            }
+            synchronized (sb) {
+                return sb.toString().trim();
+            }
         } catch (Exception e) {
             AppLogger.w("电源与系统", "普通命令执行失败: " + e.getMessage());
             return null;

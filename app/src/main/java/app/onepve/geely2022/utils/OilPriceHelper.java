@@ -60,16 +60,16 @@ public class OilPriceHelper {
      * 获取指定标号（92#/95#/98#/0#）当前收藏省份的油价单价
      */
     public static double getFavoriteOilPrice(Context context, String fuelType) {
-        if (context == null) return 7.55;
+        if (context == null) return 0.0;
         try {
             SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             String rawJson = sp.getString("key_oil_raw_json", null);
-            if (rawJson == null) return 7.55;
+            if (rawJson == null) return 0.0;
 
             JSONObject root = new JSONObject(rawJson);
             JSONObject regional = root.optJSONObject("regionalPrices");
             if (regional == null) regional = root.optJSONObject("prices");
-            if (regional == null) return 7.55;
+            if (regional == null) return 0.0;
 
             String favProv = getFavoriteProvince(context);
             JSONObject pObj = regional.optJSONObject(favProv);
@@ -80,17 +80,34 @@ public class OilPriceHelper {
 
             if (pObj != null) {
                 if (fuelType != null && fuelType.contains("95")) {
-                    return pObj.optDouble("p95", pObj.optDouble("95h", 8.05));
+                    return pObj.optDouble("p95", pObj.optDouble("95h", 0.0));
                 } else if (fuelType != null && fuelType.contains("98")) {
-                    return pObj.optDouble("p98", pObj.optDouble("98h", 9.25));
+                    return pObj.optDouble("p98", pObj.optDouble("98h", 0.0));
                 } else if (fuelType != null && (fuelType.contains("0#") || fuelType.contains("柴"))) {
-                    return pObj.optDouble("p0", pObj.optDouble("0h", 7.20));
+                    return pObj.optDouble("p0", pObj.optDouble("0h", 0.0));
                 } else {
-                    return pObj.optDouble("p92", pObj.optDouble("92h", 7.55));
+                    return pObj.optDouble("p92", pObj.optDouble("92h", 0.0));
                 }
             }
         } catch (Exception ignored) {}
-        return 7.55;
+        return 0.0;
+    }
+
+    /**
+     * 保证本地有当日油价：距上次成功同步不足 12 小时就直接用缓存，不重复联网。
+     * 记账金额依赖这份缓存，缓存过期时先拉一次，拉到之前宁可留空也不编价格。
+     */
+    public static void ensureFreshAsync(final Context context) {
+        if (context == null) return;
+        try {
+            SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            long last = sp.getLong(KEY_LAST_SYNC, 0L);
+            if (sp.getString("key_oil_raw_json", null) != null
+                    && System.currentTimeMillis() - last < 12L * 60L * 60L * 1000L) {
+                return;
+            }
+        } catch (Throwable ignored) {}
+        fetchOilPricesAsync(context, null);
     }
 
     /**

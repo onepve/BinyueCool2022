@@ -338,8 +338,8 @@ public class LogArchive {
         return clean;
     }
 
-    public static void desensitizeFile(File src, File dest) {
-        if (src == null || !src.exists()) return;
+    public static boolean desensitizeFile(File src, File dest) {
+        if (src == null || !src.exists()) return false;
         try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(src));
              java.io.BufferedWriter writer = new java.io.BufferedWriter(new java.io.FileWriter(dest))) {
             String line;
@@ -358,7 +358,13 @@ public class LogArchive {
                 writer.write(foldSummary);
                 writer.newLine();
             }
-        } catch (Exception ignored) {}
+            return dest != null && dest.exists() && dest.length() > 0;
+        } catch (Throwable t) {
+            // 脱敏失败绝不能假装成功：调用方据此保留原始日志并明确报错，
+            // 否则车会收到一个没有 all.log 的「成功」包，什么问题都查不出来。
+            AppLogger.w("日志归档", "脱敏写盘失败: " + t.getMessage());
+            return false;
+        }
     }
 
     public static String desensitizeText(String text) {
@@ -442,8 +448,14 @@ public class LogArchive {
             // 1.5 流式脱敏处理全量日志（100% 抹杀手机号、车架号、实时GPS经纬度与详细家庭地址、设备ID）
             if (listener != null) listener.onProgress(35, "正在执行多重隐私安全脱敏 (抹除手机号/车架号/GPS/地址)...");
             logFile = new File(tempDir, "all.log");
-            desensitizeFile(rawLogFile, logFile);
-            rawLogFile.delete(); // 立即物理粉碎原始未脱敏碎片
+            boolean desensitized = desensitizeFile(rawLogFile, logFile);
+            if (!desensitized || !logFile.exists() || logFile.length() == 0) {
+                // 原始日志留着让车主重试，绝不删；同时明确报失败，不上传半成品包
+                result.put("success", false);
+                result.put("message", "日志脱敏没成功，原始日志还在车机临时目录里，请再点一次重试");
+                return result;
+            }
+            rawLogFile.delete(); // 脱敏成功后才粉碎原始未脱敏碎片
 
             // 2.5 将最新纯内存守护日志一并脱敏归入 guard.log
             File guardFile = new File(tempDir, "guard.log");

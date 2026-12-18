@@ -1283,12 +1283,16 @@ public class FuelManager {
                 JSONObject r = records.getJSONObject(i);
                 double paid = r.optDouble("actual_paid", r.optDouble("amount", 0.0));
                 double coupon = r.optDouble("coupon", 0.0);
+                double declared = r.optDouble("total_amount", 0.0);
                 double l = r.optDouble("liters", 0.0);
                 long paidCents = Math.round(paid * 100.0);
                 long couponCents = Math.round(coupon * 100.0);
+                // 原价口径：满减单有 total_amount=实付+优惠；折扣单（如 8.5 折）没有 coupon，
+                // 全靠 total_amount 才看得出省了多少。两套算法都从这一个口径出数，避免折扣单恒为 0。
+                long originalCents = declared > 0 ? Math.round(declared * 100.0) : paidCents + couponCents;
                 totalPaidCents += paidCents;
-                totalSavedCents += couponCents;
-                totalOriginalCents += paidCents + couponCents;
+                totalOriginalCents += originalCents;
+                totalSavedCents += Math.max(0L, originalCents - paidCents);
                 totalLitersMl += Math.round(l * 1000.0);
                 if (r.optBoolean("is_full", false)) {
                     fullCount++;
@@ -1506,14 +1510,16 @@ public class FuelManager {
                 int c = mObj.optInt("count", 0) + 1;
                 double p = r.optDouble("actual_paid", r.optDouble("amount", 0.0));
                 double coup = r.optDouble("coupon", 0.0);
+                double declared = r.optDouble("total_amount", 0.0);
+                long originalOne = declared > 0 ? Math.round(declared * 100.0) : Math.round((p + coup) * 100.0);
                 double l = r.optDouble("liters", 0.0);
                 // 金额按分、升数按毫升整数累加，只在输出那一刻换算，避免长期浮点漂移
                 long paidCents = mObj.optLong("paid_cents", Math.round(mObj.optDouble("total_paid", 0.0) * 100.0))
                         + Math.round(p * 100.0);
                 long savedCents = mObj.optLong("saved_cents", Math.round(mObj.optDouble("total_saved", 0.0) * 100.0))
-                        + Math.round(coup * 100.0);
+                        + Math.max(0L, originalOne - Math.round(p * 100.0));
                 long originalCents = mObj.optLong("original_cents", Math.round(mObj.optDouble("total_original", 0.0) * 100.0))
-                        + Math.round((p + coup) * 100.0);
+                        + originalOne;
                 long litersMl = mObj.optLong("liters_ml", Math.round(mObj.optDouble("total_liters", 0.0) * 1000.0))
                         + Math.round(l * 1000.0);
 
