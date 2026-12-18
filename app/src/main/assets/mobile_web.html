@@ -294,6 +294,23 @@
                 <div id="upload-status" style="font-size:12.5px; color:#52525b; margin-top:8px; text-align:center; word-break:break-all; font-weight:600;"></div>
             </div>
 
+            <!-- 卡片 1.2: 推送外部下载链接 -->
+            <div class="card">
+                <div class="card-title">
+                    <span style="display:flex; align-items:center;"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>推送外部下载链接到车机</span>
+                </div>
+                <div class="card-desc">粘贴外部文件或 APK 直链，车机会自己下载：装包下完直接在车机上弹安装，其它文件存进车机 Download 目录。</div>
+                <div class="input-group" style="display:flex; gap: 10px; align-items:center;">
+                    <input type="text" id="push-url" placeholder="粘贴或输入下载直链 (https://...)" style="flex:1;" ondblclick="clearPushUrl()" ontouchend="handleUrlTouch(event)">
+                    <button class="btn btn-secondary" style="width:auto; height:44px; padding:0 14px; margin-top:0; font-size:13px; white-space:nowrap;" onclick="pastePushUrl()">
+                        <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>粘贴
+                    </button>
+                </div>
+                <button class="btn btn-secondary" onclick="pushUrl()">
+                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>推送到车机后台下载
+                </button>
+            </div>
+
             <!-- 卡片 1.3: 车机已存文件库 -->
             <div class="card">
                 <div class="card-title">
@@ -935,6 +952,59 @@
             }
         }
         loadCarFiles();
+
+        let lastUrlTap = 0;
+        function handleUrlTouch(e) {
+            const now = Date.now();
+            if (now - lastUrlTap < 350) {
+                clearPushUrl();
+            }
+            lastUrlTap = now;
+        }
+
+        function clearPushUrl() {
+            const input = document.getElementById('push-url');
+            if (input && input.value) {
+                input.value = '';
+                showMobileToast('🧹 输入框已清空');
+            }
+        }
+
+        async function pastePushUrl() {
+            const input = document.getElementById('push-url');
+            if (!input) return;
+            try {
+                if (navigator.clipboard && navigator.clipboard.readText) {
+                    const text = await navigator.clipboard.readText();
+                    if (text && text.trim()) {
+                        input.value = text.trim();
+                        showMobileToast('📋 已粘贴剪贴板内容');
+                        return;
+                    }
+                }
+                input.focus();
+                showMobileToast('💡 请长按输入框直接粘贴');
+            } catch (e) {
+                input.focus();
+                showMobileToast('💡 请长按输入框直接粘贴');
+            }
+        }
+
+        async function pushUrl() {
+            const url = document.getElementById('push-url').value.trim();
+            if (!url) { alert('请输入下载地址'); return; }
+            if (!/^https?:\/\//i.test(url)) { alert('只支持 http/https 开头的下载直链'); return; }
+            try {
+                const res = await fetch('/api/push_url', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ url: url }) });
+                const data = await res.json();
+                if (data && data.success) {
+                    showMobileToast(data.message || '已交给车机下载');
+                    document.getElementById('push-url').value = '';
+                } else {
+                    showMobileToast((data && data.message) ? data.message : '推送被车机拒绝');
+                }
+            } catch(e) { alert('推送失败: ' + e.message); }
+        }
 
         // ---- 清理下载目录 ----
         function cleanCarFiles() {

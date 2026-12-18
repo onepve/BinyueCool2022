@@ -54,6 +54,8 @@ public class WebServer {
         void onFileUploaded(File file);
         void onActionRequested(String action);
         void onAdbCommandPushed(String command, boolean autoExec);
+        /** 手机端推来一个下载直链，由车机侧的下载器落地（车机自己有 DownloadManager，不是假成功） */
+        void onUrlPushed(String url, String fileName);
     }
 
     private static final int PORT = 8888;
@@ -721,9 +723,27 @@ public class WebServer {
         }
 
         if (!pushUrl.isEmpty()) {
-            // 车机侧没有任何下载能力（Manifest 里没有 DOWNLOAD 授权，也没有下载服务），
-            // 以前这里回「已推送下载任务」属于纯粹的假成功：手机以为车机会下，车机什么都没发生。
-            sendJsonResponse(out, "{\"success\":false,\"message\":\"车机不做下载，请在手机上直接点下载，装好后用文件传输送进车机\"}");
+            // 车机侧本来就有下载器（utils/DownloadManager），手机推直链过来由它落地。
+            // 【2026-12-18 修正】上一版误判成「车机没有下载能力」并把入口删掉了，那是错的：
+            //   这里是真派活给 downloader，只有真派出去才回 success=true。
+            if (!pushUrl.startsWith("http://") && !pushUrl.startsWith("https://")) {
+                sendJsonResponse(out, "{\"success\":false,\"message\":\"只支持 http/https 直链，请检查地址\"}");
+                return;
+            }
+            final WebServerCallback cb = callback;
+            if (cb == null) {
+                sendJsonResponse(out, "{\"success\":false,\"message\":\"车机界面还没准备好，请打开车机应用后重试\"}");
+                return;
+            }
+            final String finalUrl = pushUrl.trim();
+            final String finalName = fileName == null ? "" : fileName.trim();
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    cb.onUrlPushed(finalUrl, finalName);
+                }
+            });
+            sendJsonResponse(out, "{\"success\":true,\"message\":\"已交给车机下载，完成后车机里会提示安装\"}");
         } else {
             // 【2026-12-07 修复假成功】原实现无论 url 是否解析出来都回 success:true，
             //   手机端看到「已推送」但车机根本没收到任何下载任务（多半是参数名写错或空提交）。

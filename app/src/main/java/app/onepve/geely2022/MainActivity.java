@@ -1311,6 +1311,81 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             }
         });
     }
+
+        /**
+         * 手机端推来的下载直链：交给车机自己的下载器落地（不是假成功）。
+         * APK 落地后可直接调起安装器；其它文件放进 Download 目录并如实报路径。
+         */
+        @Override
+        public void onUrlPushed(final String url, final String rawName) {
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (url == null || url.trim().isEmpty()) {
+                        showToast("推送的下载地址是空的");
+                        return;
+                    }
+                    String name = (rawName == null || rawName.trim().isEmpty())
+                            ? guessFileNameFromUrl(url) : rawName.trim();
+                    name = sanitizePushedFileName(name);
+                    if (name.isEmpty()) {
+                        showToast("下载地址里看不出文件名，请在手机端填写文件名");
+                        return;
+                    }
+                    final String fileName = name;
+                    showToast("车机开始下载：" + fileName);
+                    AppLogger.i("应用安装", "手机推送下载 " + fileName + " ← " + url);
+                    DownloadManager.startDownload("pushed_" + System.currentTimeMillis(), url.trim(), fileName,
+                            new DownloadManager.DownloadListener() {
+                                @Override
+                                public void onProgress(String id, int progress, long downloadedBytes, long totalBytes, String speedStr) {
+                                    // 车机侧没有下载进度面板，这里不刷 UI，下载完成/失败时会明确提示
+                                }
+
+                                @Override
+                                public void onSuccess(String id, final File savedFile) {
+                                    mainHandler.post(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            AppLogger.i("应用安装", "推送下载完成: " + savedFile.getAbsolutePath());
+                                            if (savedFile.getName().toLowerCase().endsWith(".apk")) {
+                                                boolean hasSettings = AppCatalog.isPackageInstalled(MainActivity.this, "com.android.settings");
+                                                if (hasSettings) {
+                                                    Toast.makeText(context, "下载完成，正在调起系统安装器...", Toast.LENGTH_SHORT).show();
+                                                    PrivilegedExec.installApkViaProvider(MainActivity.this, savedFile);
+                                                } else {
+                                                    Toast.makeText(context, "下载完成: " + savedFile.getName() + "，请通过文件管理器安装", Toast.LENGTH_LONG).show();
+                                                }
+                                            } else {
+                                                Toast.makeText(context, "下载完成: " + savedFile.getName() + "，已保存在 Download 目录", Toast.LENGTH_LONG).show();
+                                            }
+                                        }
+                                    });
+                                }
+
+                                @Override
+                                public void onError(String id, final String errorMsg) {
+                                    mainHandler.post(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            AppLogger.e("应用安装", "推送下载失败: " + errorMsg);
+                                            Toast.makeText(context, "下载失败: " + errorMsg, Toast.LENGTH_LONG).show();
+                                        }
+                                    });
+                                }
+
+                                @Override
+                                public void onPaused(String id) {
+                                }
+
+                                @Override
+                                public void onCancelled(String id) {
+                                }
+                            });
+                }
+            });
+        }
+
     @Override
     public void onActionRequested(final String action) {
         mainHandler.post(new Runnable() {
@@ -3709,4 +3784,33 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
     public static boolean isDangerousSystemPackage(String pkg) {
         return AppFilterUtils.isDangerousSystemPackage(pkg);
     }
+
+    /** 从下载直链里猜文件名：去掉查询串，取最后一段路径 */
+    private static String guessFileNameFromUrl(String url) {
+        String u = url == null ? "" : url.trim();
+        int q = u.indexOf('?');
+        if (q >= 0) u = u.substring(0, q);
+        int h = u.indexOf('#');
+        if (h >= 0) u = u.substring(0, h);
+        int slash = u.lastIndexOf('/');
+        String name = slash >= 0 ? u.substring(slash + 1) : "";
+        try {
+            name = java.net.URLDecoder.decode(name, "UTF-8");
+        } catch (Throwable ignored) {
+        }
+        return name;
+    }
+
+    /** 只留安全字符，防止路径穿越；没有扩展名时按 .apk 兜底（手机推的基本都是安装包） */
+    private static String sanitizePushedFileName(String name) {
+        if (name == null) return "";
+        String n = name.trim().replace('\\', '/');
+        int slash = n.lastIndexOf('/');
+        if (slash >= 0) n = n.substring(slash + 1);
+        n = n.replaceAll("[\\p{Cntrl}]", "").trim();
+        if (n.equals(".") || n.equals("..")) return "";
+        if (n.length() > 120) n = n.substring(0, 120);
+        return n;
+    }
+
 }

@@ -123,13 +123,33 @@ public class ThemePatcher {
     }
 
     public static byte[] getOrExtractPreviewBytes(Context context) {
-        File pilotThemeDir = new File(Environment.getExternalStorageDirectory(), "GeelyPilot/theme");
+        File pilotThemeDir = new File(Environment.getExternalStorageDirectory(), "BinyueCool2022/theme");
         if (!pilotThemeDir.exists()) {
             pilotThemeDir.mkdirs();
         }
         File cachedPreview = new File(pilotThemeDir, "preview1.png");
 
-        // 1. 优先读取持久缓存目录 /sdcard/GeelyPilot/theme/preview1.png
+        // 改名前的旧缓存目录：只读回退，读到就顺手搬进新目录，之后不再看它
+        if (!cachedPreview.exists()) {
+            File legacyPreview = new File(new File(Environment.getExternalStorageDirectory(), "GeelyPilot/theme"), "preview1.png");
+            if (legacyPreview.exists() && legacyPreview.length() > 0) {
+                try {
+                    java.io.FileInputStream lfis = new java.io.FileInputStream(legacyPreview);
+                    java.io.FileOutputStream lfos = new java.io.FileOutputStream(cachedPreview);
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = lfis.read(buf)) > 0) {
+                        lfos.write(buf, 0, n);
+                    }
+                    lfis.close();
+                    lfos.close();
+                } catch (Exception e) {
+                    AppLogger.w("屏保与主题", "旧预览图缓存搬家失败，按无缓存处理: " + e.getMessage());
+                }
+            }
+        }
+
+        // 1. 优先读取持久缓存目录 /sdcard/BinyueCool2022/theme/preview1.png
         // 必须连魔数一起验：历史版本写进来的缓存可能是被截断的坏图，直接打包会让车机主题中心解析失败
         if (cachedPreview.exists() && cachedPreview.length() > 1024 && hasPngMagic(cachedPreview)) {
             try (FileInputStream fis = new FileInputStream(cachedPreview)) {
