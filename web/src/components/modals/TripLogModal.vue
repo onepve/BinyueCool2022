@@ -3,27 +3,25 @@
     :show="!!store.modals.tripLog"
     title="行程日志"
     :badge="`共 ${trips.length} 条`"
-    maxWidthClass="max-w-[1020px]"
+    maxWidthClass="max-w-[1080px]"
+    bodyClass="p-6 space-y-4"
     @close="closeModal('tripLog')"
   >
     <div class="flex flex-col space-y-4">
-      <!-- 行程日志总开关：默认关，车主自己打开之后才记录 -->
-      <div class="flex items-center justify-between bg-car-item border-2 border-car-border rounded-2xl px-5 py-4">
-        <div class="flex flex-col space-y-1 min-w-0 pr-4">
-          <span class="text-[17.5px] font-black text-car-text">行程日志记录</span>
-          <span class="text-[13.5px] text-car-sub font-bold leading-relaxed">
-            <template v-if="enabled">
-              已开启：钥匙唤醒后自动建文件夹记录（含迎宾），点火转正，主驾开门标记结束，一直写到车机断电；只保留最近 5 条。
-            </template>
-            <template v-else>
-              现在是关闭状态，不记录、不占空间。打开后从此开始记录，钥匙唤醒就会自动记。
-            </template>
+      <!-- 行程日志总开关：默认关，车主自己打开之后才记录（一行搞定，不占竖向空间） -->
+      <div class="flex items-center justify-between bg-car-item border-2 border-car-border rounded-xl px-5 py-3">
+        <div class="flex items-center space-x-4 min-w-0">
+          <span class="text-[17px] font-black text-car-text shrink-0">行程日志记录</span>
+          <span class="text-[13.5px] text-car-sub font-bold truncate">
+            {{ enabled
+              ? '已开启：钥匙唤醒自动记（含迎宾）→ 点火转正 → 主驾开门标记结束 → 写到车机断电，只留最近 5 条'
+              : '关闭中：不记录、不占空间。打开后从此刻开始记，钥匙唤醒就会自动记' }}
           </span>
         </div>
         <button
           @click="toggleEnabled"
           :disabled="toggling"
-          class="min-h-[54px] px-7 rounded-xl border-2 font-black text-[16.5px] shadow-sm shrink-0 cursor-pointer"
+          class="min-h-[48px] px-6 rounded-xl border-2 font-black text-[15.5px] shadow-sm shrink-0 ml-4 cursor-pointer"
           :class="enabled
             ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
             : 'bg-car-card border-car-border text-car-sub hover:border-car-border-light'"
@@ -32,47 +30,48 @@
         </button>
       </div>
 
-      <div v-if="loading" class="py-10 text-center text-[17px] font-black text-car-sub">正在读取行程…</div>
+      <div v-if="loading" class="py-8 text-center text-[16.5px] font-black text-car-sub">正在读取行程…</div>
 
-      <div v-else-if="trips.length === 0" class="py-10 text-center text-[17px] font-black text-car-sub">
+      <div v-else-if="trips.length === 0" class="py-8 text-center text-[16.5px] font-black text-car-sub">
         {{ enabled ? '还没有行程日志。钥匙唤醒后助手会自动开始记录。' : '行程日志现在是关闭状态，所以还没有记录。' }}
       </div>
 
-      <div v-else class="flex flex-col space-y-3">
+      <!-- 最多 5 条，两列铺开一屏放完，不需要上下拖动 -->
+      <div v-else class="grid gap-3" :class="trips.length === 1 ? 'grid-cols-1' : 'grid-cols-2'">
         <div
           v-for="t in trips"
           :key="t.name"
-          class="bg-car-card border-2 border-car-border rounded-2xl px-5 py-4 flex items-center justify-between"
+          class="bg-car-card border-2 border-car-border rounded-xl px-4 py-3 flex items-center justify-between"
         >
-          <div class="flex flex-col space-y-1.5 min-w-0">
-            <div class="flex items-center space-x-3">
-              <span class="text-[18.5px] font-black text-car-text truncate">{{ timeRange(t) }}</span>
+          <div class="flex flex-col space-y-1 min-w-0">
+            <div class="flex items-center space-x-2">
+              <span class="text-[16.5px] font-black text-car-text whitespace-nowrap">{{ timeRange(t) }}</span>
               <span
-                class="text-[13px] px-2.5 py-1 rounded-full border font-black whitespace-nowrap"
+                class="text-[12px] px-2 py-0.5 rounded-full border font-black whitespace-nowrap"
                 :class="stateClass(t)"
               >{{ t.stateText }}</span>
             </div>
-            <div class="text-[14.5px] text-car-sub font-bold">
+            <div class="text-[13.5px] text-car-sub font-bold truncate">
               {{ t.durationText }} · {{ t.sizeText }} · {{ t.parts }} 段
-              <span v-if="t.zipExists" class="text-emerald-400"> · 已有压缩包</span>
+              <span v-if="t.zipExists" class="text-emerald-400"> · 已打包</span>
             </div>
           </div>
 
-          <div class="flex items-center space-x-3 shrink-0 ml-5">
+          <div class="flex items-center space-x-2 shrink-0 ml-3">
             <button
               @click="askZip(t)"
               :disabled="t.running || zipping"
-              class="min-h-[52px] px-6 rounded-xl border-2 font-black text-[15.5px] flex items-center shadow-sm"
+              class="min-h-[46px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm"
               :class="(t.running || zipping)
                 ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
-                : 'bg-car-item border-car-accent text-car-accent hover:border-car-accent cursor-pointer'"
+                : 'bg-car-item border-car-accent text-car-accent cursor-pointer'"
             >
               压缩
             </button>
             <button
               @click="askDelete(t)"
               :disabled="t.running || zipping"
-              class="min-h-[52px] px-6 rounded-xl border-2 font-black text-[15.5px] flex items-center shadow-sm"
+              class="min-h-[46px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm"
               :class="(t.running || zipping)
                 ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
                 : 'bg-car-item border-car-border text-car-text hover:text-rose-400 hover:border-rose-500 cursor-pointer'"
@@ -83,27 +82,27 @@
         </div>
       </div>
 
-      <div v-if="zipping" class="bg-car-item border-2 border-car-accent rounded-2xl px-5 py-4">
-        <div class="flex items-center justify-between mb-2">
-          <span class="text-[15.5px] font-black text-car-accent">正在打包：{{ zipName }}</span>
-          <span class="text-[15px] font-black text-car-sub">{{ zipPercent }}%</span>
+      <!-- 打包进度：单行 + 细条，出现时也不把列表顶出屏幕 -->
+      <div v-if="zipping" class="bg-car-item border-2 border-car-accent rounded-xl px-4 py-2.5">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[14px] font-black text-car-accent truncate">正在打包：{{ zipName }}</span>
+          <span class="text-[14px] font-black text-car-sub shrink-0 ml-3">{{ zipPercent }}%</span>
         </div>
-        <div class="h-2.5 w-full bg-car-border rounded-full overflow-hidden">
+        <div class="h-1.5 w-full bg-car-border rounded-full overflow-hidden">
           <div class="h-full bg-car-accent" :style="{ width: zipPercent + '%' }"></div>
         </div>
-        <div class="mt-2 text-[13.5px] text-car-sub font-bold">{{ zipMessage }}</div>
       </div>
     </div>
 
     <template #footer>
       <div class="flex items-center justify-between w-full">
-        <div class="text-[14px] text-car-sub font-bold">
+        <div class="text-[13.5px] text-car-sub font-bold">
           压缩包放在 Download 根目录，手机扫快传二维码下载后发给助手分析。
         </div>
         <button
           @click="refresh"
           :disabled="loading || zipping"
-          class="min-h-[50px] px-6 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15.5px] cursor-pointer shadow-sm mr-4"
+          class="min-h-[48px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm mr-4"
         >
           刷新列表
         </button>
