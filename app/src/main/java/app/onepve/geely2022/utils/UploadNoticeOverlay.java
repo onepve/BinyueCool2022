@@ -163,7 +163,7 @@ public final class UploadNoticeOverlay {
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
-        lp.y = Math.round((dm.density > 0 ? 16f : 16f) * dm.density);
+        lp.y = Math.round(16f * (dm.density > 0 ? dm.density : 1f));
 
         int[] candidateTypes;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

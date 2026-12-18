@@ -101,16 +101,6 @@ final class VoiceArbiter {
     private long generation = 0L;           // 单调递增代数
 
     static final long P2_TTL_MS = 5000L;
-    static final long DEQUEUE_GAP_MS = 150L; // 出队自然间隔
-    static final long PREPARE_TIMEOUT_MS = 6000L;
-
-    VoiceArbiter(Engine engine, Environment environment, Clock clock, Listener listener) {
-        this.engine = engine;
-        this.environment = environment;
-        this.clock = clock;
-        this.listener = listener;
-    }
-
     // ---------------- 状态查询 (仅测试/诊断用) ----------------
 
     synchronized boolean isBusy() {

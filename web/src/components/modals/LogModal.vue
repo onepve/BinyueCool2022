@@ -455,7 +455,6 @@ import StatusDot from '../StatusDot.vue';
 import { store, bridge, closeModal, showToast, openModal } from '../../store';
 
 const logContent = ref('正在加载运行日志...');
-const logInfo = ref({ path: '/sdcard/Download/geely2022.log', size: '0 KB' });
 const logContainer = ref(null);
 const autoScroll = ref(true);
 let pollTimer = null;
@@ -522,13 +521,6 @@ function toggleModule(key) {
 }
 
 function fetchLogs(isManual = false) {
-  try {
-    const rawInfo = bridge.call('getLogInfo');
-    if (rawInfo) {
-      logInfo.value = typeof rawInfo === 'string' ? JSON.parse(rawInfo) : rawInfo;
-    }
-  } catch (e) {}
-
   try {
     const logs = bridge.call('getRecentLogs', 300);
     let next = '';
@@ -905,7 +897,7 @@ onUnmounted(() => {
 function clearLogs() {
   openModal('confirm', {
     title: '清空运行日志',
-    desc: '即将彻底清空 /sdcard/Download/geely2022.log 当前全部日志记录。清空后不影响后续新日志写入。是否确认清空？',
+    desc: '即将清空车机内存里保留的最近日志（约 500 行），清空后不影响后续新日志写入。是否确认清空？',
     isDanger: false,
     onConfirm: () => {
       bridge.call('clearRunLog');

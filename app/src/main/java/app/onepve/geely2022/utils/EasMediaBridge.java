@@ -150,16 +150,6 @@ public class EasMediaBridge {
         return MEDIA_MODE_TAKEOVER.equals(getMediaMode(ctx));
     }
 
-    /** 写入蓝牙接管模式（前端按钮调用） */
-    public static void setMediaMode(Context ctx, String mode) {
-        try {
-            SharedPreferences sp = PrefUtils.getAppPreferences(ctx);
-            if (sp == null) return;
-            String v = MEDIA_MODE_FACTORY.equals(mode) ? MEDIA_MODE_FACTORY : MEDIA_MODE_TAKEOVER;
-            sp.edit().putString(PREF_MEDIA_MODE, v).commit();
-        } catch (Throwable ignored) {}
-    }
-
     public static EasMediaBridge getInstance(Context context) {
         if (sInstance == null) {
             synchronized (EasMediaBridge.class) {

@@ -41,7 +41,6 @@
 
     <!-- 7 大 M3 车规级二级模态弹窗 -->
     <AboutModal />
-    <RewardModal />
     <DeepToolsModal />
     <QrCodeModal />
     <BlogGuideModal />
@@ -163,7 +162,6 @@ watch(() => store.currentNav, (nav) => {
 
 // 7 大 M3 二级模态弹窗组件
 import AboutModal from './components/modals/AboutModal.vue';
-import RewardModal from './components/modals/RewardModal.vue';
 import DeepToolsModal from './components/modals/DeepToolsModal.vue';
 import QrCodeModal from './components/modals/QrCodeModal.vue';
 import BlogGuideModal from './components/modals/BlogGuideModal.vue';

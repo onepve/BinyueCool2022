@@ -226,7 +226,6 @@ export const store = reactive({
     rabbitInstall: null,
     confirm: null,
     update: false,
-    reward: false,
     welcomeDonate: false,
     log: false,
     appSelect: null,

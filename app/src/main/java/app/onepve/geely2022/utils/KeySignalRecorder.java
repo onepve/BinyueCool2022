@@ -180,27 +180,6 @@ public class KeySignalRecorder {
         return lastDoorFrameRaw;
     }
 
-    /**
-     * 通道心跳：每 60 秒由服务调用一次，把当时的吞吐与丢行情况记一条到 CH_CHANNEL。
-     * 车主这次遇到的正是「通道没断，但信号整段消失」，只有这种心跳才查得出「丢行」。
-     */
-    public static void recordChannelHeartbeat() {
-        long read = linesRead, matched = linesMatched, dropped = linesDropped, gaps = chunkGaps;
-        long silence = getDoorFrameSilenceMs();
-        StringBuilder sb = new StringBuilder(160);
-        sb.append("读到").append(read).append("行 命中").append(matched).append(" 丢").append(dropped);
-        if (read > 0) {
-            sb.append(" 命中率").append(String.format(java.util.Locale.US, "%.1f", matched * 100.0 / read)).append('%');
-        }
-        sb.append(" 空档").append(gaps).append("次");
-        if (silence < 0) {
-            sb.append(" 车门帧=未收到");
-        } else {
-            sb.append(" 车门帧=").append(lastDoorFrameCount).append("帧/距今").append(silence / 1000L).append("秒");
-        }
-        record(CH_CHANNEL, sb.toString());
-    }
-
     /** 通道事件（建立/断开/兜底接管/兜底收回/静默超时）统一从这里记 */
     public static void recordChannelEvent(String event) {
         if (event == null || event.length() == 0) return;

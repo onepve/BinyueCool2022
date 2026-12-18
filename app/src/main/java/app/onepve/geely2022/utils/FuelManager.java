@@ -1550,10 +1550,6 @@ public class FuelManager {
         return monthlyList;
     }
 
-    public static JSONArray calculateMonthlyStats(JSONArray records) {
-        return calculateMonthlyStats(null, records);
-    }
-
     /**
      * 跨年自动归纳压缩：
      * 自动扫描并提取非当年的往年明细流水，将其卷叠压实为年度历史归档 (写入 fuel_config.json 的 yearly_archives)，
