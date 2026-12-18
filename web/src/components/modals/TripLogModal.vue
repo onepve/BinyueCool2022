@@ -21,7 +21,7 @@
         <button
           @click="toggleEnabled"
           :disabled="toggling"
-          class="min-h-[48px] px-6 rounded-xl border-2 font-black text-[15.5px] shadow-sm shrink-0 ml-4 cursor-pointer"
+          class="min-h-[50px] px-6 rounded-xl border-2 font-black text-[15.5px] shadow-sm shrink-0 ml-4 cursor-pointer"
           :class="enabled
             ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
             : 'bg-car-card border-car-border text-car-sub hover:border-car-border-light'"
@@ -61,7 +61,7 @@
             <button
               @click="askZip(t)"
               :disabled="t.running || zipping"
-              class="min-h-[46px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm"
+              class="min-h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm"
               :class="(t.running || zipping)
                 ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
                 : 'bg-car-item border-car-accent text-car-accent cursor-pointer'"
@@ -71,7 +71,7 @@
             <button
               @click="askDelete(t)"
               :disabled="t.running || zipping"
-              class="min-h-[46px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm"
+              class="min-h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm"
               :class="(t.running || zipping)
                 ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
                 : 'bg-car-item border-car-border text-car-text hover:text-rose-400 hover:border-rose-500 cursor-pointer'"
@@ -102,7 +102,7 @@
         <button
           @click="refresh"
           :disabled="loading || zipping"
-          class="min-h-[48px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm mr-4"
+          class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm mr-4"
         >
           刷新列表
         </button>
