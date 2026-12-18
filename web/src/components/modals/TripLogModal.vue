@@ -13,9 +13,7 @@
         <div class="flex items-center space-x-4 min-w-0">
           <span class="text-[17px] font-black text-car-text shrink-0">行程日志记录</span>
           <span class="text-[13.5px] text-car-sub font-bold truncate">
-            {{ enabled
-              ? '已开启：钥匙唤醒自动记（含迎宾）→ 点火转正 → 主驾开门标记结束 → 写到车机断电，只留最近 5 条'
-              : '关闭中：不记录、不占空间。打开后从此刻开始记，钥匙唤醒就会自动记' }}
+            {{ stateText }}
           </span>
         </div>
         <button
@@ -112,7 +110,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue';
+import { ref, computed, watch } from 'vue';
 import ModalWrapper from './ModalWrapper.vue';
 import { store, bridge, closeModal, showToast, openModal } from '../../store';
 
@@ -145,29 +143,41 @@ function refresh() {
   }
 }
 
+// 开关只管「行程开始那一刻」，拨动不打断当前这一条；因此界面上要说清现在到底在记什么
+const recording = ref(false);
+const ignited = ref(false);
+
+const stateText = computed(() => {
+  if (enabled.value && recording.value) {
+    return ignited.value
+      ? '已开启 · 正在记这一条（已点火，算正式行程）：熄火+开主驾门标记完成，记到车机断电'
+      : '已开启 · 正在记这一条（还没点火，点火后转正式行程）';
+  }
+  if (enabled.value) {
+    return '已开启 · 本条已结束，下次上车点火时开始记新的一条';
+  }
+  if (recording.value) {
+    return '已关闭 · 这一条还在记，记到它自己结束为止（下一条行程起不再记）';
+  }
+  return '关闭中：不记录、不占空间。打开后从下一趟行程开始记';
+});
+
 function loadState() {
   try {
     const st = JSON.parse(bridge.call('getTripLogEnabled') || '{}');
     enabled.value = !!st.enabled;
+    recording.value = !!st.recording;
+    ignited.value = !!st.ignited;
   } catch (e) {
     enabled.value = false;
+    recording.value = false;
+    ignited.value = false;
   }
 }
 
 function toggleEnabled() {
   if (toggling.value) return;
-  if (enabled.value) {
-    openModal('confirm', {
-      title: '关闭行程日志记录',
-      desc: '关闭后立刻停止记录：当前这趟行程就地收尾保存（如果一直没点火，则整段丢弃不占空间），之后钥匙唤醒也不再自动记录。',
-      tip: '已经保存的行程不会被删，仍然可以压缩或删除。',
-      isDanger: true,
-      confirmText: '确认关闭',
-      onConfirm: () => applyEnabled(false)
-    });
-    return;
-  }
-  applyEnabled(true);
+  applyEnabled(!enabled.value);
 }
 
 function applyEnabled(next) {
@@ -175,7 +185,9 @@ function applyEnabled(next) {
   try {
     const st = JSON.parse(bridge.call('setTripLogEnabled', next) || '{}');
     enabled.value = !!st.enabled;
-    showToast(enabled.value ? '✓ 行程日志已开启，从此开始记录' : '行程日志已关闭', enabled.value ? 'success' : 'info');
+    recording.value = !!st.recording;
+    ignited.value = !!st.ignited;
+    showToast(st.toast || (enabled.value ? '行程日志已打开' : '行程日志已关闭'), enabled.value ? 'success' : 'info');
   } catch (e) {
     showToast('切换失败，请重试', 'error');
   } finally {

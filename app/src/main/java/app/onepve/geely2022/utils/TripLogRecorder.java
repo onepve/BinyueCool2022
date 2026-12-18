@@ -179,8 +179,9 @@ public final class TripLogRecorder {
     }
 
     /**
-     * 车主在「行程」弹窗里拨开关：
-     * 打开＝立刻从现在开始记；关闭＝当前这趟就地收尾，之后不再写。
+     * 车主在「行程」弹窗里拨开关（1.0.80 改）：拨动只改偏好，不掐断、不重开当前这条。
+     * 「开」在行程开始那一刻才生效（钥匙唤醒建预行程 / 点火时补建预行程），
+     * 「关」在当前这条自然收尾（下车断电）后才生效，下一条行程起不再记。
      */
     public static synchronized String setEnabled(boolean on) {
         try {
@@ -192,28 +193,43 @@ public final class TripLogRecorder {
             }
         } catch (Throwable ignored) {
         }
+        boolean active = !closed && tripDir != null;
+        String tip;
         if (on) {
-            if (closed) {
-                startPreTrip(null);
-                AppLogger.diag(MODULE, "行程日志已手动开启（从此刻开始记录）");
-            }
+            tip = active
+                    ? "已打开：下一条行程开始后生效，本条照常记完"
+                    : "已打开：下次上车点火时开始记录";
+        } else if (!active) {
+            tip = "已关闭：以后不再记录行程";
+        } else if (!ignited) {
+            tip = "已关闭：本条还没点火，结束时会当作空跑丢掉；下一条行程起不再记录";
         } else {
-            if (!closed) {
-                shutdown("车主关闭行程日志");
-                AppLogger.diag(MODULE, "行程日志已手动关闭，当前这趟就地收尾");
-            }
+            tip = "已关闭：本条照常记完，下一条行程起不再记录";
         }
-        return enabledStateJson();
+        AppLogger.diag(MODULE, "行程日志开关拨到「" + (on ? "开" : "关") + "」：" + tip);
+        JSONObject o = stateObject();
+        try {
+            o.put("toast", tip);
+        } catch (Throwable ignored) {
+        }
+        return o.toString();
     }
 
     public static String enabledStateJson() {
+        return stateObject().toString();
+    }
+
+    /** 开关状态 + 当前这条的真实处境，界面按这个显示「已开启·正在记录 / 已开启·等下次点火 / 已关闭·本条还在记」。 */
+    private static JSONObject stateObject() {
         JSONObject o = new JSONObject();
         try {
             o.put("enabled", isEnabled());
             o.put("recording", !closed && tripDir != null);
+            o.put("ignited", !closed && tripDir != null && ignited);
+            o.put("pretrip", !closed && tripDir != null && !ignited);
         } catch (Throwable ignored) {
         }
-        return o.toString();
+        return o;
     }
 
     // ==========================================================================
@@ -478,6 +494,10 @@ public final class TripLogRecorder {
 
     /** 点火（怠速/行驶）＝预行程转正；上一段已结束的则另开新行程。 */
     public static synchronized void markIgnition(String reason) {
+        // 开关在「行程开始」这一刻才生效：车主上车拨了开、之前又没在记，点火就把预行程补起来
+        if (tripDir == null && isEnabled()) {
+            startPreTrip(null);
+        }
         if (tripDir == null || closed) {
             return;
         }
