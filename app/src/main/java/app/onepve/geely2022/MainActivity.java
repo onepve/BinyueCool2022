@@ -999,7 +999,8 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     obj.put("dynamicCode", RuntimeEnv.calculateDynamicCode());
                     android.content.SharedPreferences prefsLock = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
                     boolean whitelistPermanentLock = prefsLock.getBoolean("whitelist_permanent_lock", false);
-                    isWhitelistEnabled = whitelistPermanentLock || SystemGuard.isApkVerifyWhitelistEnabled();
+                    // 只报系统属性的真实状态：常开只是车主的意愿，写不进去就得如实显示"未放行"
+                    isWhitelistEnabled = SystemGuard.isApkVerifyWhitelistEnabled();
                     obj.put("whitelist", isWhitelistEnabled);
                     obj.put("whitelist_permanent_lock", whitelistPermanentLock);
                     String currentVer = "1.3.8";
@@ -1538,18 +1539,46 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                             } else if (cmd.startsWith("adb ")) {
                                 cmd = cmd.substring("adb ".length()).trim();
                             }
-                            if (!cmd.isEmpty()) {
-                                try {
-                                    PrivilegedExec.executeStrictPrivileged(MainActivity.this, cmd, 2);
-                                } catch (Throwable ignored) {
-                                }
+                            if (cmd.isEmpty()) {
+                                AppLogger.action("电源与系统", "收到手机推送的终端指令", false, "指令为空，未执行");
+                                mainHandler.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        Toast.makeText(MainActivity.this, "手机推送的指令是空的，没有执行", Toast.LENGTH_SHORT).show();
+                                    }
+                                });
+                                return;
                             }
+                            // 等命令真跑完再回报，不能一下发就弹「已执行」
+                            String out = null;
+                            boolean ok = false;
+                            try {
+                                out = PrivilegedExec.executeStrictPrivileged(MainActivity.this, cmd, 5);
+                                ok = out != null;
+                            } catch (Throwable t) {
+                                out = t.getMessage();
+                            }
+                            String brief = out == null ? "" : out.replace("\n", " ").trim();
+                            if (brief.length() > 60) brief = brief.substring(0, 60) + "…";
+                            final boolean fOk = ok;
+                            final String fBrief = brief;
+                            AppLogger.action("电源与系统", "收到手机推送的终端指令", fOk,
+                                    fOk ? "已执行：" + fBrief : "执行失败：" + fBrief);
+                            mainHandler.post(new Runnable() {
+                                @Override
+                                public void run() {
+                                    Toast.makeText(MainActivity.this,
+                                            fOk ? "手机推送的指令已执行" + (fBrief.isEmpty() ? "" : "：" + fBrief)
+                                                : "手机推送的指令执行失败" + (fBrief.isEmpty() ? "" : "：" + fBrief),
+                                            Toast.LENGTH_LONG).show();
+                                }
+                            });
                         }
                     }).start();
+                } else {
+                    AppLogger.action("电源与系统", "收到手机推送的终端指令", false, "未开启自动执行");
+                    Toast.makeText(MainActivity.this, "已收到指令，但未开启自动执行", Toast.LENGTH_SHORT).show();
                 }
-                AppLogger.action("电源与系统", "收到手机推送的终端指令", true, autoExec ? "已自动执行" : "未开启自动执行");
-                String tip = autoExec ? "已执行手机推送的指令" : "已收到指令，但未开启自动执行";
-                Toast.makeText(MainActivity.this, tip, Toast.LENGTH_SHORT).show();
             }
         });
     }
@@ -2964,13 +2993,13 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         @JavascriptInterface
         public boolean setWhitelistPermanentLock(final boolean enabled) {
             android.content.SharedPreferences prefs = context.getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
-            prefs.edit().putBoolean("whitelist_permanent_lock", enabled).apply();
+            boolean persisted = prefs.edit().putBoolean("whitelist_permanent_lock", enabled).commit();
             if (enabled) {
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
-                        SystemGuard.enableApkVerifyWhitelist(context);
-                        isWhitelistEnabled = true;
+                        // 真实结果说了算：写不进去就保持未放行，界面也照实显示
+                        isWhitelistEnabled = SystemGuard.enableApkVerifyWhitelist(context);
                         mainHandler.post(new Runnable() {
                             @Override
                             public void run() {
@@ -2982,7 +3011,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             } else {
                 pushDeviceInfoToWeb();
             }
-            return enabled;
+            return persisted;
         }
         @JavascriptInterface
         public void enableWhitelistOnly() {
@@ -3002,9 +3031,10 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     new Thread(new Runnable() {
                         @Override
                         public void run() {
-                            SystemGuard.enableApkVerifyWhitelist(context);
-                            isWhitelistEnabled = true;
-                            showToast("车机安装白名单已放行 (sys.jsbd.apk_verify = 1)");
+                            boolean ok = SystemGuard.enableApkVerifyWhitelist(context);
+                            isWhitelistEnabled = ok;
+                            showToast(ok ? "车机安装白名单已放行 (sys.jsbd.apk_verify = 1)"
+                                    : "白名单放行没成功：系统没有接受设置，请确认 ADB 授权通道是开着的再试");
                             pushDeviceInfoToWeb();
                         }
                     }).start();
@@ -3069,7 +3099,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                     freedBytes += (file.isFile() ? file.length() : getDirSizeBytes(file));
                                     if (deleteRecursiveInternal(file)) deletedFiles++;
                                 } else if (mode == 2) {
-                                    // 模式 2：智能安全清理 (避开非空目录与音频素材)
+                                    // 模式 2：智能清理 —— 只删安装包（*.apk / *.apk.1），
+                                    //   文件夹、行程日志导出、台账备份、照片、音频一律不动。
+                                    //   根层文件不再无过滤直删（下载盘现在有车主的真实资料）。
                                     if (file.isDirectory()) {
                                         File[] sub = file.listFiles();
                                         if (sub == null || sub.length == 0) {
@@ -3080,19 +3112,19 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                                 continue; // 保护
                                             }
                                             for (File sf : sub) {
-                                                if (sf.isFile() && (sf.getName().endsWith(".apk") || sf.getName().endsWith(".zip") || sf.getName().endsWith(".tmp"))) {
+                                                if (sf.isFile() && isApkPackage(sf)) {
                                                     freedBytes += sf.length();
                                                     if (sf.delete()) deletedFiles++;
                                                 }
                                             }
                                         }
-                                    } else if (file.isFile()) {
+                                    } else if (file.isFile() && isApkPackage(file)) {
                                         freedBytes += file.length();
                                         if (file.delete()) deletedFiles++;
                                     }
                                 } else if (mode == 3) {
-                                    // 模式 3：仅清理散落普通文件 (保留全部文件夹)
-                                    if (file.isFile()) {
+                                    // 模式 3：仅清理 Download 根目录散落的安装包 (保留全部文件夹)
+                                    if (file.isFile() && isApkPackage(file)) {
                                         freedBytes += file.length();
                                         if (file.delete()) deletedFiles++;
                                     }
@@ -3618,6 +3650,16 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 }
             }).start();
         }
+        /**
+         * 只认安装包：*.apk 以及手机快传留下的一半 *.apk.1。
+         * 清理逻辑一律走这里，避免把台帐备份、行程日志导出、照片、音频当成垃圾删掉。
+         */
+        private boolean isApkPackage(File f) {
+            if (f == null) return false;
+            String n = f.getName().toLowerCase(Locale.ROOT);
+            return n.endsWith(".apk") || n.endsWith(".apk.1");
+        }
+
         private long getDirSizeBytes(File dir) {
             long size = 0;
             File[] files = dir.listFiles();

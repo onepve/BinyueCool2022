@@ -442,6 +442,12 @@ public class FuelManager {
                 root.put("exported_at", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()));
 
                 JSONObject config = getConfig(context);
+                // 台账坏了就不能导出：getRecords 会退回空数组，写出去的备份会把云端/本地好账盖成 0 条
+                if (isRecordsCorrupted()) {
+                    ret.put("ok", false);
+                    ret.put("msg", "加油台账文件已损坏，已停止导出。请先在台帐页恢复历史备份，避免用空表覆盖已有备份");
+                    return ret.toString();
+                }
                 JSONArray records = getRecords(context);
                 // 归档与校准基底都在 config 里，一并带走才算完整家底
                 root.put("config", config != null ? config : new JSONObject());
@@ -1842,6 +1848,8 @@ public class FuelManager {
 
             root.put("config", config);
             root.put("records", records);
+            // 台账损坏时页面要能看出来，不能只显示一张空表
+            root.put("records_corrupted", isRecordsCorrupted());
             root.put("stats", stats);
             root.put("monthly_stats", calculateMonthlyStats(context, records));
             root.put("current_year", currentYear);

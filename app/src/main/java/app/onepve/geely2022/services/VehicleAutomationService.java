@@ -1177,6 +1177,9 @@ public class VehicleAutomationService extends Service {
             Pattern.compile("(?:DirveMode|DriveMode)\\s*=\\s*(\\d+)");
     private static final Pattern P_COMFORT_DRIVE_MODE =
             Pattern.compile("DM_FUNC_DRIVE_MODE_SELECT\\s+value\\s*=\\s*(\\d+)");
+    /** 单门状态容灾：只取字段名后面的 0/1，不参与整行模糊匹配（时间戳里也有 ":1"）。 */
+    private static final Pattern P_DOOR_STS_VAL =
+            Pattern.compile("_DOOR_STS\\s*[:=]?\\s*([01])\\b");
     // 【2026-12-07】电源真源正则：ECarXPowerManagerService 的 MSG_EVENT_CARKEY / MSG_EVENT_ENGINE。
     // 逐字锚定字段名与等号，避免老 KEY_STATE 兜底正则把英文字母当十六进制数字的缺陷。
     private static final Pattern P_CAN_KEY =
@@ -1862,8 +1865,7 @@ public class VehicleAutomationService extends Service {
             // 主通道要抄全量日志，CPU 被抢占时会滞后上秒，滞后处理的旧帧会把挡位倒灌回上一个挡
             // （先报 D，再被滞后的旧 N 帧改回空挡）。只在「快速通道 10 秒内确实收到过挡位帧」时让路，
             // 标签改名或进程被杀即自动回落到本通道，行为与改造前完全一致。
-            if (Thread.currentThread() != gearFastThread && line.contains("ecarx_avm_state")
-                    && isGearFastChannelFresh()) {
+            if (Thread.currentThread() != gearFastThread && isGearFastChannelFresh()) {
                 return;
             }
             try {
@@ -1944,7 +1946,9 @@ public class VehicleAutomationService extends Service {
 
                     // 过滤机制：0x00 代表 MCU 刚启动通信通道未对齐的瞬态无效占位帧，绝对忽略！
                     // 正常四门全关为 0x55，各门开为 0x54/0x51/0x45 等，绝不可把 0x00 当成四门全开！
-                    if (b6 == 0x00 && b7 == 0x00) return;
+                    // 单独判 b6：b6=0x00 会让四门全部解成"开"，只要它出现就整帧丢弃，
+                    // 不能要求 b7 也同时为 0（实测有 b6=00、b7=01 的中间态）。
+                    if (b6 == 0x00) return;
 
                     // b6 解析四门:
                     // bit0-1: FL主驾 (00b=开, 01b=关)
@@ -2000,7 +2004,11 @@ public class VehicleAutomationService extends Service {
 
         // 4.2 解析原厂 MCU/CAN 独立单门状态容灾 (MCULog:FL_DOOR_STS Open / Close 等)
         if (line.contains("_DOOR_STS") && (line.contains("MCULog") || line.contains("ECARX@ECP"))) {
-            boolean isOpen = line.contains("Open") || line.contains(":1") || line.contains("=1");
+            // 只认这个字段自己的值。整行 contains(":1") 会被日志时间戳（如 12:19:33）命中，
+            // 把 Close 判成开门，故先剥掉时间戳前缀，再按「字段名 + 分隔符 + 0/1」取值。
+            Boolean sts = extractDoorStsValue(line);
+            if (sts == null) return;
+            boolean isOpen = sts;
             int val = isOpen ? 1 : 0;
             SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
 
@@ -2156,6 +2164,20 @@ public class VehicleAutomationService extends Service {
                 }
             } catch (Exception ignored) {}
         }
+    }
+
+    /**
+     * 从一行 MCU/ECP 日志里取出 *_DOOR_STS 字段自己的状态值。
+     * 先按「字段名 + 可选分隔符 + 0/1」取值，再退回 Open/Close 关键字；
+     * 两者都没有就返回 null，由调用方整行丢弃——宁可少判一帧，也不把关着门报成开门。
+     */
+    private Boolean extractDoorStsValue(String line) {
+        if (line == null) return null;
+        Matcher m = P_DOOR_STS_VAL.matcher(line);
+        if (m.find()) return "1".equals(m.group(1));
+        if (line.contains("Open")) return Boolean.TRUE;
+        if (line.contains("Close") || line.contains("Closed")) return Boolean.FALSE;
+        return null;
     }
 
     /**
@@ -3226,7 +3248,12 @@ public class VehicleAutomationService extends Service {
             record.put("fuel_before", Math.round(parkedBaselineOil * 10.0) / 10.0);
             record.put("fuel_after", Math.round(currentOil * 10.0) / 10.0);
 
-            FuelManager.addRecord(this, record);
+            boolean saved = FuelManager.addRecord(this, record);
+            if (!saved) {
+                // 写盘失败（目录不可写 / 空间满 / 台账损坏被拦截）时报错，绝不回「已入账」
+                AppLogger.e("行程油耗", "【自动记账失败】台账未写盘，本条未入账：加油=" + addedLiters + "L, 里程=" + odo + "km, ID=" + recordId);
+                return 0L;
+            }
             app.onepve.geely2022.MainActivity.requestFuelDataRefresh();
             AppLogger.i("行程油耗", "【智能静默微记账成功】ID=" + recordId + ", 加油=" + addedLiters + "L, 当前总里程=" + odo + "km, 预估金额=" + amount + "元(免打扰入账)");
             return recordId;

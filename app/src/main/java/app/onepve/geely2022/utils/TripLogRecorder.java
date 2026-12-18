@@ -16,13 +16,17 @@ import java.io.FileOutputStream;
 import java.io.FilenameFilter;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.RandomAccessFile;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipEntry;
@@ -99,6 +103,11 @@ public final class TripLogRecorder {
     private static boolean closed = true;   // 是否已收尾关闭
     private static boolean writeFailed;
     private static boolean backfillAccepted; // 历史缓冲只抄一次，避免通道重建时重复灌入
+    /** 续写行程时的断档栅栏：上次已写盘最后一行的日志时间戳，只补比它新的回放行。 */
+    private static long backfillFenceMs = 0L;
+    private static boolean backfillNoticeOpen = false;
+    private static final Pattern P_LINE_TS =
+            Pattern.compile("^(\\d{2})-(\\d{2})\\s+(\\d{2}):(\\d{2}):(\\d{2})\\.(\\d{3})");
     private static String startStamp;       // yyyyMMdd_HHmmss
     private static long tripStartMs;
     private static long ignitionMs;
@@ -308,6 +317,8 @@ public final class TripLogRecorder {
             writeFailed = false;
             closed = false;
             backfillAccepted = ignitedNow; // 另开的新条不能再补灌开机历史段
+            backfillFenceMs = 0L;      // 新条没有栅栏，回放行照旧全收（未点火时）
+            backfillNoticeOpen = false;
             if (!openNextPart()) {
                 closed = true;
                 return false;
@@ -426,7 +437,8 @@ public final class TripLogRecorder {
         pendingDoorOpenMs = 0;
         writeFailed = false;
         closed = false;
-        backfillAccepted = true;
+        backfillAccepted = false;   // 续写允许补回断档：由下面算出的时间栅栏控制，不会重复灌入
+        backfillNoticeOpen = false;
         pending.setLength(0);
         pendingLines = 0;
         noise = new TripNoiseFilter();
@@ -450,6 +462,8 @@ public final class TripLogRecorder {
         partIndex = maxPart;
         partFile = lastPart;
         partBytes = lastPart == null ? 0 : lastPart.length();
+        // 栅栏＝上次已写盘最后一行的日志时间，只补比它新的回放行（升级那十几秒就在其中）
+        backfillFenceMs = lastStampOf(lastPart);
         boolean ok;
         if (lastPart == null) {
             ok = openNextPart();
@@ -761,6 +775,59 @@ public final class TripLogRecorder {
     // ==========================================================================
 
     /**
+     * 从 "MM-dd HH:mm:ss.SSS" 形式的行首取时间戳；解析不出来返回 0。
+     */
+    private static long parseLineStampMs(String line) {
+        if (line == null || line.isEmpty()) return 0L;
+        Matcher m = P_LINE_TS.matcher(line);
+        if (!m.find()) return 0L;
+        try {
+            Calendar c = Calendar.getInstance();
+            c.set(Calendar.MONTH, Integer.parseInt(m.group(1)) - 1);
+            c.set(Calendar.DAY_OF_MONTH, Integer.parseInt(m.group(2)));
+            c.set(Calendar.HOUR_OF_DAY, Integer.parseInt(m.group(3)));
+            c.set(Calendar.MINUTE, Integer.parseInt(m.group(4)));
+            c.set(Calendar.SECOND, Integer.parseInt(m.group(5)));
+            c.set(Calendar.MILLISECOND, Integer.parseInt(m.group(6)));
+            return c.getTimeInMillis();
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    private static String formatStamp(long ms) {
+        return new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(ms));
+    }
+
+    /**
+     * 读分段文件尾部最后一行的日志时间，作为「续写回填」的栅栏。
+     * 只读最后 8KB，不碰大文件。
+     */
+    private static long lastStampOf(File f) {
+        if (f == null || !f.exists() || f.length() <= 0) return 0L;
+        RandomAccessFile raf = null;
+        try {
+            raf = new RandomAccessFile(f, "r");
+            long len = raf.length();
+            int chunk = (int) Math.min(len, 8192L);
+            byte[] buf = new byte[chunk];
+            raf.seek(len - chunk);
+            raf.readFully(buf);
+            String[] lines = new String(buf, "UTF-8").split("\n");
+            for (int i = lines.length - 1; i >= 0; i--) {
+                long st = parseLineStampMs(lines[i]);
+                if (st > 0L) return st;
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (raf != null) {
+                try { raf.close(); } catch (Throwable ignored) {}
+            }
+        }
+        return 0L;
+    }
+
+    /**
      * 读线程逐行调用。isBackfill=true 表示 logcat 回放的历史段：
      * 只接受第一次（开机至今的历史录像），后续通道重建回放一律不再重复灌入。
      */
@@ -768,16 +835,34 @@ public final class TripLogRecorder {
         if (tripDir == null || closed || writeFailed || line == null) {
             return;
         }
+        long stampMs = parseLineStampMs(line);
+        boolean noticeStart = false;
         if (isBackfill) {
             if (backfillAccepted) {
                 return;
             }
+            // 续写行程：按栅栏去重，只补比"上次已写盘最后一行"更新的回放行，
+            // 这样升级那十几秒能补回来，又不会把已经写过的内容重复灌一遍。
+            if (backfillFenceMs > 0L && stampMs > 0L && stampMs <= backfillFenceMs) {
+                return;
+            }
+            noticeStart = backfillFenceMs > 0L && !backfillNoticeOpen;
         } else {
             backfillAccepted = true;
+            if (backfillNoticeOpen) {
+                backfillNoticeOpen = false;
+                pending.append("—— 断档回填结束，以下是实时记录 ——\n");
+                pendingLines++;
+            }
         }
         String kept = noise == null ? line : noise.filter(line);
         if (kept == null) {
             return;
+        }
+        if (noticeStart) {
+            backfillNoticeOpen = true;
+            pending.append("—— 助手升级断档回填开始（上次写到 ").append(formatStamp(backfillFenceMs)).append("）——\n");
+            pendingLines++;
         }
         if (kept.indexOf('\n') >= 0) {
             for (String seg : kept.split("\n")) {

@@ -18,7 +18,7 @@
             <span class="px-2.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[12.5px] font-black">强力排障</span>
           </div>
           <span class="text-[14.5px] text-car-sub font-bold leading-relaxed">
-            强制清除 Download 目录下的全部文件与所有子文件夹。空间极度告急、历史残留过多时使用，彻底重置为崭新空目录。
+            删光 Download 目录下的全部文件与所有子文件夹，包括照片、录音、日志导出和加油台账备份，删了无法恢复。只在存储极度告急、准备彻底重置时用。
           </span>
         </div>
         <button class="h-[52px] px-6 bg-car-card border-2 border-car-border text-car-text font-black text-[16px] rounded-xl group-hover:border-car-border-light shrink-0 pointer-events-none">
@@ -33,11 +33,11 @@
       >
         <div class="flex-1 min-w-0 pr-6 flex flex-col space-y-1">
           <div class="flex items-center space-x-2.5">
-            <span class="text-[19px] font-black text-car-text group-hover:text-car-accent">智能安全清理</span>
+            <span class="text-[19px] font-black text-car-text group-hover:text-car-accent">智能清理安装包</span>
             <span class="px-2.5 py-0.5 rounded-md bg-car-item border border-car-accent text-car-accent text-[12.5px] font-black">官方推荐</span>
           </div>
           <span class="text-[14.5px] text-car-sub font-bold leading-relaxed">
-            清理已下载的 APK 安装包、临时压缩包与空文件夹；自动识别并保留音频素材与非空目录，安全释放数百兆闪存。
+            只删安装包（*.apk 和手机快传留下的半截 *.apk.1）。照片、录音、日志导出、加油台账备份、所有文件夹都不动。
           </span>
         </div>
         <button class="h-[52px] px-6 bg-car-item border-2 border-car-accent text-car-text font-black text-[16px] rounded-xl group-hover:border-car-accent shrink-0 pointer-events-none">
@@ -52,15 +52,15 @@
       >
         <div class="flex-1 min-w-0 pr-6 flex flex-col space-y-1">
           <div class="flex items-center space-x-2.5">
-            <span class="text-[19px] font-black text-car-text">仅清理散落普通文件</span>
+            <span class="text-[19px] font-black text-car-text">仅清理根目录安装包</span>
             <span class="px-2.5 py-0.5 rounded-md bg-car-item border border-car-border text-car-sub text-[12.5px] font-black">保留所有文件夹</span>
           </div>
           <span class="text-[14.5px] text-car-sub font-bold leading-relaxed">
-            只清理 Download 根目录下直接散落的单体文件；对 Download 目录下的所有文件夹及其内部层级完全保留，不触碰任何目录。
+            只删 Download 最外面一层散落的安装包；下面的所有文件夹及里面任何东西都不碰。
           </span>
         </div>
         <button class="h-[52px] px-6 bg-car-card border-2 border-car-border text-car-text font-black text-[16px] rounded-xl group-hover:border-car-border-light shrink-0 pointer-events-none">
-          仅清文件
+          仅清安装包
         </button>
       </div>
     </div>
@@ -102,16 +102,16 @@ function openFileManager() {
 
 function confirmClean(mode) {
   let title = '确认安全清理';
-  let desc = '即将执行智能安全清理：删除旧 APK 安装包与临时缓存，自动保留已解压音频素材与非空目录。';
+  let desc = '即将删除 Download 里的安装包（含半截 .apk.1）。照片、录音、日志导出、加油台账备份和所有文件夹都会保留。';
   let isDanger = false;
 
   if (mode === 1) {
     title = '【高危确认】彻底全量清空 Download 目录';
-    desc = '即将强制清除 /sdcard/Download/ 下的全部文件与所有子文件夹！此操作不可逆，请确认是否继续？';
+    desc = '即将清空 /sdcard/Download/ 下的全部文件与所有子文件夹，包括照片、录音、日志导出和加油台账备份。删了找不回来，请确认。';
     isDanger = true;
   } else if (mode === 3) {
-    title = '确认仅清理散落文件';
-    desc = '即将仅清理 /sdcard/Download/ 根层级下直接散落的普通单体文件，所有子文件夹无论非空均完全保留。';
+    title = '确认仅清理根目录安装包';
+    desc = '即将只删除 /sdcard/Download/ 最外面一层散落的安装包，所有子文件夹及里面的内容完全保留。';
     isDanger = false;
   }
 

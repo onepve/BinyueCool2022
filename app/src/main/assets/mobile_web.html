@@ -372,19 +372,19 @@
             <div style="font-size: 16px; font-weight: 800; color: #18181b; margin-bottom: 4px;">🧹 清理车机 Download 目录</div>
             <div style="font-size: 12.5px; color: #52525b; margin-bottom: 16px; font-weight: 500;">请选择清理策略，清理后将即时释放车机存储：</div>
             
-            <div class="clean-option-btn" onclick="executeCleanMode(2)">
-                <div class="clean-option-title">🧹 智能安全清理 (推荐)</div>
-                <div class="clean-option-desc">清理旧 APK 安装包与临时压缩包，保留音频素材</div>
+            <div class="clean-option-btn" onclick="requestCleanMode(2)">
+                <div class="clean-option-title">🧹 智能清理安装包 (推荐)</div>
+                <div class="clean-option-desc">只删安装包（含手机快传的半截 .apk.1）。文件夹、照片、录音、日志导出、加油台账备份都不动</div>
             </div>
 
-            <div class="clean-option-btn" onclick="executeCleanMode(3)">
-                <div class="clean-option-title">📦 仅清理散落普通文件</div>
-                <div class="clean-option-desc">仅删除 Download 根目录散落单体文件，保留所有子文件夹</div>
+            <div class="clean-option-btn" onclick="requestCleanMode(3)">
+                <div class="clean-option-title">📦 仅清理根目录安装包</div>
+                <div class="clean-option-desc">只删 Download 最外面一层的安装包，所有子文件夹一个不动</div>
             </div>
 
-            <div class="clean-option-btn danger" onclick="executeCleanMode(1)">
+            <div class="clean-option-btn danger" onclick="requestCleanMode(1)">
                 <div class="clean-option-title">⚠️ 彻底全量清空 (慎用)</div>
-                <div class="clean-option-desc">强制清空整个 Download 目录所有文件，不可恢复</div>
+                <div class="clean-option-desc">删光整个 Download 目录（连同文件夹、录音、日志导出、台账备份），需要再确认一次</div>
             </div>
 
             <button class="btn btn-secondary" style="margin-top: 6px; width: 100%; padding: 10px; font-size: 13px; font-weight: 700;" onclick="closeCleanModal()">取消</button>
@@ -1015,6 +1015,34 @@
             var modal = document.getElementById('clean-modal-mask');
             if (modal) modal.style.display = 'none';
         }
+        // 全量清空要再问一句：这一步删掉的录音、日志导出、台账备份都找不回来
+        function requestCleanMode(modeInt) {
+            if (modeInt !== 1) {
+                executeCleanMode(modeInt);
+                return;
+            }
+            var mask = document.getElementById('clean-confirm-mask');
+            if (!mask) {
+                mask = document.createElement('div');
+                mask.id = 'clean-confirm-mask';
+                mask.style.cssText = 'position:fixed;inset:0;background:rgba(24,24,27,0.55);backdrop-filter:blur(4px);z-index:10000;display:flex;align-items:center;justify-content:center;padding:18px;';
+                mask.innerHTML = '<div style="width:100%;max-width:420px;background:#fff;border-radius:18px;padding:20px;">'
+                    + '<div style="font-size:16px;font-weight:800;color:#18181b;margin-bottom:10px;">确定要彻底清空吗？</div>'
+                    + '<div style="font-size:13px;color:#52525b;line-height:1.6;margin-bottom:16px;text-align:left;">'
+                    + '整个 Download 目录里的东西都会被删掉，包括照片、录音、日志导出和加油台账备份，删了找不回来。<br>只清安装包的话，请返回选「智能清理安装包」。</div>'
+                    + '<button id="clean-confirm-no" style="width:100%;padding:11px;margin-bottom:8px;border:none;border-radius:12px;background:#e4e4e7;color:#18181b;font-size:14px;font-weight:700;">我再想想</button>'
+                    + '<button id="clean-confirm-yes" style="width:100%;padding:11px;border:none;border-radius:12px;background:#dc2626;color:#fff;font-size:14px;font-weight:700;">仍然全部清空</button>'
+                    + '</div>';
+                document.body.appendChild(mask);
+                document.getElementById('clean-confirm-no').addEventListener('click', function () { mask.remove(); });
+            }
+            document.getElementById('clean-confirm-yes').onclick = function () {
+                mask.remove();
+                closeCleanModal();
+                executeCleanMode(1);
+            };
+        }
+
         async function executeCleanMode(modeInt) {
             closeCleanModal();
             showMobileToast('⏳ 正在请求车机清理下载目录...');
