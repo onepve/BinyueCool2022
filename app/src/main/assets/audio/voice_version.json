@@ -1,144 +1,144 @@
 {
-  "voice_version": 24,
+  "voice_version": 25,
   "updated_at": "2026-12-22",
   "description": "吉利智驾车规级内置音频资产版本清单与哈希校验索引",
   "total_files": 34,
   "files": {
     "door_close.mp3": {
       "size": 10172,
-      "md5": "86745a89e4cae2b7b69181bdb75d2440"
+      "md5": "c103fe06f8d5f6382fb6b7993742825c"
     },
     "door_fl.mp3": {
-      "size": 11180,
-      "md5": "e8b72640a0824dfc601ddb6423c54430"
+      "size": 10172,
+      "md5": "e813168411ad3a0819b550d2c9788aef"
     },
     "door_fl_close.mp3": {
-      "size": 10892,
-      "md5": "7bfa5be50928ef666044940b7412dc3f"
+      "size": 9884,
+      "md5": "cecbfdedd297f91ed4a8a8dbf2da67ee"
     },
     "door_fr.mp3": {
-      "size": 11324,
-      "md5": "50f4c36c966ede1d6cf2614078990cbf"
+      "size": 10460,
+      "md5": "eba531303b0e40fa3b9a6c22e9d411ee"
     },
     "door_fr_close.mp3": {
-      "size": 11180,
-      "md5": "638e75a784cd4185c8a9baf295c851de"
+      "size": 10028,
+      "md5": "9ec2fe05446fe69db476017bc2948e22"
     },
     "door_open.mp3": {
-      "size": 10316,
-      "md5": "9f494afaf5cc5be6925034675c09779c"
+      "size": 10460,
+      "md5": "34172ca078befb3c645e8cb41c1bcffd"
     },
     "door_rl.mp3": {
-      "size": 11180,
-      "md5": "a900afef3882a6d3aff875c7310093c5"
+      "size": 10172,
+      "md5": "909aa270c6b2128334a3706536370cd0"
     },
     "door_rl_close.mp3": {
-      "size": 11036,
-      "md5": "5da36d830b772a56ea4df1d991e19e96"
+      "size": 9884,
+      "md5": "4fe822fa734fa7e4dc1fe4363ff4a1f9"
     },
     "door_rr.mp3": {
-      "size": 11180,
-      "md5": "de767345af1145befea31a164f4c587e"
+      "size": 10316,
+      "md5": "126e01ee89c50e74a5d0a4c163068c11"
     },
     "door_rr_close.mp3": {
-      "size": 11036,
-      "md5": "449ea3c11249228fd281521a80734ba8"
+      "size": 9884,
+      "md5": "f05790ece34951e1ad121e3199b6354b"
     },
     "download_complete.mp3": {
       "size": 13340,
-      "md5": "da956bfb38958dcbe9c28e6f91674a45"
+      "md5": "518139bb96969030aa21667bec1383e9"
     },
     "gear_d.mp3": {
       "size": 8444,
-      "md5": "8c3dddfc24d8fc433201298c5e91833d"
+      "md5": "77290d8640d9c5fd1c315f8d6c56122f"
     },
     "gear_n.mp3": {
       "size": 8012,
-      "md5": "992d1240e7168723d0252d98a967492c"
+      "md5": "1e54c2a8ed9dd6a7370129103f2825d1"
     },
     "gear_p.mp3": {
       "size": 8156,
-      "md5": "0295bc2739dd79e5bc3d8ae133d36092"
+      "md5": "eb9213ed59741483ee04b7d320728d71"
     },
     "gear_r.mp3": {
       "size": 8300,
-      "md5": "4ff1950d80a94ccb7256a1025e750461"
+      "md5": "4a234ec3c5051a965834696bc067b97f"
     },
     "gear_s.mp3": {
       "size": 7868,
-      "md5": "f4f33380183a4480664d35ea521f6dce"
+      "md5": "ac8db77a14f68767ffdf7d1818278897"
     },
     "hood_close.mp3": {
       "size": 12332,
-      "md5": "27057d6a9bb5783b131f0fa5aa68e5bc"
+      "md5": "0b0b2f661ca2171f0b18085f097c36f0"
     },
     "hood_open.mp3": {
       "size": 12620,
-      "md5": "986bd5b8611920b0674062840a5b0f48"
+      "md5": "b34a6cd53e7d5fed4dac9a1ca939cc08"
     },
     "mode_comfort.mp3": {
       "size": 8588,
-      "md5": "d137acdc6943dcc2117d8aafd822771f"
+      "md5": "d6cddf7d200da2e97d8a9d6806331e5f"
     },
     "mode_eco.mp3": {
       "size": 8156,
-      "md5": "4c6e0ac82bf7f5fbd1c989e70c0dfc22"
+      "md5": "4b86d71b37435dd3d925ed2bf13754bd"
     },
     "mode_smart.mp3": {
       "size": 8156,
-      "md5": "3ecc89bfd2fa085aa8b76a3cf04be35c"
+      "md5": "9ab90562c5dd15f654dc33bcedeb981d"
     },
     "mode_sport.mp3": {
       "size": 7868,
-      "md5": "5a8a94a52312238c37f069dcc482ff7e"
+      "md5": "22590f7c7be53a00f7cfaea7eaf370be"
     },
     "trunk_close.mp3": {
       "size": 12188,
-      "md5": "1c473243a519948ff24674c4405fc618"
+      "md5": "d5cdb7848e861d10b3a7a7dd03cb8dfd"
     },
     "trunk_open.mp3": {
-      "size": 12620,
-      "md5": "2ee480f1f8bc1c664d899d233a4e0dbe"
+      "size": 12476,
+      "md5": "d5eebe2cd85db697bb1b8e2a71e0382c"
     },
     "window_all_close.mp3": {
       "size": 11612,
-      "md5": "b8879da75b85647e89d0fc7a02c06039"
+      "md5": "329266c3ef4332a0916c1d415181e7af"
     },
     "window_all_open.mp3": {
       "size": 11612,
-      "md5": "bc534dd0ab394aafda3903871bf78f85"
+      "md5": "724539934cd506967d327379baedf757"
     },
     "window_fl_close.mp3": {
-      "size": 12476,
-      "md5": "0b0941daeaac607bc67ed36aacebcf0e"
+      "size": 11180,
+      "md5": "202a36d114270aef901eb0056dcf5810"
     },
     "window_fl_open.mp3": {
-      "size": 12332,
-      "md5": "2745822252b6b59d47e39b13db97a465"
+      "size": 11324,
+      "md5": "252b2c0b63c24fe4df99ddc27e426028"
     },
     "window_fr_close.mp3": {
-      "size": 12620,
-      "md5": "5efe5312bec62f737c9525f5c8413c87"
+      "size": 11324,
+      "md5": "20e9bc7d0eee927704a8962846b8b1b3"
     },
     "window_fr_open.mp3": {
-      "size": 12476,
-      "md5": "530f9b91b6d85538c41d1fe75ae2d4ac"
+      "size": 11612,
+      "md5": "7fca444b43d756d8bfa3bcf6bc72f018"
     },
     "window_rl_close.mp3": {
-      "size": 12476,
-      "md5": "ef2c5a81a7837f9ee693f982d89493b6"
+      "size": 11036,
+      "md5": "6dc7a24d088f9d40f56f169071b57883"
     },
     "window_rl_open.mp3": {
-      "size": 12476,
-      "md5": "89ea95c03059f4e0bebb6335cd3a958a"
+      "size": 11324,
+      "md5": "c16b79344abd91b28c63a75b3cdf152b"
     },
     "window_rr_close.mp3": {
-      "size": 12476,
-      "md5": "a251e9e4be81b6c6212dfb0001f9e414"
+      "size": 11324,
+      "md5": "ec7fa3001648d7b5715d96b6ba30b664"
     },
     "window_rr_open.mp3": {
-      "size": 12476,
-      "md5": "a7c975b04ad1477447c32cc5a9dfc25f"
+      "size": 11612,
+      "md5": "d8df57c5a6f91da4e6e7ced821218c8c"
     }
   }
 }

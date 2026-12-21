@@ -33,20 +33,20 @@
     <div
       v-if="!modePickable"
       @click="onMasterToggle()"
- :class="['flex items-center justify-between cursor-pointer select-none active:scale-[0.995]', compact ? 'px-4 py-1.5' : 'px-5 py-4']"
+ :class="['flex items-center justify-between cursor-pointer select-none active:scale-[0.995]', roomy ? 'px-5 py-2.5' : (compact ? 'px-4 py-1.5' : 'px-5 py-4')]"
     >
       <div class="flex items-center space-x-2.5 min-w-0">
-        <span class="text-[20px] font-black text-car-text tracking-wide truncate">{{ title }}</span>
+        <span :class="['font-black text-car-text tracking-wide truncate', roomy ? 'text-[22px]' : 'text-[20px]']">{{ title }}</span>
         <span
           v-if="tag"
-          class="px-2.5 py-0.5 text-[12.5px] font-black rounded-full bg-car-accent-bg text-car-accent shrink-0"
+          :class="['px-2.5 py-0.5 font-black rounded-full bg-car-accent-bg text-car-accent shrink-0', roomy ? 'text-[13.5px]' : 'text-[12.5px]']"
         >
           {{ tag }}
         </span>
       </div>
       <div class="flex items-center space-x-2 shrink-0">
         <StatusDot size="md" :color="anyActive ? 'ok' : 'off'" :glow-px="anyActive ? 8 : 0" />
-        <span :class="['text-[16px] font-black', anyActive ? 'text-car-text' : 'text-car-sub']">
+        <span :class="['font-black', roomy ? 'text-[17px]' : 'text-[16px]', anyActive ? 'text-car-text' : 'text-car-sub']">
           {{ headerText }}
         </span>
       </div>
@@ -79,33 +79,34 @@
     </div>
 
     <!-- 卡身：零件格子 -->
-    <div v-else :class="[compact ? 'px-4 pb-1.5' : 'px-5 pb-5', cols === 1 ? '' : ('grid gap-3' + (compact ? ' gap-2' : ''))]"
-         :style="cols === 1 ? '' : `grid-template-columns: repeat(${cols}, minmax(0, 1fr));`">
+    <div v-else :class="[roomy ? 'px-5 pb-4 grow min-h-0' : (compact ? 'px-4 pb-1.5' : 'px-5 pb-5'), cols === 1 ? '' : ('grid gap-3' + (compact ? ' gap-2' : ''))]"
+         :style="cols === 1 ? '' : `grid-template-columns: repeat(${cols}, minmax(0, 1fr));` + (roomy ? ' grid-template-rows: minmax(0, 1fr);' : '')">
       <div
         v-for="item in items"
         :key="item.voiceKey"
         :class="[
- 'rounded-2xl p-3.5 flex flex-col justify-between ',
+ 'rounded-2xl flex flex-col justify-between ',
+          roomy ? 'p-4' : 'p-3.5',
           item.active ? 'bg-car-item border-solid border-l-[4px] border-l-car-accent' : 'bg-car-item opacity-85'
         ]"
       >
         <!-- 格头：名称 + 独立开关小圆点 -->
         <div class="flex items-center justify-between mb-2 cursor-pointer select-none active:scale-[0.98]"
              @click.stop="emit('toggleItem', item.voiceKey)">
-          <span class="text-[15.5px] font-black text-car-text">{{ item.label }}</span>
+          <span :class="['font-black text-car-text', roomy ? 'text-[18px]' : 'text-[15.5px]']">{{ item.label }}</span>
           <div class="flex items-center space-x-1.5 shrink-0">
             <StatusDot size="sm" :color="item.active ? 'ok' : 'off'" :glow-px="item.active ? 5 : 0" />
-            <span :class="['text-[12.5px] font-black', item.active ? 'text-car-text' : 'text-car-sub']">
+            <span :class="['font-black', roomy ? 'text-[13.5px]' : 'text-[12.5px]', item.active ? 'text-car-text' : 'text-car-sub']">
               {{ item.active ? '已开启' : '已关闭' }}
             </span>
           </div>
         </div>
 
-        <div class="text-[12.5px] text-car-sub font-bold leading-snug mb-2">{{ item.line }}</div>
+        <div :class="['text-car-sub font-bold leading-snug mb-2', roomy ? 'text-[14.5px]' : 'text-[12.5px]']">{{ item.line }}</div>
 
         <!-- 试听已并入两个动作：打开开关时自动播一遍、切通道时用新通道播一遍。
              单独一个试听按钮等于让车主多点一次，这里不再保留。 -->
-        <VoiceChannelButton :voice-key="item.voiceKey" />
+        <VoiceChannelButton :voice-key="item.voiceKey" :large="roomy" />
       </div>
     </div>
 
@@ -140,7 +141,9 @@ const props = defineProps({
   modes: { type: Array, default: () => [] },
   modePickable: { type: Boolean, default: false },
   // 紧凑模式：仅车门页使用（模式卡 + 四扇门卡同屏，需省出竖直空间给卡间距）
-  compact: { type: Boolean, default: false }
+  compact: { type: Boolean, default: false },
+  // 宽松模式：仅车窗页使用（两排卡撑满整屏剩余高度，卡内字号/按钮同步放大）
+  roomy: { type: Boolean, default: false }
 });
 
 const emit = defineEmits(['masterToggle', 'toggleItem', 'pickMode']);

@@ -2,7 +2,7 @@
   <button
     type="button"
     @click.stop="cycle"
- class="w-full h-[50px] px-3 rounded-xl bg-car-card text-car-sub hover:text-car-text font-black text-[13px] cursor-pointer active:scale-95"
+ :class="['w-full px-3 rounded-xl bg-car-card text-car-sub hover:text-car-text font-black cursor-pointer active:scale-95', large ? 'h-[64px] text-[15px]' : 'h-[50px] text-[13px]']"
   >
     通道：{{ label }}
   </button>
@@ -20,7 +20,9 @@ import { store, bridge, showToast } from '../store';
 import { playTouchFeedback } from '../utils/sound';
 
 const props = defineProps({
-  voiceKey: { type: String, required: true }
+  voiceKey: { type: String, required: true },
+  // 大号模式：仅车窗页的宽松卡片用（按钮 50 → 64px，字号 13 → 15px）
+  large: { type: Boolean, default: false }
 });
 
 const ORDER = ['music', 'nav', 'notification'];

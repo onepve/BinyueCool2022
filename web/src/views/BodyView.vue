@@ -103,46 +103,36 @@
       </div>
     </div>
 
-    <!-- Tab 2.5: 车窗播报 —— 3 列 × 2 行六张等大卡：
+    <!-- Tab 2.5: 车窗播报 —— 3 列 × 2 行六张等大卡，两排一起撑满整屏剩余高度：
          左列是组级控制（上：车窗语音播报总开关，下：全部车窗合并句），
          中列 = 主驾 / 左后，右列 = 副驾 / 右后。每张窗卡两格：打开 / 关好。 -->
-    <div v-if="mountedTabs.window" v-show="activeTab === 'window'" class="grid grid-cols-3 gap-4 items-stretch">
-      <!-- 车窗语音总开关：只拦车窗这一组，不回写任何子项 -->
+    <div v-if="mountedTabs.window" v-show="activeTab === 'window'" class="grid grid-cols-3 grid-rows-2 gap-4 items-stretch grow min-h-0">
+      <!-- 车窗语音总开关：整张卡就是开关，点卡片任意位置即切换；不再卡里再套一个按钮 -->
       <div
+        @click="toggleWindowGate"
         :class="[
-          'rounded-3xl border-2 flex flex-col bg-car-card border-car-border shadow-sm',
+          'rounded-3xl border-2 flex flex-col bg-car-card border-car-border shadow-sm cursor-pointer select-none active:scale-[0.995] min-h-0',
           windowGateOn ? 'border-l-[5px] border-l-car-accent' : ''
         ]"
       >
-        <div class="flex items-center justify-between px-4 py-1.5">
+        <div class="flex items-center justify-between px-5 py-2.5">
           <div class="flex items-center space-x-2.5 min-w-0">
-            <span class="text-[20px] font-black text-car-text tracking-wide truncate">车窗语音播报</span>
-            <span class="px-2.5 py-0.5 text-[12.5px] font-black rounded-full bg-car-accent-bg text-car-accent shrink-0">
+            <span class="text-[22px] font-black text-car-text tracking-wide truncate">车窗语音播报</span>
+            <span class="px-2.5 py-0.5 text-[13.5px] font-black rounded-full bg-car-accent-bg text-car-accent shrink-0">
               总开关
             </span>
           </div>
           <div class="flex items-center space-x-2 shrink-0">
             <span :class="['w-3 h-3 rounded-full', windowGateOn ? 'bg-car-accent' : 'bg-car-sub']"></span>
-            <span :class="['text-[16px] font-black', windowGateOn ? 'text-car-text' : 'text-car-sub']">
+            <span :class="['text-[17px] font-black', windowGateOn ? 'text-car-text' : 'text-car-sub']">
               {{ windowGateOn ? '已开启' : '已关闭' }}
             </span>
           </div>
         </div>
-        <div class="px-4 pb-1.5 flex-1 min-w-0 flex">
-          <div class="rounded-2xl p-3.5 bg-car-item flex-1 min-w-0 flex flex-col justify-between">
-            <div class="text-[12.5px] text-car-sub font-bold leading-snug mb-2">
-              四个车窗和「全部车窗」的总闸门，关掉后车窗播报全部静音，各窗设置原样保留。
-            </div>
-            <div
-              @click="toggleWindowGate"
-              :class="[
-                'h-[50px] rounded-xl flex items-center justify-center cursor-pointer select-none active:scale-[0.98] text-[16px] font-black',
-                windowGateOn
-                  ? 'bg-car-accent-bg text-car-accent'
-                  : 'bg-car-card border border-car-border text-car-text'
-              ]"
-            >
-              {{ windowGateOn ? '点此关闭车窗播报' : '点此打开车窗播报' }}
+        <div class="px-5 pb-4 flex-1 min-h-0 min-w-0 flex">
+          <div class="rounded-2xl p-4 bg-car-item flex-1 min-w-0 flex items-center">
+            <div class="text-[16px] text-car-sub font-bold leading-relaxed">
+              四个车窗和「全部车窗」的总闸门。点这张卡切换开关：关掉后车窗播报全部静音，各窗设置原样保留。
             </div>
           </div>
         </div>
@@ -153,7 +143,7 @@
         :key="w.pos"
         :title="w.title"
         :tag="w.tag"
-        compact
+        roomy
         :cols="2"
         :items="windowItemsOf(w.pos)"
         @masterToggle="toggleWindowPair(w.pos)"
@@ -163,7 +153,7 @@
       <VoiceGroupCard
         title="全部车窗"
         tag="四窗同时开关"
-        compact
+        roomy
         :cols="2"
         :items="windowAllItems"
         @masterToggle="toggleWindowAllPair"
@@ -175,7 +165,7 @@
         :key="w.pos"
         :title="w.title"
         :tag="w.tag"
-        compact
+        roomy
         :cols="2"
         :items="windowItemsOf(w.pos)"
         @masterToggle="toggleWindowPair(w.pos)"
