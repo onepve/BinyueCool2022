@@ -7,9 +7,23 @@
     maxHeightClass="h-[88vh]"
     bodyClass="p-4 flex flex-col h-full overflow-hidden"
     :body-scroll="false"
-    :showCloseButton="false"
     @close="closeModal('log')"
   >
+    <!-- Wi-Fi 开关挪到标题栏右侧（徽标左边那块空位）：它只是排查时才用的辅助开关，
+         原来塞在底部操作栏里，Wi-Fi 一开启文字变长，就把右边的「行程」「关闭」挤成竖排两个字。 -->
+    <template #header-actions>
+      <button
+        @click="toggleWifiState"
+        class="h-[56px] px-5 rounded-2xl border-2 font-black text-[16px] cursor-pointer flex items-center shadow-sm"
+        :class="isWifiOn
+          ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
+          : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
+        :title="isWifiOn ? 'Wi-Fi 开启中 (手机可扫码连车机下载日志；排查时可点击关闭以防日志污染)' : '点击开启车机 Wi-Fi (便于手机连接车机局域网下载日志)'"
+      >
+        <span class="mr-1.5">{{ isWifiOn ? '📶' : '📵' }}</span>
+        <span class="whitespace-nowrap">{{ isWifiOn ? 'Wi-Fi: 已开启' : '打开 Wi-Fi' }}</span>
+      </button>
+    </template>
     <div class="flex flex-col space-y-3 flex-1 min-h-0">
       <!-- 【单滚动条铁律 v1.8.33.15】
            旧版这里会冒出两条并排的竖滚动槽：外层弹窗正文自己 overflow-y-auto（内容 653px、
@@ -414,32 +428,15 @@ class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border hove
           >
             清空
           </button>
-          <button 
-            @click="toggleWifiState"
- class="min-h-[50px] px-4 rounded-xl border-2 font-black text-[15.5px] cursor-pointer flex items-center shadow-sm"
-            :class="isWifiOn 
-              ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400' 
-              : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
-            :title="isWifiOn ? 'Wi-Fi 开启中 (手机可扫码连车机下载日志；排查时可点击关闭以防日志污染)' : '点击开启车机 Wi-Fi (便于手机连接车机局域网下载日志)'"
-          >
-            <span class="mr-1.5">{{ isWifiOn ? '📶' : '📵' }}</span>
-            <span>{{ isWifiOn ? 'Wi-Fi: 已开启' : '打开 Wi-Fi' }}</span>
-          </button>
         </div>
 
         <div class="flex items-center space-x-4">
           <button
             @click="openModal('tripLog')"
             title="按趟查看完整长日志（打包带走 / 删除整趟）"
-            class="min-h-[50px] px-6 bg-car-item border-2 border-car-border text-car-text font-black text-[16.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm"
+            class="min-h-[50px] px-6 bg-car-item border-2 border-car-border text-car-text font-black text-[16.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm whitespace-nowrap"
           >
-            <span class="mr-1.5">📁</span><span>行程</span>
-          </button>
-          <button 
-            @click="closeModal('log')"
-            class="min-h-[50px] px-8 bg-car-item border-2 border-car-border text-car-text font-black text-[16.5px] rounded-xl cursor-pointer hover:border-car-border-light shadow-sm"
-          >
-            关闭
+            行程
           </button>
         </div>
       </div>
