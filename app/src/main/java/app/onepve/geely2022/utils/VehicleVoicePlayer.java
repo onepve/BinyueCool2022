@@ -384,6 +384,18 @@ public class VehicleVoicePlayer {
         }
     }
 
+    /**
+     * 语音通道是否占用（仲裁器正在播/准备中，或播放器还在出声）。
+     * 供车窗播报这类需要「排完一句再排下一句」的模块使用，避免把队列里的上一句顶掉。
+     */
+    public boolean isVoiceChannelBusy() {
+        try {
+            VoiceArbiter a = getArbiter();
+            if (a.isBusy() || a.queueSize() > 0) return true;
+        } catch (Throwable ignored) {}
+        return isBusyOrQueued();
+    }
+
     public static synchronized VehicleVoicePlayer getInstance(Context context) {
         if (instance == null) {
             instance = new VehicleVoicePlayer(context);

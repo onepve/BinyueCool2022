@@ -22,7 +22,7 @@
             总开关
           </span>
           <span class="text-[13.5px] font-bold text-car-sub truncate">
-            {{ store.vehicleAuto.voice_master_switch ? '挡位 / 模式 / 车门 / 尾门 / 前盖 全部会播报' : '已全部静音，点此处恢复播报' }}
+            {{ store.vehicleAuto.voice_master_switch ? '挡位 / 模式 / 车门 / 车窗 / 尾门 / 前盖 全部会播报' : '已全部静音，点此处恢复播报' }}
           </span>
         </div>
         <div class="flex items-center space-x-2.5 shrink-0">
@@ -103,6 +103,33 @@
       </div>
     </div>
 
+    <!-- Tab 2.5: 车窗播报 —— 四窗独立 + 全部车窗合并句 -->
+    <div v-if="mountedTabs.window" v-show="activeTab === 'window'" class="flex flex-col space-y-[24px]">
+      <div class="grid grid-cols-2 gap-4 items-stretch">
+        <VoiceGroupCard
+          v-for="w in windowDefs"
+          :key="w.pos"
+          :title="w.title"
+          :tag="w.tag"
+          compact
+          :cols="2"
+          :items="windowItemsOf(w.pos)"
+          @masterToggle="toggleWindowAll(w.pos)"
+          @toggleItem="toggleItemByVoiceKey"
+        />
+      </div>
+
+      <VoiceGroupCard
+        title="全部车窗"
+        tag="四窗同时开关"
+        compact
+        :cols="2"
+        :items="windowAllItems"
+        @masterToggle="toggleWindowAllGroup"
+        @toggleItem="toggleItemByVoiceKey"
+      />
+    </div>
+
     <!-- Tab 3: 尾门与引擎盖（v1.8.33.12 合并）——两张卡上下排列，报文观察收成引擎盖卡内小按钮 -->
     <div v-if="mountedTabs.body" v-show="activeTab === 'body'" class="flex flex-col space-y-4">
       <VoiceGroupCard
@@ -165,11 +192,12 @@ import { useConfigModal } from '../composables/useConfigModal';
 const activeTab = ref('gear');
 // 页签面板懒挂载 + 常驻：首次进入才创建节点，之后只切显示。
 // 老车机上每次切换都整块销毁重建上百个元素，是切页签慢的头号原因。
-const mountedTabs = ref({ gear: true, door: false, body: false, media: false });
+const mountedTabs = ref({ gear: true, door: false, window: false, body: false, media: false });
 watch(activeTab, (key) => { if (key) mountedTabs.value[key] = true; });
 const voiceTabs = computed(() => [
   { id: 'gear', name: '换挡与驾驶模式' },
   { id: 'door', name: store.vehicleAuto.voice_door_mode_universal === true ? '车门合并播报' : '车门分门播报' },
+  { id: 'window', name: '车窗' },
   { id: 'body', name: '尾门与引擎盖' },
   { id: 'media', name: '音乐音源优先级' }
 ]);
@@ -333,6 +361,40 @@ function toggleDoorAll(pos) {
   const gate = 'voice_gate_door_' + pos;
   setGroupAll(gate, !gateOn(gate));
 }
+
+// ---------- 车窗播报 ----------
+// 后端 WindowStateManager 读 voice_enable_window_<pos> / _close 与 voice_enable_window_all_open/_close，
+// 组闸门 voice_gate_window_<pos> / voice_gate_window_all 只做拦截，不回写子项。
+const windowDefs = [
+  { pos: 'fl', title: '主驾车窗', tag: '左前' },
+  { pos: 'fr', title: '副驾车窗', tag: '右前' },
+  { pos: 'rl', title: '左后车窗', tag: '左后' },
+  { pos: 'rr', title: '右后车窗', tag: '右后' }
+];
+const WINDOW_META = {
+  fl: { openLine: '主驾车窗已打开', closeLine: '主驾车窗已关好' },
+  fr: { openLine: '副驾车窗已打开', closeLine: '副驾车窗已关好' },
+  rl: { openLine: '左后车窗已打开', closeLine: '左后车窗已关好' },
+  rr: { openLine: '右后车窗已打开', closeLine: '右后车窗已关好' }
+};
+function windowItemsOf(pos) {
+  const m = WINDOW_META[pos];
+  const ok = 'voice_enable_window_' + pos;
+  const ck = ok + '_close';
+  return [
+    { voiceKey: 'window_' + pos, settingKey: ok, label: '打开', line: m.openLine, active: effOn('voice_gate_window_' + pos, ok) },
+    { voiceKey: 'window_' + pos + '_close', settingKey: ck, label: '关好', line: m.closeLine, active: effOn('voice_gate_window_' + pos, ck) }
+  ];
+}
+function toggleWindowAll(pos) {
+  const gate = 'voice_gate_window_' + pos;
+  setGroupAll(gate, !gateOn(gate));
+}
+const windowAllItems = computed(() => [
+  { voiceKey: 'window_all_open', settingKey: 'voice_enable_window_all_open', label: '全部打开', line: '车窗全都打开了', active: effOn('voice_gate_window_all', 'voice_enable_window_all_open') },
+  { voiceKey: 'window_all_close', settingKey: 'voice_enable_window_all_close', label: '全部关好', line: '车窗全都关好了', active: effOn('voice_gate_window_all', 'voice_enable_window_all_close') }
+]);
+function toggleWindowAllGroup() { setGroupAll('voice_gate_window_all', !gateOn('voice_gate_window_all')); }
 
 // ---------- 电动尾门 ----------
 const trunkItems = computed(() => [

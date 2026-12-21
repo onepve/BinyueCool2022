@@ -2435,6 +2435,26 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         player.play("door_rr_close.mp3", "右后车门已关好");
                     } else if ("door_rear".equals(type)) {
                         player.play("door_rl.mp3", "后车门已打开，请注意车外环境");
+                    } else if ("window_fl".equals(type)) {
+                        player.play("window_fl_open.mp3", "主驾车窗已打开");
+                    } else if ("window_fl_close".equals(type)) {
+                        player.play("window_fl_close.mp3", "主驾车窗已关好");
+                    } else if ("window_fr".equals(type)) {
+                        player.play("window_fr_open.mp3", "副驾车窗已打开");
+                    } else if ("window_fr_close".equals(type)) {
+                        player.play("window_fr_close.mp3", "副驾车窗已关好");
+                    } else if ("window_rl".equals(type)) {
+                        player.play("window_rl_open.mp3", "左后车窗已打开");
+                    } else if ("window_rl_close".equals(type)) {
+                        player.play("window_rl_close.mp3", "左后车窗已关好");
+                    } else if ("window_rr".equals(type)) {
+                        player.play("window_rr_open.mp3", "右后车窗已打开");
+                    } else if ("window_rr_close".equals(type)) {
+                        player.play("window_rr_close.mp3", "右后车窗已关好");
+                    } else if ("window_all_open".equals(type)) {
+                        player.play("window_all_open.mp3", "车窗全都打开了");
+                    } else if ("window_all_close".equals(type)) {
+                        player.play("window_all_close.mp3", "车窗全都关好了");
                     } else if ("trunk_open".equals(type)) {
                         player.play("trunk_open.mp3", "后备箱已打开");
                     } else if ("trunk_close".equals(type)) {

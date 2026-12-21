@@ -363,6 +363,7 @@ public class VehicleAutomationService extends Service {
 
     // 四大独立解耦状态管理器
     private DoorStateManager doorStateManager;
+    private app.onepve.geely2022.utils.WindowStateManager windowStateManager;
     private TrunkStateManager trunkStateManager;
     private GearStateMachine gearStateMachine;
     private DriveModeManager driveModeManager;
@@ -754,6 +755,7 @@ public class VehicleAutomationService extends Service {
 
         // 初始化四大独立状态机
         doorStateManager = new DoorStateManager(this, voicePlayer);
+        windowStateManager = new app.onepve.geely2022.utils.WindowStateManager(this, voicePlayer);
         doorStateManager.setListener((fl, fr, rl, rr) -> {
             if (fl == 1 && currentDoorFL == 0) {
                 // 【2026-12-18 行程日志】打开主驾驶车门＝行程结束（之后继续写到车机断电）
@@ -1218,7 +1220,9 @@ public class VehicleAutomationService extends Service {
         "turnlight=", "camera_state:",
         // 9. 原车音频 DSP 监控与油箱油位、仪表总里程
         "a2dp_player_", "mmodelfuel", "fuel_level", "fuellevel", "0x11600407",
-        "ipkinfo_total_odo", "total_odo", "totalodo", "remaining_oil", "ipkinfo", "mmodeltotalodo", "0x002011"
+        "ipkinfo_total_odo", "total_odo", "totalodo", "remaining_oil", "ipkinfo", "mmodeltotalodo", "0x002011",
+        // 10. 车窗开度（四窗播报）
+        "info_id_window_"
     };
 
     // 报文白名单：只挂载缤越 COOL 2022 基准关键字，不加载无关报文。
@@ -1700,6 +1704,11 @@ public class VehicleAutomationService extends Service {
                         "时间栅栏解析失败，本行已丢弃: " + t.getMessage());
                 return;
             }
+        }
+
+        // 0.9 车窗开度（BCM 0x21030300 INFO_ID_WINDOW_*）：只喂车窗播报状态机
+        if (windowStateManager != null && line.contains("INFO_ID_WINDOW_")) {
+            windowStateManager.onLogLine(line);
         }
 
         // 1. 解析方向盘按键
@@ -2856,6 +2865,9 @@ public class VehicleAutomationService extends Service {
 
         // 第三步：各状态机撤销已投递的防抖任务并归零，同时摘掉播放器引用。
         // 摘引用是双保险：即使某个延时任务漏网，播报也因播放器为空而静默作废。
+        if (windowStateManager != null) {
+            windowStateManager.release();
+        }
         if (gearStateMachine != null) {
             gearStateMachine.resetState();
             gearStateMachine.setVoicePlayer(null);

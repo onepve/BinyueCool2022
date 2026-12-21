@@ -244,7 +244,7 @@ def ui_border_density_contract(files):
         names = re.findall(r"name:\s*['\"]([^'\"]+)['\"]", block)
         statics = [n for n in names if '{' not in n and '$' not in n]
         ids = re.findall(r"id:\s*'([^']+)'", block)
-        if len(ids) != 4:
+        if len(ids) != 5:
             out.append('ui-body-voicetabs-count')
         for must in ('换挡与驾驶模式', '尾门与引擎盖'):
             if must not in block:
