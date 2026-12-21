@@ -99,21 +99,21 @@ public final class VehicleConfigHelper {
             obj.put("voice_enable_hood_open", prefs.getBoolean("voice_enable_hood_open", true));
             obj.put("voice_enable_hood_close", prefs.getBoolean("voice_enable_hood_close", true));
             // 车窗播报开关（四窗独立 + 全部车窗合并句）
-            obj.put("voice_gate_window_fl", prefs.getBoolean("voice_gate_window_fl", true));
-            obj.put("voice_gate_window_fr", prefs.getBoolean("voice_gate_window_fr", true));
-            obj.put("voice_gate_window_rl", prefs.getBoolean("voice_gate_window_rl", true));
-            obj.put("voice_gate_window_rr", prefs.getBoolean("voice_gate_window_rr", true));
-            obj.put("voice_enable_window_fl", prefs.getBoolean("voice_enable_window_fl", true));
-            obj.put("voice_enable_window_fl_close", prefs.getBoolean("voice_enable_window_fl_close", true));
-            obj.put("voice_enable_window_fr", prefs.getBoolean("voice_enable_window_fr", true));
-            obj.put("voice_enable_window_fr_close", prefs.getBoolean("voice_enable_window_fr_close", true));
-            obj.put("voice_enable_window_rl", prefs.getBoolean("voice_enable_window_rl", true));
-            obj.put("voice_enable_window_rl_close", prefs.getBoolean("voice_enable_window_rl_close", true));
-            obj.put("voice_enable_window_rr", prefs.getBoolean("voice_enable_window_rr", true));
-            obj.put("voice_enable_window_rr_close", prefs.getBoolean("voice_enable_window_rr_close", true));
-            obj.put("voice_gate_window_all", prefs.getBoolean("voice_gate_window_all", true));
-            obj.put("voice_enable_window_all_open", prefs.getBoolean("voice_enable_window_all_open", true));
-            obj.put("voice_enable_window_all_close", prefs.getBoolean("voice_enable_window_all_close", true));
+            obj.put("voice_gate_window_fl", prefs.getBoolean("voice_gate_window_fl", false));
+            obj.put("voice_gate_window_fr", prefs.getBoolean("voice_gate_window_fr", false));
+            obj.put("voice_gate_window_rl", prefs.getBoolean("voice_gate_window_rl", false));
+            obj.put("voice_gate_window_rr", prefs.getBoolean("voice_gate_window_rr", false));
+            obj.put("voice_enable_window_fl", prefs.getBoolean("voice_enable_window_fl", false));
+            obj.put("voice_enable_window_fl_close", prefs.getBoolean("voice_enable_window_fl_close", false));
+            obj.put("voice_enable_window_fr", prefs.getBoolean("voice_enable_window_fr", false));
+            obj.put("voice_enable_window_fr_close", prefs.getBoolean("voice_enable_window_fr_close", false));
+            obj.put("voice_enable_window_rl", prefs.getBoolean("voice_enable_window_rl", false));
+            obj.put("voice_enable_window_rl_close", prefs.getBoolean("voice_enable_window_rl_close", false));
+            obj.put("voice_enable_window_rr", prefs.getBoolean("voice_enable_window_rr", false));
+            obj.put("voice_enable_window_rr_close", prefs.getBoolean("voice_enable_window_rr_close", false));
+            obj.put("voice_gate_window_all", prefs.getBoolean("voice_gate_window_all", false));
+            obj.put("voice_enable_window_all_open", prefs.getBoolean("voice_enable_window_all_open", false));
+            obj.put("voice_enable_window_all_close", prefs.getBoolean("voice_enable_window_all_close", false));
 
             // 4 大挡位播报 (D/R/P 默认开启，N 挡空挡默认关闭防频报)
             obj.put("voice_enable_gear_d", prefs.getBoolean("voice_enable_gear_d", true));
