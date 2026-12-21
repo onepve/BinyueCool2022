@@ -549,7 +549,16 @@ public class WebServer {
         if (downloadDir.exists() && downloadDir.isDirectory()) {
             File[] files = downloadDir.listFiles();
             if (files != null) {
-                Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+                // 排序：文件在前、文件夹在后（车机上最常操作的是文件，别被文件夹夹在中间），
+                // 同一类里按时间从新到旧；时间相同再按名字，保证每次刷新顺序稳定。
+                Arrays.sort(files, (a, b) -> {
+                    boolean aDir = a.isDirectory();
+                    boolean bDir = b.isDirectory();
+                    if (aDir != bDir) return aDir ? 1 : -1;
+                    int byTime = Long.compare(b.lastModified(), a.lastModified());
+                    if (byTime != 0) return byTime;
+                    return a.getName().compareToIgnoreCase(b.getName());
+                });
                 SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA);
                 for (File f : files) {
                     if (f.isFile()) {
