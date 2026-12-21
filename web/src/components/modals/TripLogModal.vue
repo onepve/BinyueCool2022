@@ -7,6 +7,16 @@
     bodyClass="p-6 space-y-4"
     @close="closeModal('tripLog')"
   >
+    <!-- 刷新挪到标题栏、关闭按钮左边：底部那行留给说明文字，按钮不会再被长文字挤成上下两个字 -->
+    <template #header-actions>
+      <button
+        @click="refresh"
+        :disabled="loading || zipping"
+        class="h-[56px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[16px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        刷新
+      </button>
+    </template>
     <div class="flex flex-col space-y-4">
       <!-- 行程日志总开关：默认关，车主自己打开之后才记录（一行搞定，不占竖向空间） -->
       <div class="flex items-center justify-between bg-car-item border-2 border-car-border rounded-xl px-5 py-3">
@@ -97,13 +107,6 @@
         <div class="text-[13.5px] text-car-sub font-bold">
           导航、蓝牙、WiFi、摄像头这些反复刷屏的内容只留一两条，其余折成一行「已折叠 N 条」，不影响查问题也不占地方。一段写满 20MB 会自动压小存好。点「打包」会生成一个压缩包放进 Download，手机扫码取下来发给助手。
         </div>
-        <button
-          @click="refresh"
-          :disabled="loading || zipping"
-          class="shrink-0 whitespace-nowrap min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm mr-4"
-        >
-          刷新
-        </button>
       </div>
     </template>
   </ModalWrapper>
