@@ -26,6 +26,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
@@ -74,6 +75,8 @@ public final class TripLogRecorder {
     private static final int FINALE_FLUSH_LINES = 4;
     /** 只按行程条数滚动：保留最近 5 条。 */
     private static final int KEEP_TRIPS = 5;
+    /** 压缩包单独滚动（和行程目录各清各的）：Download 里最多留最近 5 个压缩包。 */
+    private static final int KEEP_ZIPS = 5;
     /** 重启续写判定：最后一次落盘在 5 分钟内视为同一次行程，继续往下写。 */
     private static final long RESUME_WINDOW_MS = 5L * 60_000L;
     /** 判定「上车测试空跑」的体积门槛：从未点火又不到 2MB 才允许整段丢弃。 */
@@ -1558,22 +1561,36 @@ public final class TripLogRecorder {
             repairAllInvalidTimes();   // 旧行程里时间还是默认时钟的，顺手修对（会改名，下面重新列目录）
             File root = tripRoot();
             File[] dirs = root == null ? null : root.listFiles();
+            TreeMap<String, JSONObject> byName = new TreeMap<>();
             if (dirs != null) {
-                List<File> list = new ArrayList<>();
                 for (File d : dirs) {
                     if (d.isDirectory() && !d.getName().startsWith(".")) {
-                        list.add(d);
+                        byName.put(d.getName(), describe(d));
                     }
                 }
-                Collections.sort(list, new Comparator<File>() {
-                    @Override
-                    public int compare(File a, File b) {
-                        return b.getName().compareTo(a.getName());
-                    }
-                });
-                for (File d : list) {
-                    arr.put(describe(d));
+            }
+            // 打包后源文件夹已删、只剩 Download 里的压缩包：照样列出来，车主才看得到、才能上传
+            File[] zips = StorageOps.getAppDownloadDir().listFiles(new FilenameFilter() {
+                @Override
+                public boolean accept(File d, String n) {
+                    return n.startsWith(ZIP_PREFIX) && n.endsWith(".zip");
                 }
+            });
+            if (zips != null) {
+                for (File z : zips) {
+                    String n = z.getName();
+                    if (n.length() <= ZIP_PREFIX.length() + 4) {
+                        continue;
+                    }
+                    String dirName = n.substring(ZIP_PREFIX.length(), n.length() - 4);
+                    File dirFile = root == null ? null : new File(root, dirName);
+                    if (!byName.containsKey(dirName) && (dirFile == null || !dirFile.exists())) {
+                        byName.put(dirName, describeZip(z, dirName));
+                    }
+                }
+            }
+            for (JSONObject o : byName.descendingMap().values()) {
+                arr.put(o);
             }
         } catch (Throwable ignored) {
         }
@@ -1622,11 +1639,71 @@ public final class TripLogRecorder {
             o.put("stateText", state);
             o.put("zipName", ZIP_PREFIX + name + ".zip");
             File zip = new File(StorageOps.getAppDownloadDir(), ZIP_PREFIX + name + ".zip");
+            o.put("zipPath", zip.getAbsolutePath());
             o.put("zipExists", zip.exists());
+            o.put("zipSizeText", zip.exists() ? StorageOps.formatFileSize(zip.length()) : "");
             o.put("zipping", zipping && name.equals(zipDirName));
         } catch (Throwable ignored) {
         }
         return o;
+    }
+
+    /** 打包后的行程（源文件夹已删、只剩 Download 里的压缩包）的列表项。 */
+    private static JSONObject describeZip(File zip, String dirName) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("name", dirName);
+            o.put("zipped", true);
+            o.put("running", false);
+            o.put("ignited", true);
+            o.put("done", true);
+            o.put("stateText", "已打包");
+            long size = zip.length();
+            o.put("sizeBytes", size);
+            o.put("sizeText", StorageOps.formatFileSize(size));
+            o.put("parts", 0);
+            o.put("zipName", zip.getName());
+            o.put("zipPath", zip.getAbsolutePath());
+            o.put("zipExists", true);
+            o.put("zipSizeText", StorageOps.formatFileSize(size));
+            o.put("zipping", false);
+            long startMs = folderStartMs(dirName);
+            o.put("startTime", startMs > 0L ? fmt(HUMAN_FMT, startMs) : dirName);
+            long endMs = folderEndMs(dirName, startMs);
+            o.put("endTime", endMs > 0L ? fmt(HUMAN_FMT, endMs) : "");
+            if (startMs > 0L && endMs > startMs) {
+                o.put("durationText", formatDuration(endMs - startMs));
+            }
+        } catch (Throwable ignored) {
+        }
+        return o;
+    }
+
+    /** 文件夹名尾巴的 -HHmmss（结束时刻），没有或解析不出来返回 0。 */
+    private static long folderEndMs(String name, long startMs) {
+        if (name == null || startMs <= 0L) {
+            return 0L;
+        }
+        int dash = name.indexOf('-');
+        if (dash <= 0 || dash + 7 > name.length()) {
+            return 0L;
+        }
+        try {
+            Date d = new SimpleDateFormat("HHmmss", Locale.US).parse(name.substring(dash + 1, dash + 7));
+            if (d == null) {
+                return 0L;
+            }
+            Calendar c = Calendar.getInstance();
+            c.setTimeInMillis(startMs);
+            Calendar e = Calendar.getInstance();
+            e.setTime(d);
+            c.set(Calendar.HOUR_OF_DAY, e.get(Calendar.HOUR_OF_DAY));
+            c.set(Calendar.MINUTE, e.get(Calendar.MINUTE));
+            c.set(Calendar.SECOND, e.get(Calendar.SECOND));
+            return c.getTimeInMillis();
+        } catch (Throwable t) {
+            return 0L;
+        }
     }
 
     private static String formatDuration(long ms) {
@@ -1803,12 +1880,14 @@ public final class TripLogRecorder {
         JSONObject res = new JSONObject();
         try {
             File dir = safeChild(tripRoot(), dirName);
-            if (dir == null || !dir.isDirectory()) {
+            File zip = new File(StorageOps.getAppDownloadDir(), ZIP_PREFIX + dirName + ".zip");
+            boolean dirExists = dir != null && dir.isDirectory();
+            if (!dirExists && !zip.exists()) {
                 res.put("success", false);
                 res.put("message", "这条行程找不到了");
                 return res.toString();
             }
-            if (tripDir != null && !closed && tripDir.getAbsolutePath().equals(dir.getAbsolutePath())) {
+            if (dirExists && tripDir != null && !closed && tripDir.getAbsolutePath().equals(dir.getAbsolutePath())) {
                 res.put("success", false);
                 res.put("message", "这一趟还在记，等它记完再删");
                 return res.toString();
@@ -1818,14 +1897,16 @@ public final class TripLogRecorder {
                 res.put("message", "正在打包，等打包完再删");
                 return res.toString();
             }
-            boolean ok = deleteRecursive(dir);
-            File zip = new File(StorageOps.getAppDownloadDir(), ZIP_PREFIX + dirName + ".zip");
+            boolean ok = true;
+            if (dirExists) {
+                ok = deleteRecursive(dir);
+            }
             if (zip.exists()) {
-                zip.delete();
+                ok = zip.delete() && ok;
             }
             pruneOldTrips();
             res.put("success", ok);
-            res.put("message", ok ? "已经删掉这一趟的日志" : "没删干净，再试一次");
+            res.put("message", ok ? (dirExists ? "已经删掉这一趟的日志" : "已经删掉这个压缩包") : "没删干净，再试一次");
         } catch (Throwable t) {
             try {
                 res.put("success", false);
@@ -1845,7 +1926,7 @@ public final class TripLogRecorder {
         return new File(root, name);
     }
 
-    /** 只按行程条数滚动：保留最近 5 条，连压缩包一起清掉；正在写、正在压的永远不删。 */
+    /** 只按行程条数滚动：保留最近 5 条；压缩包另有一套自己的滚动（pruneOldZips），两边各清各的、互不连带。 */
     private static void pruneOldTrips() {
         try {
             repairAllInvalidTimes();   // 先修时间再排序：否则默认时钟（2010 年）命名的会被当成最旧的先删
@@ -1873,27 +1954,45 @@ public final class TripLogRecorder {
                         continue;
                     }
                     deleteRecursive(old);
-                    File zip = new File(StorageOps.getAppDownloadDir(), ZIP_PREFIX + old.getName() + ".zip");
-                    if (zip.exists()) {
-                        zip.delete();
-                    }
                     AppLogger.diag(MODULE, "行程日志超过 " + KEEP_TRIPS + " 条，已自动清掉最旧的：" + old.getName());
                 }
             }
-            // 顺带清理「压缩包还在、源文件夹早被删」的孤儿包，避免 Download 里越堆越多
+            pruneOldZips();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 压缩包单独滚动：Download 里只留最近 5 个「行程日志_*.zip」，和行程目录各清各的。 */
+    private static void pruneOldZips() {
+        try {
             File[] zips = StorageOps.getAppDownloadDir().listFiles(new FilenameFilter() {
                 @Override
                 public boolean accept(File d, String n) {
                     return n.startsWith(ZIP_PREFIX) && n.endsWith(".zip");
                 }
             });
-            if (zips != null) {
-                for (File z : zips) {
-                    String n = z.getName();
-                    String dirName = n.substring(ZIP_PREFIX.length(), n.length() - 4);
-                    if (!new File(root, dirName).exists() && !dirName.equals(zipDirName)) {
-                        z.delete();
-                    }
+            if (zips == null) {
+                return;
+            }
+            List<File> list = new ArrayList<>();
+            for (File z : zips) {
+                list.add(z);
+            }
+            Collections.sort(list, new Comparator<File>() {
+                @Override
+                public int compare(File a, File b) {
+                    // 文件名带开始时刻，按名字倒序就是新的在前；同一时刻再按修改时间兜底
+                    int c = b.getName().compareTo(a.getName());
+                    return c != 0 ? c : Long.compare(b.lastModified(), a.lastModified());
+                }
+            });
+            for (int i = KEEP_ZIPS; i < list.size(); i++) {
+                File old = list.get(i);
+                if (zipping && old.getName().equals(ZIP_PREFIX + zipDirName + ".zip")) {
+                    continue;
+                }
+                if (old.delete()) {
+                    AppLogger.diag(MODULE, "压缩包超过 " + KEEP_ZIPS + " 个，已自动清掉最旧的：" + old.getName());
                 }
             }
         } catch (Throwable ignored) {

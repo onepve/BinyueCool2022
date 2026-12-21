@@ -450,6 +450,7 @@ import ModalWrapper from './ModalWrapper.vue';
 import rewardQrImg from '../../assets/img_reward_code.webp';
 import StatusDot from '../StatusDot.vue';
 import { store, bridge, closeModal, showToast, openModal } from '../../store';
+import { addLogUploadListener, installLogUploadDispatch } from '../../utils/logUploadDispatch';
 
 const logContent = ref('正在加载运行日志...');
 const logContainer = ref(null);
@@ -725,6 +726,7 @@ function closeUploadModal() {
 
 function confirmUpload() {
   stopCountdown();
+  logUploadOwned = true;
   uploadStatus.value = 'uploading';
   uploadPercent.value = 0;
   uploadStepText.value = '正在建立云端安全通道...';
@@ -742,31 +744,38 @@ function confirmUpload() {
 }
 
 // 接收底层上传流式进度
-window.onLogUploadProgress = (percent, upKb, totKb, text) => {
-  uploadStatus.value = 'uploading';
-  uploadPercent.value = Math.min(100, Math.max(0, percent));
-  if (totKb > 0) {
-    uploadedKbStr.value = `${upKb} KB / ${totKb} KB`;
+// 【2026-12-21】上传回调统一由 logUploadDispatch 分发（行程日志弹窗也要用同一套回调），
+// 这里只处理「本界面发起的那次上传」，别把行程压缩包的上传进度当成诊断日志的。
+let logUploadOwned = false;
+addLogUploadListener({
+  onProgress: (percent, upKb, totKb, text) => {
+    if (!logUploadOwned) return;
+    uploadStatus.value = 'uploading';
+    uploadPercent.value = Math.min(100, Math.max(0, percent));
+    if (totKb > 0) {
+      uploadedKbStr.value = `${upKb} KB / ${totKb} KB`;
+    }
+    if (text) {
+      uploadStepText.value = text;
+    }
+  },
+  onFinished: (res) => {
+    if (!logUploadOwned) return;
+    logUploadOwned = false;
+    if (res && res.success) {
+      uploadStatus.value = 'success';
+      extractedCode.value = res.code || localUploadCode.value || '88888888';
+      logMeta.value.isUploaded = true;
+      logMeta.value.uploadedCode = extractedCode.value;
+      logMeta.value.vinLast6 = res.vin6 || logMeta.value.vinLast6 || '000000';
+      recordUploadedState(logMeta.value.filename, logMeta.value.capturedTime, extractedCode.value);
+    } else {
+      uploadStatus.value = 'error';
+      uploadErrorMsg.value = (res && res.message) || '上传遇到未知错误，请检查车机网络连接';
+    }
   }
-  if (text) {
-    uploadStepText.value = text;
-  }
-};
-
-// 接收底层上传回调
-window.onLogUploadFinished = (res) => {
-  if (res && res.success) {
-    uploadStatus.value = 'success';
-    extractedCode.value = res.code || localUploadCode.value || '88888888';
-    logMeta.value.isUploaded = true;
-    logMeta.value.uploadedCode = extractedCode.value;
-    logMeta.value.vinLast6 = res.vin6 || logMeta.value.vinLast6 || '000000';
-    recordUploadedState(logMeta.value.filename, logMeta.value.capturedTime, extractedCode.value);
-  } else {
-    uploadStatus.value = 'error';
-    uploadErrorMsg.value = (res && res.message) || '上传遇到未知错误，请检查车机网络连接';
-  }
-};
+});
+installLogUploadDispatch();
 
 function exportFullLogs() {
   if (isExporting.value) return;
