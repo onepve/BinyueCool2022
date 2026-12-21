@@ -106,6 +106,8 @@ public final class TripLogRecorder {
     private static TripNoiseFilter noise;
     /** 续写旧行程时把之前已折叠的条数接上，summary 里才是一个完整数 */
     private static long filteredBase;
+    /** 续写旧行程时把之前已保留的条数接上，summary 里的「保留行数」才是整条行程的总数 */
+    private static long keptBase;
     private static long lastFlushMs;
     private static boolean finaleMode;      // 主驾开门之后（行程已完成，还在写断电前的黑盒段）
     private static boolean ignited;         // 是否已点火（预行程转正）
@@ -320,6 +322,7 @@ public final class TripLogRecorder {
             pendingLines = 0;
             noise = new TripNoiseFilter();
             filteredBase = 0;
+            keptBase = 0;
             ignited = ignitedNow;
             ignitionMs = ignitedNow ? tripStartMs : 0;
             engineOffMs = 0;
@@ -456,6 +459,7 @@ public final class TripLogRecorder {
         pendingLines = 0;
         noise = new TripNoiseFilter();
         filteredBase = sum.optLong("filteredLines", 0);
+        keptBase = sum.optLong("keptLines", 0);
         // 找到最大分段号，按追加方式续写
         int maxPart = 0;
         File lastPart = null;
@@ -736,7 +740,7 @@ public final class TripLogRecorder {
             o.put("startTime", fmtHuman(tripStartMs));
             o.put("parts", partIndex);
             o.put("filteredLines", filteredBase + (noise == null ? 0 : noise.droppedLines()));
-            o.put("keptLines", noise == null ? 0 : noise.writtenLines());
+            o.put("keptLines", keptBase + (noise == null ? 0 : noise.writtenLines()));
             o.put("appVersion", app.onepve.geely2022.BuildConfig.VERSION_NAME);
             writeJsonSynced(markerFile(dir), o);
         } catch (Throwable t) {
@@ -1490,7 +1494,7 @@ public final class TripLogRecorder {
             o.put("state", closed ? "已记完" : "正在记");
             o.put("parts", partIndex);
             o.put("filteredLines", filteredBase + (noise == null ? 0 : noise.droppedLines()));
-            o.put("keptLines", noise == null ? 0 : noise.writtenLines());
+            o.put("keptLines", keptBase + (noise == null ? 0 : noise.writtenLines()));
             o.put("appVersion", app.onepve.geely2022.BuildConfig.VERSION_NAME);
             writeJson(new File(tripDir, "summary.json"), o);
         } catch (Throwable ignored) {
