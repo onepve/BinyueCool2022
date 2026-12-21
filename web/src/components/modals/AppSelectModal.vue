@@ -8,7 +8,12 @@
   >
     <div class="flex flex-col space-y-4">
       <div class="text-[15.5px] font-bold text-car-sub leading-relaxed">
-        请选择车机中已安装的应用。选定后，方向盘按下该按键将直接唤醒并打开该第三方应用：
+        <template v-if="isMusicPicker">
+          勾选要在「行车自动播放」里出现的音源应用。标「自带」的是助手自动扫到的音乐软件；自己加进来的标「手动」，不受扫描规则限制。点一下就加入或移出：
+        </template>
+        <template v-else>
+          请选择车机中已安装的应用。选定后，方向盘按下该按键将直接唤醒并打开该第三方应用：
+        </template>
       </div>
 
       <!-- 快捷搜索框与手动刷新 -->
@@ -37,7 +42,7 @@
       </div>
 
       <!-- 分类 Tab：用户已安装(默认) / 系统应用 / 全部（精选音乐/导航清单下自动隐藏） -->
-      <div v-if="showFilterTabs" class="grid grid-cols-3 gap-2">
+      <div v-if="showFilterTabs" :class="isMusicPicker ? 'grid grid-cols-4 gap-2' : 'grid grid-cols-3 gap-2'">
         <button
           v-for="tab in appFilterTabs"
           :key="tab.key"
@@ -63,13 +68,17 @@
           v-else
           v-for="app in filteredApps"
           :key="app.pkg"
-          @click="selectApp(app)"
+          @click="onRowClick(app)"
  class="p-4 rounded-xl bg-car-item border border-car-border hover:border-car-border-light flex items-center justify-between cursor-pointer active:scale-[0.99] border-solid"
           :class="{ 'border-l-[5px] border-l-car-accent': isCurrentSelected(app.pkg) }"
         >
           <div class="flex flex-col space-y-1">
             <div class="flex items-center space-x-2">
               <span class="text-[17px] font-black text-car-text">{{ app.name }}</span>
+              <template v-if="isMusicPicker">
+                <span v-if="isAutoMusicPkg(app.pkg)" class="px-2 py-0.5 text-[11px] rounded-full bg-car-card border border-car-border text-car-sub font-bold">自带</span>
+                <span v-if="isManualMusicPkg(app.pkg)" class="px-2 py-0.5 text-[11px] rounded-full bg-car-card border border-car-accent text-car-accent font-bold">手动</span>
+              </template>
               <span v-if="app.isSystem" class="px-2 py-0.5 text-[11px] rounded-full bg-car-card border border-car-border text-car-sub font-bold">系统</span>
             </div>
             <span class="text-[13px] font-mono text-car-sub">{{ app.pkg }}</span>
@@ -80,12 +89,23 @@
  class="h-[50px] px-5 rounded-xl font-black text-[15px] shadow-sm shrink-0 flex items-center justify-center cursor-pointer"
               :class="isCurrentSelected(app.pkg) ? 'bg-car-accent text-car-card shadow-md' : 'bg-car-card border border-car-border text-car-text hover:border-car-accent'"
             >
-              {{ isCurrentSelected(app.pkg) ? '当前选定' : '选定应用' }}
+              <template v-if="isMusicPicker">{{ isCurrentSelected(app.pkg) ? '已加入' : '加入' }}</template>
+              <template v-else>{{ isCurrentSelected(app.pkg) ? '当前选定' : '选定应用' }}</template>
             </button>
           </div>
         </div>
       </div>
     </div>
+
+    <template v-if="isMusicPicker" #footer>
+      <div class="text-[13.5px] font-bold text-car-sub flex-1">
+        已加入 {{ musicSourceCount }} 个音源 · 点一下加入或移出，先后顺序回上一页点「调整优先级」
+      </div>
+      <button
+        @click="closeModal('appSelect')"
+        class="h-[50px] px-6 rounded-xl bg-car-accent text-car-card font-black text-[15px] shadow-sm cursor-pointer whitespace-nowrap"
+      >完成</button>
+    </template>
   </ModalWrapper>
 </template>
 
@@ -93,6 +113,7 @@
 import { ref, computed, watch } from 'vue';
 import ModalWrapper from './ModalWrapper.vue';
 import { store, bridge, closeModal, showToast } from '../../store';
+import { BLUETOOTH_PKG, isSystemShellPkg, readHiddenList, readManualList, setSourceIncluded, notifySourcesChanged } from '../../utils/musicSources';
 
 const apps = ref([]);
 const loading = ref(false);
@@ -102,6 +123,7 @@ const modalData = computed(() => store.modals.appSelect || {});
 const keyTarget = computed(() => modalData.value.keyTarget || 'mute'); // 'mute' | 'mode'
 
 const keyTitle = computed(() => {
+  if (keyTarget.value === 'music_picker') return '选择音源应用';
   if (keyTarget.value === 'speed_autoplay') return '车速自启音乐软件';
   if (keyTarget.value === 'speed_custom_action') return '车速联动打开应用';
   if (keyTarget.value === 'preferred_navi') return '主力导航软件';
@@ -113,6 +135,7 @@ const keyTitle = computed(() => {
 
 // 弹窗标题：精简短标题（长说明交给下方副文案，杜绝标题换行）
 const modalTitle = computed(() => {
+  if (keyTarget.value === 'music_picker') return '选择音源应用';
   if (keyTarget.value === 'speed_autoplay') return '车速自启音乐软件';
   if (keyTarget.value === 'speed_custom_action') return '车速联动应用';
   if (keyTarget.value === 'preferred_navi') return '主力导航软件';
@@ -126,6 +149,23 @@ const _appListCache = { launchable: null, music: null, navi: null };
 // 分类筛选：默认只看用户自己安装的应用（列表短、刷新快）
 const appFilter = ref('user');
 
+// 音源选择模式（music_picker）：自带音源 / 手动添加 两类同在一张清单里
+const isMusicPicker = computed(() => keyTarget.value === 'music_picker');
+const autoMusicPkgs = ref([]);
+const hiddenPkgs = ref([]);
+const manualList = ref([]);
+
+const musicSourceCount = computed(() => {
+  const all = new Set();
+  apps.value.forEach((a) => {
+    if (a.pkg === BLUETOOTH_PKG || autoMusicPkgs.value.includes(a.pkg)) {
+      if (!hiddenPkgs.value.includes(a.pkg)) all.add(a.pkg);
+    }
+  });
+  manualList.value.forEach((m) => all.add(m.pkg));
+  return all.size;
+});
+
 // 老车机：首次打开要跑 queryIntentActivities 全量查询（几百毫秒级），
 // 直接压在首帧前会让弹窗「点了半天才出来」。先出第一帧，再延后一拍查。
 let openDeferTimer = null;
@@ -136,7 +176,7 @@ watch(() => store.modals.appSelect, (val) => {
     openDeferTimer = null;
   }
   if (val) {
-    appFilter.value = 'user';
+    appFilter.value = (val && val.keyTarget === 'music_picker') ? 'auto' : 'user';
     searchQuery.value = '';
     loading.value = true;
     openDeferTimer = setTimeout(() => {
@@ -157,6 +197,46 @@ function loadApps() {
   loading.value = true;
   try {
     let raw = null;
+    if (keyTarget.value === 'music_picker') {
+      const rawAll = _appListCache.launchable || (_appListCache.launchable = bridge.call('getInstalledLaunchableApps'));
+      const rawAuto = _appListCache.music || (_appListCache.music = bridge.call('getInstalledMusicAppsJson'));
+      let list = rawAll ? (typeof rawAll === 'string' ? JSON.parse(rawAll) : rawAll) : [];
+      list = list.map(item => ({
+        name: item.name || item.appName,
+        pkg: item.pkg || item.packageName,
+        isSystem: item.isSystem || item.isSystemApp
+      }));
+      const autoRaw = rawAuto ? (typeof rawAuto === 'string' ? JSON.parse(rawAuto) : rawAuto) : [];
+      const autoItems = (Array.isArray(autoRaw) ? autoRaw : []).map(item => ({
+        name: item.name || item.appName || item.pkg || item.packageName,
+        pkg: item.pkg || item.packageName
+      })).filter(a => a.pkg && a.pkg !== BLUETOOTH_PKG && !isSystemShellPkg(a.pkg));
+      autoMusicPkgs.value = autoItems.map(a => a.pkg);
+      hiddenPkgs.value = readHiddenList();
+      manualList.value = readManualList();
+      // 自带音源（可能没有桌面图标）和手动添加的都要出现在列表里，否则车主看不到、移不掉
+      for (const a of autoItems) {
+        if (!list.some(x => x.pkg === a.pkg)) list.push({ name: a.name, pkg: a.pkg, isSystem: false });
+      }
+      if (!list.some(x => x.pkg === BLUETOOTH_PKG)) {
+        list.push({ name: '手机蓝牙', pkg: BLUETOOTH_PKG, isSystem: true });
+      }
+      for (const m of manualList.value) {
+        if (!list.some(x => x.pkg === m.pkg)) list.push({ name: m.name, pkg: m.pkg, isSystem: false });
+      }
+      const order = getMusicOrder();
+      if (order.length > 0) {
+        list.sort((a, b) => {
+          let ia = order.indexOf(a.pkg);
+          let ib = order.indexOf(b.pkg);
+          if (ia === -1) ia = 999;
+          if (ib === -1) ib = 999;
+          return ia - ib;
+        });
+      }
+      apps.value = list;
+      return;
+    }
     if (keyTarget.value === 'speed_autoplay' && !showAllApps.value) {
       raw = _appListCache.music || (_appListCache.music = bridge.call('getInstalledMusicAppsJson'));
     } else if (keyTarget.value === 'preferred_navi' && !showAllApps.value) {
@@ -221,14 +301,22 @@ function getMusicOrder() {
   return [];
 }
 
-const appFilterTabs = [
+const normalFilterTabs = [
   { key: 'user', label: '用户已安装' },
   { key: 'system', label: '系统应用' },
   { key: 'all', label: '全部' }
 ];
+const musicPickerTabs = [
+  { key: 'auto', label: '自带音源' },
+  { key: 'user', label: '用户已安装' },
+  { key: 'system', label: '系统应用' },
+  { key: 'all', label: '全部应用' }
+];
+const appFilterTabs = computed(() => (isMusicPicker.value ? musicPickerTabs : normalFilterTabs));
 
 // 精选分类模式（车速自启仅看音乐 / 主力导航列表）列表本身已是精选小清单，不再套用户/系统筛选
 const showFilterTabs = computed(() => {
+  if (isMusicPicker.value) return true;
   if (keyTarget.value === 'speed_autoplay' && !showAllApps.value) return false;
   if (keyTarget.value === 'preferred_navi' && !showAllApps.value) return false;
   return true;
@@ -237,7 +325,9 @@ const showFilterTabs = computed(() => {
 const filteredApps = computed(() => {
   let list = apps.value;
   if (showFilterTabs.value) {
-    if (appFilter.value === 'user') list = list.filter(a => !a.isSystem);
+    if (isMusicPicker.value && appFilter.value === 'auto') {
+      list = list.filter(a => a.pkg === BLUETOOTH_PKG || autoMusicPkgs.value.includes(a.pkg));
+    } else if (appFilter.value === 'user') list = list.filter(a => !a.isSystem);
     else if (appFilter.value === 'system') list = list.filter(a => !!a.isSystem);
   }
   const q = searchQuery.value.trim().toLowerCase();
@@ -248,7 +338,46 @@ const filteredApps = computed(() => {
   );
 });
 
+function isAutoMusicPkg(pkg) {
+  return pkg === BLUETOOTH_PKG || autoMusicPkgs.value.includes(pkg);
+}
+
+function isManualMusicPkg(pkg) {
+  return manualList.value.some(m => m.pkg === pkg);
+}
+
+function isMusicSourceOn(pkg) {
+  if (isManualMusicPkg(pkg)) return true;
+  if (isAutoMusicPkg(pkg)) return !hiddenPkgs.value.includes(pkg);
+  return false;
+}
+
+function onRowClick(app) {
+  if (isMusicPicker.value) {
+    toggleMusicSource(app);
+    return;
+  }
+  selectApp(app);
+}
+
+function toggleMusicSource(app) {
+  const pkg = app.pkg;
+  const on = isMusicSourceOn(pkg);
+  if (on && pkg === BLUETOOTH_PKG) {
+    showToast('手机蓝牙是兜底音源，不能移出');
+    return;
+  }
+  const res = setSourceIncluded({ pkg, name: app.name }, !on, isAutoMusicPkg(pkg));
+  hiddenPkgs.value = res.hidden;
+  manualList.value = res.manual;
+  notifySourcesChanged();
+  showToast(on ? `已把「${app.name}」移出音源清单` : `已把「${app.name}」加入音源清单`);
+}
+
 function isCurrentSelected(pkg) {
+  if (keyTarget.value === 'music_picker') {
+    return isMusicSourceOn(pkg);
+  }
   if (keyTarget.value === 'speed_autoplay') {
     return store.vehicleAuto.vehicle_speed_autoplay_pkg === pkg;
   }

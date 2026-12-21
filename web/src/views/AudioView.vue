@@ -25,11 +25,11 @@
               <span>调整优先级</span>
             </button>
             <button 
-              @click="rescanMediaApps"
+              @click="openMusicPicker"
  class="min-h-[50px] px-4 rounded-xl border border-car-border bg-car-card hover:border-car-border-light text-car-text font-black text-[14px] cursor-pointer flex items-center space-x-1.5 shadow-sm whitespace-nowrap disabled:opacity-50"
               :disabled="mediaScanning"
             >
-              <span>{{ mediaScanning ? '扫描中...' : '刷新应用' }}</span>
+              <span>选择音源</span>
             </button>
           </div>
         </div>
@@ -54,13 +54,20 @@
               首选
             </span>
             <span class="truncate">{{ item.name }}</span>
+            <span
+              class="px-1.5 py-0.5 text-[10.5px] rounded bg-car-card border font-black shrink-0"
+              :class="item.source === 'manual' ? 'border-car-accent text-car-accent' : 'border-car-border text-car-sub'"
+            >{{ item.source === 'manual' ? '手动' : '自带' }}</span>
           </button>
+        </div>
+        <div v-if="mediaAppsList.length > 8" class="text-[12.5px] font-bold text-car-sub -mt-1">
+          还有 {{ mediaAppsList.length - 8 }} 个音源，点「选择音源」可看全部
         </div>
 
         <!-- 底部提示 -->
         <div class="pt-3 border-t border-car-border flex items-center justify-between text-car-sub">
           <div class="text-[12.5px] font-bold">
-            播放规则：行车车速达标或方向盘切歌时优先播放首选音源；若需调整音源先后顺序，请点击右上角「调整优先级」。
+            播放规则：行车车速达标或方向盘切歌时优先播放首选音源；音源不够用就点「选择音源」自己加（自带的是自动扫到的，手动加的不受扫描规则限制），先后顺序点「调整优先级」。
           </div>
         </div>
       </div>
@@ -160,7 +167,8 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import FeatureCard from '../components/FeatureCard.vue';
 import HelpDot from '../components/HelpDot.vue';
-import { store, bridge, openModal, showToast, getInstalledMusicAppsCached } from '../store';
+import { store, bridge, openModal, showToast } from '../store';
+import { BLUETOOTH_PKG, isSystemShellPkg, readHiddenList, readManualList } from '../utils/musicSources';
 
 function showBluetoothCoexistHelp() {
   openModal('confirm', {
@@ -197,24 +205,12 @@ const currentPrimaryPkg = computed(() => {
   return store.vehicleAuto.vehicle_speed_autoplay_pkg || 'com.android.bluetooth';
 });
 
-const topMediaApps = computed(() => {
-  const list = [...mediaAppsList.value];
-  if (list.length >= 4) {
-    return list.slice(0, 4);
-  }
-  const defaults = [
-    { name: 'QQ音乐车机版', pkg: 'com.tencent.qqmusiccar', isBluetooth: false },
-    { name: '网易云音乐车机版', pkg: 'com.netease.cloudmusiccar', isBluetooth: false },
-    { name: '汽水音乐', pkg: 'com.qishi.music', isBluetooth: false }
-  ];
-  for (const def of defaults) {
-    if (list.length >= 4) break;
-    if (!list.some(x => x.pkg === def.pkg)) {
-      list.push(def);
-    }
-  }
-  return list.slice(0, 4);
-});
+// 卡片上最多摆 8 个（两排），再多的在「选择音源」里看
+const topMediaApps = computed(() => mediaAppsList.value.slice(0, 8));
+
+function openMusicPicker() {
+  openModal('appSelect', { keyTarget: 'music_picker' });
+}
 
 function openReorderModal() {
   showReorderModal.value = true;
@@ -259,93 +255,103 @@ const OFFICIAL_MUSIC_SPECS = [
   { name: '酷狗音乐', pkgs: ['com.kugou.androidCar', 'com.kugou.android'], defaultPkg: 'com.kugou.androidCar' },
 ];
 
+// 自带音源原始列表（AppCatalog 自动扫描那套规则的结果），单独缓存一份，别和排好序的清单混在一起
+function getAutoMusicRaw(force) {
+  if (!force) {
+    try {
+      const raw = localStorage.getItem('geely_auto_music_apps_raw_v2');
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr;
+      }
+    } catch (e) {}
+  }
+  try {
+    const raw = bridge.call('getInstalledMusicAppsJson');
+    const arr = raw ? (typeof raw === 'string' ? JSON.parse(raw) : raw) : [];
+    if (Array.isArray(arr)) {
+      try { localStorage.setItem('geely_auto_music_apps_raw_v2', JSON.stringify(arr)); } catch (e) {}
+      return arr;
+    }
+  } catch (e) {}
+  return [];
+}
+
 function loadMediaApps(force = false) {
   mediaScanning.value = true;
   try {
-    let parsed = getInstalledMusicAppsCached(force);
-    let installedList = [];
-    if (parsed) {
-      const isSystemBlacklist = (p) => {
-        if (!p) return true;
-        const low = p.toLowerCase().trim();
-        return low === 'android' || 
-               (low.startsWith('com.android.') && low !== 'com.android.bluetooth') ||
-               low.startsWith('com.google.') ||
-               low.includes('launcher') || 
-               low.includes('settings') || 
-               low.includes('inputmethod');
-      };
-      installedList = parsed.map(item => ({
-        name: item.name || item.appName || item.pkg,
-        pkg: item.pkg || item.packageName,
-        isBluetooth: false
-      })).filter(item => item.pkg && item.pkg !== 'com.android.bluetooth' && !isSystemBlacklist(item.pkg));
+    const rawAuto = getAutoMusicRaw(force);
+    const autoAll = rawAuto.map(item => ({
+      name: item.name || item.appName || item.pkg || item.packageName,
+      pkg: item.pkg || item.packageName,
+      source: 'auto',
+      isBluetooth: false
+    })).filter(item => item.pkg && item.pkg !== BLUETOOTH_PKG && !isSystemShellPkg(item.pkg));
+
+    const hidden = new Set(readHiddenList());
+    const manualList = readManualList().map(m => ({ name: m.name || m.pkg, pkg: m.pkg, source: 'manual', isBluetooth: false }));
+    const manualPkgs = new Set(manualList.map(m => m.pkg));
+
+    // 自带音源：去掉车主手动取消勾选的
+    const autoItems = autoAll.filter(a => !hidden.has(a.pkg));
+
+    // 官方主流车机音乐应用标准识别顺位 (QQ音乐 -> 网易云 -> 汽水 -> 酷我 -> 酷狗)
+    const OFFICIAL_MUSIC_SPECS = [
+      { name: 'QQ音乐', pkgs: ['com.tencent.qqmusiccar', 'com.tencent.qqmusic'], defaultPkg: 'com.tencent.qqmusiccar' },
+      { name: '网易云音乐', pkgs: ['com.netease.cloudmusiccar', 'com.netease.cloudmusic', 'com.netease.cloudmusic.iot'], defaultPkg: 'com.netease.cloudmusiccar' },
+      { name: '汽水音乐', pkgs: ['com.qishi.music'], defaultPkg: 'com.qishi.music' },
+      { name: '酷我音乐', pkgs: ['cn.kuwo.kwmusiccar', 'cn.kuwo.player'], defaultPkg: 'cn.kuwo.kwmusiccar' },
+      { name: '酷狗音乐', pkgs: ['com.kugou.androidCar', 'com.kugou.android'], defaultPkg: 'com.kugou.androidCar' },
+    ];
+    const detectedOfficial = [];
+    for (const spec of OFFICIAL_MUSIC_SPECS) {
+      const found = autoItems.find(app => spec.pkgs.includes(app.pkg));
+      if (found && !detectedOfficial.some(x => x.pkg === found.pkg)) {
+        detectedOfficial.push({ name: found.name || spec.name, pkg: found.pkg, source: 'auto', isBluetooth: false });
+      }
+    }
+    const otherAuto = autoItems.filter(app => !detectedOfficial.some(x => x.pkg === app.pkg));
+    const autoMusic = [...detectedOfficial, ...otherAuto];
+
+    const bluetoothItem = { name: '手机蓝牙', pkg: BLUETOOTH_PKG, isBluetooth: true, source: 'auto' };
+
+    // 默认顺序：扫到的第 1 个音乐排第 1，手机蓝牙排第 2，其余音乐排后面；手动添加的接在最后
+    let defaultOrder = [];
+    if (autoMusic.length > 0) {
+      defaultOrder = [autoMusic[0], bluetoothItem, ...autoMusic.slice(1)];
+    } else {
+      defaultOrder = [bluetoothItem];
+    }
+    for (const m of manualList) {
+      if (!defaultOrder.some(x => x.pkg === m.pkg)) defaultOrder.push(m);
+    }
+    // 车主自己勾过的（哪怕也在自带里）标成「手动」
+    for (const item of defaultOrder) {
+      if (manualPkgs.has(item.pkg)) item.source = 'manual';
     }
 
     const savedOrder = getSavedMusicOrder();
-    const bluetoothItem = { name: '手机蓝牙', pkg: 'com.android.bluetooth', isBluetooth: true };
     let orderedList = [];
-
     if (savedOrder && savedOrder.length > 0) {
-      // 1. 若车主之前已手动调整并保存过顺序，严格遵从车主保存的历史偏好
-      const map = new Map();
-      map.set(bluetoothItem.pkg, bluetoothItem);
-      for (const item of installedList) {
-        map.set(item.pkg, item);
-      }
+      // 车主保存过顺序：严格照他保存的来，新冒出来的音源追加到末尾
+      const map = new Map(defaultOrder.map(i => [i.pkg, i]));
       for (const pkg of savedOrder) {
         if (map.has(pkg)) {
           orderedList.push(map.get(pkg));
           map.delete(pkg);
         }
       }
-      // 将新装但不在历史排序里的应用追加到末尾
-      for (const item of map.values()) {
-        orderedList.push(item);
-      }
+      for (const item of map.values()) orderedList.push(item);
     } else {
-      // 2. 首次使用/无自定义顺序：按车主规则智能全仓扫描排序
-      // 步骤 A: 优先按官方顺位 (QQ音乐 -> 网易云 -> 汽水 -> 酷我 -> 酷狗) 匹配已装应用
-      const detectedOfficial = [];
-      for (const spec of OFFICIAL_MUSIC_SPECS) {
-        const found = installedList.find(app => spec.pkgs.includes(app.pkg));
-        if (found) {
-          detectedOfficial.push({
-            name: found.name || spec.name,
-            pkg: found.pkg,
-            isBluetooth: false
-          });
-        }
-      }
-      // 步骤 B: 收集其他未在官方顺位里的第三方媒体播放器
-      const otherApps = installedList.filter(app => !detectedOfficial.some(x => x.pkg === app.pkg));
-
-      const allDetectedMusic = [...detectedOfficial, ...otherApps];
-
-      if (allDetectedMusic.length > 0) {
-        // 扫到音乐应用：第 1 个音乐排在第 1 位作为默认首选，手机蓝牙排在第 2 位，其余音乐排在后面
-        orderedList.push(allDetectedMusic[0]);
-        orderedList.push(bluetoothItem);
-        orderedList.push(...allDetectedMusic.slice(1));
-
-        // 默认将扫到的第 1 个音乐置为激活首选（若当前未配置过）
-        if (!store.vehicleAuto.vehicle_speed_autoplay_pkg) {
-          store.vehicleAuto.vehicle_speed_autoplay_pkg = allDetectedMusic[0].pkg;
-          try {
-            bridge.call('setWheelControlStringSetting', 'vehicle_speed_autoplay_pkg', allDetectedMusic[0].pkg);
-            localStorage.setItem('vehicle_speed_autoplay_app_name', allDetectedMusic[0].name);
-          } catch (e) {}
-        }
-      } else {
-        // 完全没有扫到音乐应用（毛坯车机）：手机蓝牙排第一位作为默认首选
-        orderedList.push(bluetoothItem);
-        if (!store.vehicleAuto.vehicle_speed_autoplay_pkg) {
-          store.vehicleAuto.vehicle_speed_autoplay_pkg = bluetoothItem.pkg;
-          try {
-            bridge.call('setWheelControlStringSetting', 'vehicle_speed_autoplay_pkg', bluetoothItem.pkg);
-            localStorage.setItem('vehicle_speed_autoplay_app_name', bluetoothItem.name);
-          } catch (e) {}
-        }
+      orderedList = defaultOrder;
+      // 默认把第 1 个音源设为当前首选（若当前未配置过）
+      if (!store.vehicleAuto.vehicle_speed_autoplay_pkg && orderedList.length > 0) {
+        const first = orderedList[0];
+        store.vehicleAuto.vehicle_speed_autoplay_pkg = first.pkg;
+        try {
+          bridge.call('setWheelControlStringSetting', 'vehicle_speed_autoplay_pkg', first.pkg);
+          localStorage.setItem('vehicle_speed_autoplay_app_name', first.name);
+        } catch (e) {}
       }
     }
 
@@ -354,23 +360,23 @@ function loadMediaApps(force = false) {
     try {
       localStorage.setItem('geely_cached_media_apps_list', JSON.stringify(orderedList));
     } catch (e) {}
+
+    // 当前首选被移出清单了：自动落到清单第一位，并提示一声
+    const primary = store.vehicleAuto.vehicle_speed_autoplay_pkg;
+    if (primary && orderedList.length > 0 && !orderedList.some(i => i.pkg === primary)) {
+      const next = orderedList[0];
+      store.vehicleAuto.vehicle_speed_autoplay_pkg = next.pkg;
+      try {
+        bridge.call('setWheelControlStringSetting', 'vehicle_speed_autoplay_pkg', next.pkg);
+        localStorage.setItem('vehicle_speed_autoplay_app_name', next.name);
+      } catch (e) {}
+      showToast(`原来首选的音源已移出清单，已自动换成「${next.name}」`);
+    }
   } catch (e) {
-    mediaAppsList.value = [{ name: '手机蓝牙', pkg: 'com.android.bluetooth', isBluetooth: true }];
+    mediaAppsList.value = [{ name: '手机蓝牙', pkg: BLUETOOTH_PKG, isBluetooth: true, source: 'auto' }];
   } finally {
     mediaScanning.value = false;
   }
-}
-
-function rescanMediaApps() {
-  mediaScanning.value = true;
-  try {
-    bridge.call('refreshInstalledApps');
-  } catch (e) {}
-  showToast('正在扫描车机已安装的音乐软件...');
-  setTimeout(() => {
-    loadMediaApps(true);
-    showToast('媒体应用列表与音源已更新');
-  }, 400);
 }
 
 function toggleReordering() {
@@ -439,7 +445,13 @@ function showAudioHelp() {
   });
 }
 
+// 在「选择音源」里勾选/取消后，回来重新拼一遍清单
+function onSourcesUpdated() {
+  loadMediaApps(false);
+}
+
 onMounted(() => {
+  window.addEventListener('music-sources-updated', onSourcesUpdated);
   // 2. 异步分片调度：延后 30ms 执行，彻底不阻断组件首帧挂载与绘制。
   //    有本地缓存就不重扫 —— 扫描是全量应用查询，老车机上很贵。
   setTimeout(() => {
@@ -451,6 +463,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener('music-sources-updated', onSourcesUpdated);
   if (window.onSystemVolumeChanged) {
     delete window.onSystemVolumeChanged;
   }

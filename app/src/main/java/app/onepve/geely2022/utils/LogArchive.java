@@ -891,6 +891,8 @@ public class LogArchive {
                 } catch (Throwable ignored) {}
                 conn.setRequestProperty("X-Timestamp", timestamp);
                 conn.setRequestProperty("X-Upload-Code", uploadCode);
+                // 日志类型：Download 里的「行程日志_*.zip」是行程日志，其余按诊断日志算
+                conn.setRequestProperty("X-Log-Kind", (file != null && file.getName().startsWith("行程日志_")) ? "trip" : "diag");
 
                 // 零内存占用轻量流式写出（64KB 缓冲区）
                 try (java.io.FileInputStream fis = new java.io.FileInputStream(file);
