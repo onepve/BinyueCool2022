@@ -86,12 +86,13 @@
         :key="item.voiceKey"
         :class="[
  'rounded-2xl flex flex-col justify-between ',
-          roomy ? 'p-4' : 'p-3.5',
+          roomy ? 'p-4 cursor-pointer select-none active:scale-[0.99]' : 'p-3.5',
           item.active ? 'bg-car-item border-solid border-l-[4px] border-l-car-accent' : 'bg-car-item opacity-85'
         ]"
+        @click="roomy && emit('toggleItem', item.voiceKey)"
       >
         <!-- 格头：名称 + 独立开关小圆点 -->
-        <div class="flex items-center justify-between mb-2 cursor-pointer select-none active:scale-[0.98]"
+        <div :class="['flex items-center justify-between cursor-pointer select-none active:scale-[0.98]', roomy ? 'mb-0' : 'mb-2']"
              @click.stop="emit('toggleItem', item.voiceKey)">
           <span :class="['font-black text-car-text', roomy ? 'text-[18px]' : 'text-[15.5px]']">{{ item.label }}</span>
           <div class="flex items-center space-x-1.5 shrink-0">
@@ -102,7 +103,8 @@
           </div>
         </div>
 
-        <div :class="['text-car-sub font-bold leading-snug mb-2', roomy ? 'text-[14.5px]' : 'text-[12.5px]']">{{ item.line }}</div>
+        <!-- 车窗页（roomy）：不显示台词小字，整格就是开关，点格子任意位置切换 -->
+        <div v-if="!roomy" :class="['text-car-sub font-bold leading-snug mb-2', 'text-[12.5px]']">{{ item.line }}</div>
 
         <!-- 试听已并入两个动作：打开开关时自动播一遍、切通道时用新通道播一遍。
              单独一个试听按钮等于让车主多点一次，这里不再保留。 -->
