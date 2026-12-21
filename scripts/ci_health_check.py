@@ -1317,13 +1317,15 @@ with open(_main_24_path, encoding="utf-8") as _f24:
 if "isSelf || isSystemUi || isEcarxNonHome" not in _main_24:
     _g24.append("[24b] onStop 胶囊挂载缺少前台归属门禁（isSelf/isSystemUi/isEcarxNonHome 重查铁律，防顶回原厂菜单/挂上锁屏）")
 # 24c: 语音生成脚本必须内置前置静音步骤（重录链路防复发）
-_voice_sh_24_path = os.path.join(ROOT_DIR, "scripts/generate_voice.sh")
+# 2026-12-22 起唯一生成脚本改为 scripts/voice_build.py（全部台词拼一段一次合成再切割，
+# 旧的单条脚本 generate_voice.sh 已按用户要求删除；前导静音统一 300ms，仍走 adelay）
+_voice_sh_24_path = os.path.join(ROOT_DIR, "scripts/voice_build.py")
 _voice_sh_24 = ""
 if os.path.exists(_voice_sh_24_path):
     with open(_voice_sh_24_path, encoding="utf-8") as _f24b:
         _voice_sh_24 = _f24b.read()
 if "adelay" not in _voice_sh_24:
-    _g24.append("[24c] generate_voice.sh 缺少 adelay 前置静音步骤（280ms 铁律，防重录复发吞字）")
+    _g24.append("[24c] voice_build.py 缺少 adelay 前置静音步骤（前导静音铁律，防重录复发吞字）")
 if _g24:
     for _v24 in _g24:
         print(f"  [FAIL] {_v24}")
