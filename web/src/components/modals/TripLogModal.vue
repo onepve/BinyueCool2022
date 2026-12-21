@@ -100,7 +100,7 @@
         <button
           @click="refresh"
           :disabled="loading || zipping"
-          class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm mr-4"
+          class="shrink-0 whitespace-nowrap min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm mr-4"
         >
           刷新
         </button>
