@@ -128,8 +128,8 @@
             </span>
           </div>
         </div>
-        <div class="px-4 pb-1.5 flex-1 flex">
-          <div class="rounded-2xl p-3.5 bg-car-item flex-1 flex flex-col justify-between">
+        <div class="px-4 pb-1.5 flex-1 min-w-0 flex">
+          <div class="rounded-2xl p-3.5 bg-car-item flex-1 min-w-0 flex flex-col justify-between">
             <div class="text-[12.5px] text-car-sub font-bold leading-snug mb-2">
               四个车窗和「全部车窗」的总闸门，关掉后车窗播报全部静音，各窗设置原样保留。
             </div>
