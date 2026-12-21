@@ -1,138 +1,138 @@
 [
- {
-  "file": "door_fl.wav",
-  "text": "主驾门已开"
- },
- {
-  "file": "door_fl_close.wav",
-  "text": "主驾门已关"
- },
- {
-  "file": "door_fr.wav",
-  "text": "副驾门已开"
- },
- {
-  "file": "door_fr_close.wav",
-  "text": "副驾门已关"
- },
- {
-  "file": "door_rl.wav",
-  "text": "左后门已开"
- },
- {
-  "file": "door_rl_close.wav",
-  "text": "左后门已关"
- },
- {
-  "file": "door_rr.wav",
-  "text": "右后门已开"
- },
- {
-  "file": "door_rr_close.wav",
-  "text": "右后门已关"
- },
- {
-  "file": "door_open.wav",
-  "text": "车门已开"
- },
- {
-  "file": "door_close.wav",
-  "text": "车门已关"
- },
- {
-  "file": "trunk_open.wav",
-  "text": "后备箱已打开"
- },
- {
-  "file": "trunk_close.wav",
-  "text": "后备箱已关闭"
- },
- {
-  "file": "hood_open.wav",
-  "text": "引擎盖已打开"
- },
- {
-  "file": "hood_close.wav",
-  "text": "引擎盖已关闭"
- },
- {
-  "file": "gear_p.wav",
-  "text": "驻车"
- },
- {
-  "file": "gear_r.wav",
-  "text": "倒车"
- },
- {
-  "file": "gear_n.wav",
-  "text": "空挡"
- },
- {
-  "file": "gear_d.wav",
-  "text": "前进"
- },
- {
-  "file": "gear_s.wav",
-  "text": "运动"
- },
- {
-  "file": "mode_eco.wav",
-  "text": "经济"
- },
- {
-  "file": "mode_comfort.wav",
-  "text": "舒适"
- },
- {
-  "file": "mode_sport.wav",
-  "text": "运动"
- },
- {
-  "file": "mode_smart.wav",
-  "text": "智能"
- },
- {
-  "file": "download_complete.wav",
-  "text": "软件下载完成"
- },
- {
-  "file": "window_fl_open.wav",
-  "text": "主驾车窗已开"
- },
- {
-  "file": "window_fl_close.wav",
-  "text": "主驾车窗已关"
- },
- {
-  "file": "window_fr_open.wav",
-  "text": "副驾车窗已开"
- },
- {
-  "file": "window_fr_close.wav",
-  "text": "副驾车窗已关"
- },
- {
-  "file": "window_rl_open.wav",
-  "text": "左后车窗已开"
- },
- {
-  "file": "window_rl_close.wav",
-  "text": "左后车窗已关"
- },
- {
-  "file": "window_rr_open.wav",
-  "text": "右后车窗已开"
- },
- {
-  "file": "window_rr_close.wav",
-  "text": "右后车窗已关"
- },
- {
-  "file": "window_all_open.wav",
-  "text": "车窗全开了"
- },
- {
-  "file": "window_all_close.wav",
-  "text": "车窗全关了"
- }
+  {
+    "file": "door_fl.wav",
+    "text": "主驾已开"
+  },
+  {
+    "file": "door_fl_close.wav",
+    "text": "主驾已关"
+  },
+  {
+    "file": "door_fr.wav",
+    "text": "副驾已开"
+  },
+  {
+    "file": "door_fr_close.wav",
+    "text": "副驾已关"
+  },
+  {
+    "file": "door_rl.wav",
+    "text": "左后已开"
+  },
+  {
+    "file": "door_rl_close.wav",
+    "text": "左后已关"
+  },
+  {
+    "file": "door_rr.wav",
+    "text": "右后已开"
+  },
+  {
+    "file": "door_rr_close.wav",
+    "text": "右后已关"
+  },
+  {
+    "file": "door_open.wav",
+    "text": "车门已开"
+  },
+  {
+    "file": "door_close.wav",
+    "text": "车门已关"
+  },
+  {
+    "file": "trunk_open.wav",
+    "text": "后备箱已打开"
+  },
+  {
+    "file": "trunk_close.wav",
+    "text": "后备箱已关闭"
+  },
+  {
+    "file": "hood_open.wav",
+    "text": "引擎盖已打开"
+  },
+  {
+    "file": "hood_close.wav",
+    "text": "引擎盖已关闭"
+  },
+  {
+    "file": "gear_p.wav",
+    "text": "驻车"
+  },
+  {
+    "file": "gear_r.wav",
+    "text": "倒车"
+  },
+  {
+    "file": "gear_n.wav",
+    "text": "空挡"
+  },
+  {
+    "file": "gear_d.wav",
+    "text": "前进"
+  },
+  {
+    "file": "gear_s.wav",
+    "text": "运动"
+  },
+  {
+    "file": "mode_eco.wav",
+    "text": "经济"
+  },
+  {
+    "file": "mode_comfort.wav",
+    "text": "舒适"
+  },
+  {
+    "file": "mode_sport.wav",
+    "text": "运动"
+  },
+  {
+    "file": "mode_smart.wav",
+    "text": "智能"
+  },
+  {
+    "file": "download_complete.wav",
+    "text": "软件下载完成"
+  },
+  {
+    "file": "window_fl_open.wav",
+    "text": "主驾窗已开"
+  },
+  {
+    "file": "window_fl_close.wav",
+    "text": "主驾窗已关"
+  },
+  {
+    "file": "window_fr_open.wav",
+    "text": "副驾窗已开"
+  },
+  {
+    "file": "window_fr_close.wav",
+    "text": "副驾窗已关"
+  },
+  {
+    "file": "window_rl_open.wav",
+    "text": "左后窗已开"
+  },
+  {
+    "file": "window_rl_close.wav",
+    "text": "左后窗已关"
+  },
+  {
+    "file": "window_rr_open.wav",
+    "text": "右后窗已开"
+  },
+  {
+    "file": "window_rr_close.wav",
+    "text": "右后窗已关"
+  },
+  {
+    "file": "window_all_open.wav",
+    "text": "车窗全开了"
+  },
+  {
+    "file": "window_all_close.wav",
+    "text": "车窗全关了"
+  }
 ]
