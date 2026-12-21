@@ -1124,8 +1124,11 @@ public final class TripLogRecorder {
     private static void shiftTimeField(JSONObject o, String msKey, String textKey, long delta) {
         long v = o.optLong(msKey, 0L);
         if (v > 0L && v < MIN_VALID_MS) {
-            o.put(msKey, v + delta);
-            o.put(textKey, fmtHuman(v + delta));
+            try {
+                o.put(msKey, v + delta);
+                o.put(textKey, fmtHuman(v + delta));
+            } catch (Throwable ignored) {
+            }
         }
     }
 
