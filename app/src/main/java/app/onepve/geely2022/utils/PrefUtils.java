@@ -96,12 +96,12 @@ public class PrefUtils {
             "voice_enable_trunk_open", "voice_enable_trunk_close",
             "enable_trunk_open", "enable_trunk_close",
             // 车窗语音开关（四窗独立 + 全部车窗合并句）
-            "voice_gate_window_fl", "voice_gate_window_fr", "voice_gate_window_rl", "voice_gate_window_rr",
+            "voice_gate_window",
             "voice_enable_window_fl", "voice_enable_window_fl_close",
             "voice_enable_window_fr", "voice_enable_window_fr_close",
             "voice_enable_window_rl", "voice_enable_window_rl_close",
             "voice_enable_window_rr", "voice_enable_window_rr_close",
-            "voice_gate_window_all", "voice_enable_window_all_open", "voice_enable_window_all_close",
+            "voice_enable_window_all_open", "voice_enable_window_all_close",
             // v1.8.32.13 引擎盖语音开关
             "voice_enable_hood_open", "voice_enable_hood_close",
             "enable_hood_open", "enable_hood_close"

@@ -103,21 +103,62 @@
       </div>
     </div>
 
-    <!-- Tab 2.5: 车窗播报 —— 四窗独立 + 全部车窗合并句 -->
-    <div v-if="mountedTabs.window" v-show="activeTab === 'window'" class="flex flex-col space-y-[24px]">
-      <div class="grid grid-cols-2 gap-4 items-stretch">
-        <VoiceGroupCard
-          v-for="w in windowDefs"
-          :key="w.pos"
-          :title="w.title"
-          :tag="w.tag"
-          compact
-          :cols="2"
-          :items="windowItemsOf(w.pos)"
-          @masterToggle="toggleWindowAll(w.pos)"
-          @toggleItem="toggleItemByVoiceKey"
-        />
+    <!-- Tab 2.5: 车窗播报 —— 3 列 × 2 行六张等大卡：
+         左列是组级控制（上：车窗语音播报总开关，下：全部车窗合并句），
+         中列 = 主驾 / 左后，右列 = 副驾 / 右后。每张窗卡两格：打开 / 关好。 -->
+    <div v-if="mountedTabs.window" v-show="activeTab === 'window'" class="grid grid-cols-3 gap-4 items-stretch">
+      <!-- 车窗语音总开关：只拦车窗这一组，不回写任何子项 -->
+      <div
+        :class="[
+          'rounded-3xl border-2 flex flex-col bg-car-card border-car-border shadow-sm',
+          windowGateOn ? 'border-l-[5px] border-l-car-accent' : ''
+        ]"
+      >
+        <div class="flex items-center justify-between px-4 py-1.5">
+          <div class="flex items-center space-x-2.5 min-w-0">
+            <span class="text-[20px] font-black text-car-text tracking-wide truncate">车窗语音播报</span>
+            <span class="px-2.5 py-0.5 text-[12.5px] font-black rounded-full bg-car-accent-bg text-car-accent shrink-0">
+              总开关
+            </span>
+          </div>
+          <div class="flex items-center space-x-2 shrink-0">
+            <span :class="['w-3 h-3 rounded-full', windowGateOn ? 'bg-car-accent' : 'bg-car-sub']"></span>
+            <span :class="['text-[16px] font-black', windowGateOn ? 'text-car-text' : 'text-car-sub']">
+              {{ windowGateOn ? '已开启' : '已关闭' }}
+            </span>
+          </div>
+        </div>
+        <div class="px-4 pb-1.5 flex-1 flex">
+          <div class="rounded-2xl p-3.5 bg-car-item flex-1 flex flex-col justify-between">
+            <div class="text-[12.5px] text-car-sub font-bold leading-snug mb-2">
+              四个车窗和「全部车窗」的总闸门，关掉后车窗播报全部静音，各窗设置原样保留。
+            </div>
+            <div
+              @click="toggleWindowGate"
+              :class="[
+                'h-[50px] rounded-xl flex items-center justify-center cursor-pointer select-none active:scale-[0.98] text-[16px] font-black',
+                windowGateOn
+                  ? 'bg-car-accent-bg text-car-accent'
+                  : 'bg-car-card border border-car-border text-car-text'
+              ]"
+            >
+              {{ windowGateOn ? '点此关闭车窗播报' : '点此打开车窗播报' }}
+            </div>
+          </div>
+        </div>
       </div>
+
+      <VoiceGroupCard
+        v-for="w in [windowDefs[0], windowDefs[1]]"
+        :key="w.pos"
+        :title="w.title"
+        :tag="w.tag"
+        compact
+        :cols="2"
+        :items="windowItemsOf(w.pos)"
+        @masterToggle="toggleWindowPair(w.pos)"
+        @toggleItem="toggleItemByVoiceKey"
+      />
 
       <VoiceGroupCard
         title="全部车窗"
@@ -125,7 +166,19 @@
         compact
         :cols="2"
         :items="windowAllItems"
-        @masterToggle="toggleWindowAllGroup"
+        @masterToggle="toggleWindowAllPair"
+        @toggleItem="toggleItemByVoiceKey"
+      />
+
+      <VoiceGroupCard
+        v-for="w in [windowDefs[2], windowDefs[3]]"
+        :key="w.pos"
+        :title="w.title"
+        :tag="w.tag"
+        compact
+        :cols="2"
+        :items="windowItemsOf(w.pos)"
+        @masterToggle="toggleWindowPair(w.pos)"
         @toggleItem="toggleItemByVoiceKey"
       />
     </div>
@@ -255,7 +308,11 @@ function toggleItemByVoiceKey(voiceKey) {
   const key = VOICE_KEY_SETTING_MAP[voiceKey] || settingKeyOf(voiceKey);
   // 打开开关时立刻试听一遍：车主点开就是为了确认这条语音的内容和通道。
   // 保存失败会回滚并报错，此时绝不播 —— 否则车主听到声音却没开成。
-  if (toggleSetting(key) && store.vehicleAuto[key]) testVoice(voiceKey);
+  if (toggleSetting(key) && store.vehicleAuto[key]) {
+    // 车窗：总开关还关着就顺手打开，否则点了开也听不到播报
+    if (voiceKey.indexOf('window_') === 0) ensureWindowGateOn();
+    testVoice(voiceKey);
+  }
 }
 
 /**
@@ -363,8 +420,9 @@ function toggleDoorAll(pos) {
 }
 
 // ---------- 车窗播报 ----------
-// 后端 WindowStateManager 读 voice_enable_window_<pos> / _close 与 voice_enable_window_all_open/_close，
-// 组闸门 voice_gate_window_<pos> / voice_gate_window_all 只做拦截，不回写子项。
+// 车窗语音总开关 voice_gate_window 是唯一闸门（默认关闭，只拦截、不回写子项）。
+// 四张窗卡每张两格（打开 / 关好）＝ 8 个开关；点卡头 = 该窗两格一起开 / 一起关（直接写这两个键）。
+// 打开任何车窗开关时若总开关还是关的，顺手把总开关打开，免得点了没声音。
 const windowDefs = [
   { pos: 'fl', title: '主驾车窗', tag: '左前' },
   { pos: 'fr', title: '副驾车窗', tag: '右前' },
@@ -377,24 +435,57 @@ const WINDOW_META = {
   rl: { openLine: '左后车窗已打开', closeLine: '左后车窗已关好' },
   rr: { openLine: '右后车窗已打开', closeLine: '右后车窗已关好' }
 };
+const windowGateOn = computed(() => store.vehicleAuto.voice_gate_window === true);
+function windowItemOn(key) {
+  return windowGateOn.value && !!store.vehicleAuto[key];
+}
+function ensureWindowGateOn() {
+  if (!windowGateOn.value) setSetting('voice_gate_window', true, '车窗语音播报总开关: 已开启');
+}
+function toggleWindowGate() {
+  const next = !windowGateOn.value;
+  const ok = bridge.call('setVehicleAutomationSetting', 'voice_gate_window', next);
+  if (ok !== true) {
+    showToast('车窗语音总开关保存失败，请重试', 'error');
+    return;
+  }
+  store.vehicleAuto.voice_gate_window = next;
+  showToast(next ? '车窗语音播报总开关: 已开启' : '车窗语音播报总开关: 已关闭（各窗设置已保留）');
+}
 function windowItemsOf(pos) {
   const m = WINDOW_META[pos];
   const ok = 'voice_enable_window_' + pos;
   const ck = ok + '_close';
   return [
-    { voiceKey: 'window_' + pos, settingKey: ok, label: '打开', line: m.openLine, active: effOn('voice_gate_window_' + pos, ok) },
-    { voiceKey: 'window_' + pos + '_close', settingKey: ck, label: '关好', line: m.closeLine, active: effOn('voice_gate_window_' + pos, ck) }
+    { voiceKey: 'window_' + pos, settingKey: ok, label: '打开', line: m.openLine, active: windowItemOn(ok) },
+    { voiceKey: 'window_' + pos + '_close', settingKey: ck, label: '关好', line: m.closeLine, active: windowItemOn(ck) }
   ];
 }
-function toggleWindowAll(pos) {
-  const gate = 'voice_gate_window_' + pos;
-  setGroupAll(gate, !gateOn(gate));
+function setWindowPair(keys, next) {
+  for (const k of keys) {
+    const ok = bridge.call('setVehicleAutomationSetting', k, next);
+    if (ok === true) store.vehicleAuto[k] = next;
+  }
+  if (next) ensureWindowGateOn();
+  showToast(next ? '这两个开关已一起打开' : '这两个开关已一起关闭');
+}
+function toggleWindowPair(pos) {
+  const ok = 'voice_enable_window_' + pos;
+  const ck = ok + '_close';
+  const next = !(store.vehicleAuto[ok] && store.vehicleAuto[ck]);
+  setWindowPair([ok, ck], next);
+  if (next) testVoice('window_' + pos);
 }
 const windowAllItems = computed(() => [
-  { voiceKey: 'window_all_open', settingKey: 'voice_enable_window_all_open', label: '全部打开', line: '车窗全都打开了', active: effOn('voice_gate_window_all', 'voice_enable_window_all_open') },
-  { voiceKey: 'window_all_close', settingKey: 'voice_enable_window_all_close', label: '全部关好', line: '车窗全都关好了', active: effOn('voice_gate_window_all', 'voice_enable_window_all_close') }
+  { voiceKey: 'window_all_open', settingKey: 'voice_enable_window_all_open', label: '全部打开', line: '车窗全都打开了', active: windowItemOn('voice_enable_window_all_open') },
+  { voiceKey: 'window_all_close', settingKey: 'voice_enable_window_all_close', label: '全部关好', line: '车窗全都关好了', active: windowItemOn('voice_enable_window_all_close') }
 ]);
-function toggleWindowAllGroup() { setGroupAll('voice_gate_window_all', !gateOn('voice_gate_window_all')); }
+function toggleWindowAllPair() {
+  const keys = ['voice_enable_window_all_open', 'voice_enable_window_all_close'];
+  const next = !(store.vehicleAuto[keys[0]] && store.vehicleAuto[keys[1]]);
+  setWindowPair(keys, next);
+  if (next) testVoice('window_all_open');
+}
 
 // ---------- 电动尾门 ----------
 const trunkItems = computed(() => [

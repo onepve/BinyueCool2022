@@ -24,7 +24,8 @@ import java.util.regex.Pattern;
  *      否则逐条排队播报（每条独立开关，播完一句再播下一句，不互相打断）。
  *   4. 同一扇窗同一结果 3s 内不重复播报。
  *   5. 排队最多 4 条，超过 10s 未播出的过期作废。
- *   6. 车窗播报默认全部关闭，车主在车身页「车窗」页签里逐个打开才生效。
+ *   6. 车窗播报默认全部关闭：总开关 voice_gate_window 是唯一闸门（拦截不回写子项），
+ *      车主在车身页「车窗」页签里打开总开关并点开对应开关才生效。
  */
 public class WindowStateManager {
 
@@ -145,7 +146,7 @@ public class WindowStateManager {
         try {
             SharedPreferences p = prefs();
             if (!p.getBoolean("voice_master_switch", true)) return false;
-            if (!p.getBoolean("voice_gate_window_" + POS[idx], false)) return false;
+            if (!p.getBoolean("voice_gate_window", false)) return false;
             String key = "voice_enable_window_" + POS[idx] + (open ? "" : "_close");
             return p.getBoolean(key, false);
         } catch (Throwable t) {
@@ -157,7 +158,7 @@ public class WindowStateManager {
         try {
             SharedPreferences p = prefs();
             if (!p.getBoolean("voice_master_switch", true)) return false;
-            if (!p.getBoolean("voice_gate_window_all", false)) return false;
+            if (!p.getBoolean("voice_gate_window", false)) return false;
             String key = open ? "voice_enable_window_all_open" : "voice_enable_window_all_close";
             return p.getBoolean(key, false);
         } catch (Throwable t) {
