@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -77,6 +78,11 @@ public final class TripLogRecorder {
     private static final long RESUME_WINDOW_MS = 5L * 60_000L;
     /** 判定「上车测试空跑」的体积门槛：从未点火又不到 2MB 才允许整段丢弃。 */
     private static final long TINY_TRIP_BYTES = 2L * 1024 * 1024;
+    /**
+     * 车机刚上电时系统时钟还没对上：实测默认是 2010-01-01 08:00（日志里显示 01-01 08:00），
+     * 等网络/GPS 对时后才跳到真实时间。小于这个值的时刻一律当「还没对时」。
+     */
+    private static final long MIN_VALID_MS = 1735689600000L; // 2025-01-01 00:00:00 UTC
 
     private static final SimpleDateFormat FOLDER_FMT = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US);
     private static final SimpleDateFormat HMS_FMT = new SimpleDateFormat("HHmmss", Locale.US);
@@ -110,6 +116,8 @@ public final class TripLogRecorder {
             Pattern.compile("^(\\d{2})-(\\d{2})\\s+(\\d{2}):(\\d{2}):(\\d{2})\\.(\\d{3})");
     private static String startStamp;       // yyyyMMdd_HHmmss
     private static long tripStartMs;
+    /** 建这条行程那一刻的单调时钟：车机对时后用它倒推真实开始时刻（墙钟会被对时改，单调时钟不会）。 */
+    private static long tripStartElapsedMs;
     private static long ignitionMs;
     private static long engineOffMs;
     private static long doorOpenMs;
@@ -296,6 +304,7 @@ public final class TripLogRecorder {
                 return false;
             }
             tripStartMs = System.currentTimeMillis();
+            tripStartElapsedMs = SystemClock.elapsedRealtime();
             tripDir = new File(root, startStamp);
             if (!tripDir.exists() && !tripDir.mkdirs()) {
                 tripDir = null;
@@ -429,6 +438,7 @@ public final class TripLogRecorder {
         String span = dir.getName();
         startStamp = span.contains("-") ? span.substring(0, span.indexOf('-')) : span;
         tripStartMs = sum.optLong("startMs", dirLastModified(dir));
+        tripStartElapsedMs = 0L;   // 续写：上次开机过了多久不知道，对时修正交给日志里的跳变去算
         ignitionMs = sum.optLong("ignitionMs", 0);
         engineOffMs = sum.optLong("engineOffMs", 0);
         doorOpenMs = sum.optLong("doorOpenMs", 0);
@@ -515,6 +525,7 @@ public final class TripLogRecorder {
         if (tripDir == null || closed) {
             return;
         }
+        syncClockIfNeeded();
         if (!ignited) {
             ignited = true;
             ignitionMs = System.currentTimeMillis();
@@ -545,6 +556,7 @@ public final class TripLogRecorder {
         if (engineOffMs > 0) {
             return;
         }
+        syncClockIfNeeded();
         engineOffMs = System.currentTimeMillis();
         writeSummary();
         AppLogger.diag(MODULE, "行程日志：记录熄火时刻（原因=" + reason + "），日志继续写到车机断电");
@@ -563,6 +575,7 @@ public final class TripLogRecorder {
         if (tripDir == null || closed || finaleMode) {
             return;
         }
+        syncClockIfNeeded();
         if (!ignited) {
             AppLogger.diag(MODULE, "行程日志：预行程期间开主驾门（原因=" + reason + "），未点火不结束行程");
             return;
@@ -582,6 +595,7 @@ public final class TripLogRecorder {
         if (tripDir == null || closed || finaleMode) {
             return;
         }
+        syncClockIfNeeded();
         finaleMode = true;
         doorOpenMs = pendingDoorOpenMs > 0 ? pendingDoorOpenMs : System.currentTimeMillis();
         pendingDoorOpenMs = 0;
@@ -642,6 +656,7 @@ public final class TripLogRecorder {
         if (tripDir == null) {
             return;
         }
+        syncClockIfNeeded();
         File dir = tripDir;
         long endMs = doorOpenMs > 0 ? doorOpenMs : System.currentTimeMillis();
         if (doorOpenMs <= 0) {
@@ -795,6 +810,24 @@ public final class TripLogRecorder {
         }
     }
 
+    /** 同上，但年份显式指定：日志行首没有年份，修补旧行程时要分别按默认时钟年份和真实年份解析。 */
+    private static long parseLineStampMs(String line, int year) {
+        if (line == null || line.isEmpty()) return 0L;
+        Matcher m = P_LINE_TS.matcher(line);
+        if (!m.find()) return 0L;
+        try {
+            Calendar c = Calendar.getInstance();
+            c.clear();
+            c.set(year, Integer.parseInt(m.group(1)) - 1, Integer.parseInt(m.group(2)),
+                    Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4)),
+                    Integer.parseInt(m.group(5)));
+            c.set(Calendar.MILLISECOND, Integer.parseInt(m.group(6)));
+            return c.getTimeInMillis();
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
     private static String formatStamp(long ms) {
         return new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(ms));
     }
@@ -827,6 +860,292 @@ public final class TripLogRecorder {
         return 0L;
     }
 
+    // ==========================================================================
+    // 车机对时修正
+    // ==========================================================================
+
+    /**
+     * 车机刚上电时系统时钟还没对上（实测默认是 2010-01-01 08:00，日志里显示 01-01 08:00），
+     * 等网络/GPS 对时后才跳到真实时间。发现时钟已经对上、而本条行程还是按默认时钟记的，
+     * 就用单调时钟倒推真实开始时刻，并把文件夹名、summary、完成标记一起改正。
+     * 已经按默认时钟记下的旧行程，按日志里「默认时钟 → 真实时间」的跳变点补算。
+     */
+    private static void syncClockIfNeeded() {
+        if (tripDir == null || tripStartMs <= 0L || tripStartMs >= MIN_VALID_MS) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now < MIN_VALID_MS) {
+            return;   // 时钟还没对上，再等等
+        }
+        long corrected = 0L;
+        if (tripStartElapsedMs > 0L) {
+            long elapsed = SystemClock.elapsedRealtime() - tripStartElapsedMs;
+            if (elapsed >= 0L && elapsed < 24L * 3600_000L) {
+                corrected = now - elapsed;
+            }
+        }
+        if (corrected < MIN_VALID_MS) {
+            corrected = repairStartFromLogs(tripDir, tripStartMs);
+        }
+        if (corrected < MIN_VALID_MS) {
+            corrected = now;   // 实在算不出来，至少别让行程停在默认时钟上
+        }
+        applyCorrectedStart(corrected);
+    }
+
+    /** 把本条行程的所有时刻整体平移到真实时间，并改正文件夹名 / summary / 完成标记。 */
+    private static void applyCorrectedStart(long correctedMs) {
+        long delta = correctedMs - tripStartMs;
+        if (delta <= 0L) {
+            return;
+        }
+        long oldStart = tripStartMs;
+        tripStartMs = correctedMs;
+        if (ignitionMs > 0L) ignitionMs += delta;
+        if (engineOffMs > 0L) engineOffMs += delta;
+        if (doorOpenMs > 0L) doorOpenMs += delta;
+        if (pendingDoorOpenMs > 0L) pendingDoorOpenMs += delta;
+        startStamp = fmt(FOLDER_FMT, tripStartMs);
+        renameCurrentStartStamp();
+        fixMarkerClock(delta);
+        writeSummary();
+        AppLogger.diag(MODULE, "行程日志：车机对时后把行程开始时间从默认时钟 " + fmtHuman(oldStart)
+                + " 修正为 " + fmtHuman(tripStartMs));
+    }
+
+    /** 对时修正后把当前文件夹名里的开始时刻改对（已收尾的保留 -结束 后缀）。 */
+    private static void renameCurrentStartStamp() {
+        if (tripDir == null || startStamp == null || startStamp.isEmpty()) {
+            return;
+        }
+        String name = tripDir.getName();
+        int dash = name.indexOf('-');
+        String suffix = dash > 0 ? name.substring(dash) : "";
+        String targetName = startStamp + suffix;
+        if (name.equals(targetName)) {
+            return;
+        }
+        File target = new File(tripDir.getParentFile(), targetName);
+        if (target.exists()) {
+            return;   // 目标名已经被占：宁可用旧名字，也不覆盖别人的文件夹
+        }
+        try {
+            if (tripDir.renameTo(target)) {
+                String partName = partFile == null ? null : partFile.getName();
+                tripDir = target;
+                if (partName != null) {
+                    partFile = new File(target, partName);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 完成标记里的开始时间（以及默认时钟记下的结束时间）一起改对。 */
+    private static void fixMarkerClock(long delta) {
+        if (tripDir == null || !hasMarker(tripDir)) {
+            return;
+        }
+        try {
+            File mkFile = markerFile(tripDir);
+            JSONObject mk = readJsonFile(mkFile);
+            if (mk == null || mk.length() == 0) {
+                return;
+            }
+            mk.put("startTime", fmtHuman(tripStartMs));
+            long endMs = mk.optLong("endMs", 0L);
+            if (endMs > 0L && endMs < MIN_VALID_MS) {
+                mk.put("endMs", endMs + delta);
+                mk.put("endTime", fmtHuman(endMs + delta));
+            }
+            writeJsonSynced(mkFile, mk);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 从行程自己的日志里找「默认时钟 → 真实时间」的跳变点，倒推这条行程的真实开始时刻。
+     * 只用来修补已经按默认时钟记下的行程；找不到跳变返回 0。
+     */
+    private static long repairStartFromLogs(File dir, long rawStartMs) {
+        if (dir == null || rawStartMs <= 0L) {
+            return 0L;
+        }
+        File f = firstPartFile(dir);
+        if (f == null) {
+            return 0L;
+        }
+        BufferedReader r = null;
+        try {
+            java.io.InputStream in = new FileInputStream(f);
+            if (f.getName().endsWith(".gz")) {
+                in = new GZIPInputStream(in);
+            }
+            r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+            Calendar rawCal = Calendar.getInstance();
+            rawCal.setTimeInMillis(rawStartMs);
+            int rawYear = rawCal.get(Calendar.YEAR);
+            int realYear = Calendar.getInstance().get(Calendar.YEAR);
+            long prevRaw = 0L;
+            String line;
+            int scanned = 0;
+            while ((line = r.readLine()) != null && scanned < 5000) {
+                long raw = parseLineStampMs(line, rawYear);
+                if (raw <= 0L) {
+                    continue;
+                }
+                scanned++;
+                if (prevRaw > 0L && raw - prevRaw > 60_000L) {
+                    // 这一行的日期已经不是默认时钟那一天了：按真实年份解析它
+                    long real = parseLineStampMs(line, realYear);
+                    if (real > System.currentTimeMillis() + 86_400_000L) {
+                        real = parseLineStampMs(line, realYear - 1);   // 跨年：日志是去年写的
+                    }
+                    long elapsed = prevRaw - rawStartMs;
+                    if (real > 0L && elapsed >= 0L && elapsed < 24L * 3600_000L) {
+                        return real - elapsed;
+                    }
+                    return 0L;
+                }
+                prevRaw = raw;
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (r != null) {
+                try { r.close(); } catch (Throwable ignored) {}
+            }
+        }
+        return 0L;
+    }
+
+    /** 按分段号取第一条能读的分段（part_000.log 优先，其次 .log.gz）。 */
+    private static File firstPartFile(File dir) {
+        if (dir == null) {
+            return null;
+        }
+        File[] files = dir.listFiles();
+        if (files == null) {
+            return null;
+        }
+        File best = null;
+        int bestIdx = Integer.MAX_VALUE;
+        boolean bestGz = true;
+        for (File f : files) {
+            String n = f.getName();
+            if (!n.startsWith("part_")) {
+                continue;
+            }
+            boolean gz = n.endsWith(".log.gz");
+            if (!gz && !n.endsWith(".log")) {
+                continue;
+            }
+            int idx = parsePartIndex(n);
+            if (idx < bestIdx || (idx == bestIdx && bestGz && !gz)) {
+                best = f;
+                bestIdx = idx;
+                bestGz = gz;
+            }
+        }
+        return best;
+    }
+
+    /** 历史行程：开始时刻还是默认时钟的，按日志跳变换算成真实时间并改文件夹名 / summary / 标记。 */
+    private static void repairInvalidTime(File dir) {
+        if (dir == null || !dir.isDirectory()) {
+            return;
+        }
+        if (tripDir != null && dir.getAbsolutePath().equals(tripDir.getAbsolutePath())) {
+            return;   // 当前这条由 syncClockIfNeeded 管
+        }
+        try {
+            JSONObject sum = readSummary(dir);
+            long startMs = sum.optLong("startMs", 0L);
+            if (startMs <= 0L) {
+                startMs = folderStartMs(dir.getName());   // summary 里没写开始时刻：按文件夹名里的开始时间算
+            }
+            if (startMs <= 0L || startMs >= MIN_VALID_MS) {
+                return;
+            }
+            long corrected = repairStartFromLogs(dir, startMs);
+            if (corrected < MIN_VALID_MS) {
+                return;
+            }
+            long delta = corrected - startMs;
+            sum.put("startMs", corrected);
+            sum.put("startTime", fmtHuman(corrected));
+            shiftTimeField(sum, "ignitionMs", "ignitionTime", delta);
+            shiftTimeField(sum, "engineOffMs", "engineOffTime", delta);
+            shiftTimeField(sum, "doorOpenMs", "doorOpenTime", delta);
+            writeJson(new File(dir, "summary.json"), sum);
+            File mkFile = markerFile(dir);
+            if (mkFile != null && mkFile.isFile() && mkFile.length() > 0) {
+                JSONObject mk = readJsonFile(mkFile);
+                if (mk != null && mk.length() > 0) {
+                    mk.put("startTime", fmtHuman(corrected));
+                    long endMs = mk.optLong("endMs", 0L);
+                    if (endMs > 0L && endMs < MIN_VALID_MS) {
+                        mk.put("endMs", endMs + delta);
+                        mk.put("endTime", fmtHuman(endMs + delta));
+                    }
+                    try {
+                        writeJsonSynced(mkFile, mk);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            String name = dir.getName();
+            int dash = name.indexOf('-');
+            String suffix = dash > 0 ? name.substring(dash) : "";
+            String targetName = fmt(FOLDER_FMT, corrected) + suffix;
+            File target = new File(dir.getParentFile(), targetName);
+            if (!target.exists() && !name.equals(targetName)) {
+                dir.renameTo(target);
+            }
+            AppLogger.diag(MODULE, "行程日志：按日志里的对时跳变修正历史行程开始时间 "
+                    + fmtHuman(startMs) + " → " + fmtHuman(corrected) + "（" + targetName + "）");
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 文件夹名开头的 yyyyMMdd_HHmmss（起始时刻）；解析不出来返回 0。 */
+    private static long folderStartMs(String name) {
+        if (name == null || name.length() < 15) {
+            return 0L;
+        }
+        try {
+            Date d = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).parse(name.substring(0, 15));
+            return d == null ? 0L : d.getTime();
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    private static void shiftTimeField(JSONObject o, String msKey, String textKey, long delta) {
+        long v = o.optLong(msKey, 0L);
+        if (v > 0L && v < MIN_VALID_MS) {
+            o.put(msKey, v + delta);
+            o.put(textKey, fmtHuman(v + delta));
+        }
+    }
+
+    /** 把所有历史行程里时间还是默认时钟的修一遍（改名会改列表顺序，调用方要重新列目录）。 */
+    private static void repairAllInvalidTimes() {
+        try {
+            File root = tripRoot();
+            File[] dirs = root == null ? null : root.listFiles();
+            if (dirs == null) {
+                return;
+            }
+            for (File d : dirs) {
+                if (d.isDirectory() && !d.getName().startsWith(".")) {
+                    repairInvalidTime(d);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     /**
      * 读线程逐行调用。isBackfill=true 表示 logcat 回放的历史段：
      * 只接受第一次（开机至今的历史录像），后续通道重建回放一律不再重复灌入。
@@ -834,6 +1153,9 @@ public final class TripLogRecorder {
     public static synchronized void appendLine(String line, boolean isBackfill) {
         if (tripDir == null || closed || writeFailed || line == null) {
             return;
+        }
+        if (tripStartMs > 0L && tripStartMs < MIN_VALID_MS) {
+            syncClockIfNeeded();
         }
         long stampMs = parseLineStampMs(line);
         boolean noticeStart = false;
@@ -1088,6 +1410,7 @@ public final class TripLogRecorder {
                     // 收尾关闭时只是这一轮不刷盘，绝不能 return 掉自己：
                     // 一旦 return，下一次 start() 看到线程还活着就不会重新排队，刷盘就此永久停摆。
                     if (!closed && tripDir != null) {
+                        syncClockIfNeeded();
                         long now = System.currentTimeMillis();
                         if (pendingLines > 0 && (finaleMode || now - lastFlushMs >= FLUSH_INTERVAL_MS)) {
                             flushNow();
@@ -1120,8 +1443,11 @@ public final class TripLogRecorder {
     // ==========================================================================
 
     private static JSONObject readSummary(File dir) {
-        File f = dir == null ? null : new File(dir, "summary.json");
-        if (f == null || !f.exists()) {
+        return readJsonFile(dir == null ? null : new File(dir, "summary.json"));
+    }
+
+    private static JSONObject readJsonFile(File f) {
+        if (f == null || !f.isFile()) {
             return new JSONObject();
         }
         try {
@@ -1222,11 +1548,13 @@ public final class TripLogRecorder {
     // ==========================================================================
 
     /** 行程列表（只在点开「行程」弹窗时调用一次，用完即丢）。 */
-    public static String listAsJson() {
+    public static synchronized String listAsJson() {
         JSONArray arr = new JSONArray();
         try {
+            syncClockIfNeeded();
+            repairAllInvalidTimes();   // 旧行程里时间还是默认时钟的，顺手修对（会改名，下面重新列目录）
             File root = tripRoot();
-            File[] dirs = root.listFiles();
+            File[] dirs = root == null ? null : root.listFiles();
             if (dirs != null) {
                 List<File> list = new ArrayList<>();
                 for (File d : dirs) {
@@ -1517,6 +1845,7 @@ public final class TripLogRecorder {
     /** 只按行程条数滚动：保留最近 5 条，连压缩包一起清掉；正在写、正在压的永远不删。 */
     private static void pruneOldTrips() {
         try {
+            repairAllInvalidTimes();   // 先修时间再排序：否则默认时钟（2010 年）命名的会被当成最旧的先删
             File root = tripRoot();
             File[] dirs = root.listFiles();
             if (dirs != null) {
