@@ -336,6 +336,9 @@
  class="min-h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg flex items-center space-x-2"
             >
               <span>{{ logMeta.isUploaded ? '重新上传该日志' : '立即上传并获取识别码' }}</span>
+              <span v-if="!isPausedCountdown" class="px-2 py-0.5 rounded-full text-[13px] font-mono" style="background-color: rgba(255, 255, 255, 0.2);">
+                {{ uploadCountdown }}s
+              </span>
             </button>
 
             <button 
@@ -351,9 +354,9 @@ class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border hove
           <div class="flex items-center justify-end w-full">
             <button 
               @click="closeUploadModal"
-              class="min-h-[54px] px-10 rounded-2xl bg-car-accent text-white font-black text-[16.5px] cursor-pointer hover:opacity-90 shadow-md"
+              class="min-h-[54px] px-10 rounded-2xl bg-car-accent text-white font-black text-[16.5px] cursor-pointer hover:opacity-90 shadow-md whitespace-nowrap"
             >
-              我已知晓并关闭
+              我已知晓并关闭（{{ closeCountdown }}s 后自动关闭）
             </button>
           </div>
         </template>
@@ -659,6 +662,8 @@ const uploadStatus = ref('confirm'); // 'confirm' | 'uploading' | 'success' | 'e
 const uploadCountdown = ref(20);
 const isPausedCountdown = ref(false);
 let countdownTimer = null;
+const closeCountdown = ref(20);
+let closeCountdownTimer = null;
 const extractedCode = ref('');
 const localUploadCode = ref('');
 const uploadErrorMsg = ref('');
@@ -698,6 +703,27 @@ function stopCountdown() {
   }
 }
 
+// 【2026-12-21 车主定】上传成功后「我已知晓并关闭」也倒计时 20 秒自动关闭，不用人守着点
+function startCloseCountdown() {
+  stopCloseCountdown();
+  closeCountdown.value = 20;
+  closeCountdownTimer = setInterval(() => {
+    if (closeCountdown.value > 1) {
+      closeCountdown.value--;
+    } else {
+      stopCloseCountdown();
+      closeUploadModal();
+    }
+  }, 1000);
+}
+
+function stopCloseCountdown() {
+  if (closeCountdownTimer) {
+    clearInterval(closeCountdownTimer);
+    closeCountdownTimer = null;
+  }
+}
+
 function openUploadConfirm() {
   uploadStatus.value = 'confirm';
   showUploadModal.value = true;
@@ -712,6 +738,7 @@ function promptCancelUpload() {
 
 function cancelUpload() {
   stopCountdown();
+  stopCloseCountdown();
   showUploadModal.value = false;
   isPausedCountdown.value = false;
   showToast('已放弃上传：日志已保存在车机，可随时再次发起上传');
@@ -719,6 +746,7 @@ function cancelUpload() {
 
 function closeUploadModal() {
   stopCountdown();
+  stopCloseCountdown();
   showUploadModal.value = false;
   uploadStatus.value = 'confirm';
   isPausedCountdown.value = false;
@@ -769,6 +797,7 @@ addLogUploadListener({
       logMeta.value.uploadedCode = extractedCode.value;
       logMeta.value.vinLast6 = res.vin6 || logMeta.value.vinLast6 || '000000';
       recordUploadedState(logMeta.value.filename, logMeta.value.capturedTime, extractedCode.value);
+      startCloseCountdown();
     } else {
       uploadStatus.value = 'error';
       uploadErrorMsg.value = (res && res.message) || '上传遇到未知错误，请检查车机网络连接';
@@ -896,6 +925,7 @@ watch(() => store.modals.log, (show) => {
 });
 
 onUnmounted(() => {
+  stopCloseCountdown();
   stopPolling();
   stopCountdown();
 });

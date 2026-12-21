@@ -42,7 +42,7 @@ import java.util.zip.ZipOutputStream;
  *   钥匙唤醒 → 助手自启 = 预行程（立刻建文件夹开始写，迎宾日志一并进来）
  *   → 点火（怠速/行驶）= 预行程转正，同一文件夹继续写
  *   → 熄火 = 只记时刻，日志继续写（人还在车上）
- *   → 熄火后打开主驾驶车门 = 行程完成：写完成标记 trip_done.json、文件夹改名补结束时刻、
+ *   → 熄火后打开主驾驶车门 = 行程完成：写完成标记 trip_done.json、
  *     切到收尾节奏（每 4 条刷盘）继续写「人不在车上到断电」这段黑盒日志
  *   → 车机断电 = 关文件收尾（能走到这里就顺手补全 summary；走不到也不怕，完成标记已经落盘）
  *
@@ -88,7 +88,6 @@ public final class TripLogRecorder {
     private static final long MIN_VALID_MS = 1735689600000L; // 2025-01-01 00:00:00 UTC
 
     private static final SimpleDateFormat FOLDER_FMT = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US);
-    private static final SimpleDateFormat HMS_FMT = new SimpleDateFormat("HHmmss", Locale.US);
     private static final SimpleDateFormat HUMAN_FMT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
 
     /** 开关默认关：车主在「行程」弹窗里打开之后才开始记录（2026-12-18 车主定）。 */
@@ -372,7 +371,7 @@ public final class TripLogRecorder {
      * 【容错核心】下次唤醒时把所有历史行程文件夹理顺一遍，返回唯一允许续写的候选（可为 null）。
      *
      * 判定顺序（任何一步拿不准都往「保留」那边倒，绝不误删真实行程）：
-     *   1. 有完成标记 trip_done.json        → 已结束，补改名补时刻，不再续写
+     *   1. 有完成标记 trip_done.json        → 已结束，补时刻，不再续写
      *   2. 没标记但 summary 记过开门时刻     → 同上（补写标记后按已结束处理）
      *   3. 没标记但点火过                    → 记为续写候选（只认最新的一条）
      *   4. 从未点火 + 没有 summary + 很小     → 残留空目录，清掉
@@ -597,7 +596,7 @@ public final class TripLogRecorder {
         enterFinale(reason);
     }
 
-    /** 行程完成：写完成标记 → 关文件 → 改名 → 重新打开句柄写断电前的黑盒段。 */
+    /** 行程完成：写完成标记 → 关文件 → 重新打开句柄写断电前的黑盒段。 */
     private static void enterFinale(String reason) {
         if (tripDir == null || closed || finaleMode) {
             return;
@@ -610,12 +609,11 @@ public final class TripLogRecorder {
             flushNow();
         } catch (Throwable ignored) {
         }
-        // 先落完成标记（fsync），再关文件、改名：万一改名失败，标记也已经证明这条跑完了
+        // 先落完成标记（fsync），再关文件：标记落盘就证明这条跑完了
         writeMarker(tripDir, "主驾门开启", reason, doorOpenMs);
         closeWriter();
-        renameToFinished(doorOpenMs);
         writeSummary();
-        // 改名后重新打开写入句柄，继续写「人下车→车机断电」这段黑盒日志
+        // 重新打开写入句柄，继续写「人下车→车机断电」这段黑盒日志
         boolean reopened = partFile != null && openWriter(partFile, true);
         if (!reopened) {
             openNextPart();
@@ -656,8 +654,7 @@ public final class TripLogRecorder {
     }
 
     /**
-     * 结束当前这条行程：刷盘 → 补完成标记（没有才补）→ 关文件 → 改名补结束时刻 → summary 写「已结束」。
-     * 关文件放在改名之前，避免目录被占用导致改名失败。
+     * 结束当前这条行程：刷盘 → 补完成标记（没有才补）→ 关文件 → summary 写「已结束」。
      */
     private static void closeCurrentTrip(String finalizedBy, String reason) {
         if (tripDir == null) {
@@ -681,35 +678,9 @@ public final class TripLogRecorder {
         closed = true;
         finaleMode = false;
         compressAllLogsInDir(dir);   // 收尾这段最后的分段也压掉，省体积
-        renameToFinished(endMs);
         writeSummary();
         AppLogger.diag(MODULE, "行程日志：行程结束（" + finalizedBy + "，原因=" + reason
                 + "），文件夹=" + (tripDir == null ? "?" : tripDir.getName()) + "，分段=" + partIndex);
-    }
-
-    /** 把当前文件夹改名成「起始-结束」并更新 tripDir；改名失败不影响完成标记。 */
-    private static void renameToFinished(long endMs) {
-        if (tripDir == null) {
-            return;
-        }
-        String name = tripDir.getName();
-        if (name.contains("-")) {
-            return;
-        }
-        String base = (startStamp == null || startStamp.isEmpty()) ? name : startStamp;
-        File target = new File(tripDir.getParentFile(), base + "-" + fmt(HMS_FMT, endMs));
-        try {
-            if (tripDir.renameTo(target)) {
-                tripDir = target;
-                if (partFile != null) {
-                    partFile = new File(target, partFile.getName());
-                }
-            } else {
-                AppLogger.diag(MODULE, "行程日志：文件夹改名失败（不影响记录，完成标记已落盘）：" + name);
-            }
-        } catch (Throwable t) {
-            AppLogger.diag(MODULE, "行程日志：文件夹改名异常：" + t.getMessage());
-        }
     }
 
     // ==========================================================================
@@ -748,7 +719,7 @@ public final class TripLogRecorder {
         }
     }
 
-    /** 对历史文件夹补收尾：补标记、补结束时刻、改名、summary 改「已结束」。 */
+    /** 对历史文件夹补收尾：补标记、补结束时刻、summary 改「已结束」。 */
     private static void finalizeDir(File dir, String finalizedBy, String reason) {
         try {
             compressAllLogsInDir(dir);   // 上次没压完的明文分段，收尾时一并补压
@@ -782,12 +753,6 @@ public final class TripLogRecorder {
                 sum.put("doorOpenTime", fmtHuman(endMs));
             }
             writeJson(new File(dir, "summary.json"), sum);
-            if (!dir.getName().contains("-")) {
-                File target = new File(dir.getParentFile(), dir.getName() + "-" + fmt(HMS_FMT, endMs));
-                if (dir.renameTo(target)) {
-                    AppLogger.diag(MODULE, "行程日志：补收尾并改名 " + dir.getName() + " → " + target.getName());
-                }
-            }
         } catch (Throwable ignored) {
         }
     }
@@ -921,15 +886,13 @@ public final class TripLogRecorder {
                 + " 修正为 " + fmtHuman(tripStartMs));
     }
 
-    /** 对时修正后把当前文件夹名里的开始时刻改对（已收尾的保留 -结束 后缀）。 */
+    /** 对时修正后把当前文件夹名里的开始时刻改对（文件夹名只写开始时刻，不带结束时刻）。 */
     private static void renameCurrentStartStamp() {
         if (tripDir == null || startStamp == null || startStamp.isEmpty()) {
             return;
         }
         String name = tripDir.getName();
-        int dash = name.indexOf('-');
-        String suffix = dash > 0 ? name.substring(dash) : "";
-        String targetName = startStamp + suffix;
+        String targetName = startStamp;
         if (name.equals(targetName)) {
             return;
         }
@@ -1102,9 +1065,7 @@ public final class TripLogRecorder {
                 }
             }
             String name = dir.getName();
-            int dash = name.indexOf('-');
-            String suffix = dash > 0 ? name.substring(dash) : "";
-            String targetName = fmt(FOLDER_FMT, corrected) + suffix;
+            String targetName = fmt(FOLDER_FMT, corrected);
             File target = new File(dir.getParentFile(), targetName);
             if (!target.exists() && !name.equals(targetName)) {
                 dir.renameTo(target);
