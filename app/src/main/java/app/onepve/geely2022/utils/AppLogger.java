@@ -34,43 +34,16 @@ public class AppLogger {
     private static final java.util.Map<String, Long> lastLogTime = new java.util.HashMap<>();
 
     private static android.content.Context appContext = null;
-    private static final String PREFS_LOG_SWITCHES = "log_module_switches";
 
     // 9 大领域核心业务采集开关
     private static final java.util.List<String> KNOWN_MODULES = java.util.Arrays.asList(
             "车身联动", "挡位与模式", "车门与尾门", "方控按键",
             "音频与蓝牙", "专车语音", "屏保与主题", "电源与系统", "行程油耗");
 
-    private static final java.util.Map<String, Boolean> DEFAULT_MODULE_STATES = new java.util.HashMap<>();
-    static {
-        // 日志按需采集哲学：默认全关，按需开启（开机零日志、零磁盘 I/O 磨损、零日志风暴）
-        DEFAULT_MODULE_STATES.put("车身联动", false);
-        DEFAULT_MODULE_STATES.put("挡位与模式", false);
-        DEFAULT_MODULE_STATES.put("车门与尾门", false);
-        DEFAULT_MODULE_STATES.put("方控按键", false);
-        DEFAULT_MODULE_STATES.put("音频与蓝牙", false);
-        DEFAULT_MODULE_STATES.put("专车语音", false);
-        DEFAULT_MODULE_STATES.put("屏保与主题", false);
-        // 【2026-12-07 D 步】电源与系统升为开机自检基线，必须常驻（开机记录不受开关过滤）
-        DEFAULT_MODULE_STATES.put("电源与系统", true);
-        DEFAULT_MODULE_STATES.put("行程油耗", false);
-    }
-
     // 旧标签智能收敛映射表：杜绝散落的 40+ 标签脱离开关管控
     // 【2026-12-07 D 步】旧标签映射表已整体删除。
     // 全仓 383 处调用点已全部改用 9 大规范分类名，不再需要运行时兜底映射。
     // 映射表原本是为「散乱标签脱离开关管控」兜底，现在标签已收敛，映射表即死代码。
-
-    /**
-     * 判断是否为每次开机自检必显的基准模块（不受任何开关控制，永久记录）
-     * 【2026-12-07 D 步】标签已收敛为 9 大规范分类，开机自启相关记录统一归入
-     * 「电源与系统」。本车型专用版不存在跨车型自启兼容问题，无需再为旧标签单独常驻；
-     * 但「电源与系统」本身必须常驻，否则开机记录会被开关过滤掉。
-     */
-    public static boolean isSystemBaseline(String module) {
-        if (module == null) return false;
-        return "电源与系统".equals(module.trim());
-    }
 
     /**
      * 【2026-12-07 D 步】分类名规范化：只接受 9 大规范分类，其余一律归入「电源与系统」。
@@ -91,66 +64,13 @@ public class AppLogger {
         return appContext != null;
     }
 
+    /**
+     * 【2026-12-22 车主决定】九大分类全部常驻记录，开关整体下线。
+     * 原因：行程日志是从这条日志流逐行抄的，任何一个分类被关掉，那一趟行程就永久缺那几类，
+     * 车主拿着残缺的行程根本没法定位问题；开关留在界面上只会让人忘了开、白记一趟。
+     */
     public static boolean isModuleEnabled(String module) {
-        if (isSystemBaseline(module)) return true;
-        String norm = normalizeModule(module);
-        if (isSystemBaseline(norm)) return true;
-        if (appContext == null) {
-            Boolean def = DEFAULT_MODULE_STATES.get(norm);
-            return def != null && def;
-        }
-        Boolean def = DEFAULT_MODULE_STATES.get(norm);
-        try {
-            // 冷启动关键：服务先于界面启动时往往处于锁定引导阶段，
-            // 此时直读 CE 存储会抛 IllegalStateException，日志开关判定一崩，
-            // 整个启动取证就全丢了 —— 车主看到的是「开机没自启」，实际是自启了但没留下痕迹。
-            // 统一走可处理 Direct Boot 的读取入口。
-            android.content.SharedPreferences prefs =
-                    app.onepve.geely2022.utils.PrefUtils.getAppPreferences(appContext);
-            if (prefs == null) return def != null && def;
-            if (prefs.contains(norm)) {
-                return prefs.getBoolean(norm, def != null && def);
-            }
-            // 【v1.8.36 补回】本版把八个记录开关的存放位置从 log_module_switches 换到了统一设置，
-            // 但没有搬旧值：老车主升级后，之前开过的开关全成孤儿，八项一起回落默认关闭，
-            // 应用自己的日志从此一条不写。这里做只读兜底——新位置没有就回老位置取，
-            // 不写任何东西（避免在读取路径上产生副作用）；车主一旦重新拨动开关，
-            // setModuleEnabled 会把值写进新位置，此后新位置优先。
-            try {
-                android.content.SharedPreferences legacy =
-                        appContext.getSharedPreferences(PREFS_LOG_SWITCHES, android.content.Context.MODE_PRIVATE);
-                if (legacy != null && legacy.contains(norm)) {
-                    return legacy.getBoolean(norm, def != null && def);
-                }
-            } catch (Throwable ignored) {
-                // Direct Boot 未解锁时读 CE 存储会抛异常，回落默认值即可
-            }
-            return def != null && def;
-        } catch (Throwable t) {
-            return def != null && def;
-        }
-    }
-
-    public static void setModuleEnabled(String module, boolean enabled) {
-        if (appContext == null) return;
-        String norm = normalizeModule(module);
-        // 开机自检基线常驻：不允许通过接口关闭，否则开机记录丢失，问题无法排查
-        if (!enabled && isSystemBaseline(norm)) return;
-        android.content.SharedPreferences prefs = app.onepve.geely2022.utils.PrefUtils.getAppPreferences(appContext);
-        if (prefs == null) return;
-        prefs.edit().putBoolean(norm, enabled).apply();
-    }
-
-    public static String getAllModuleSwitchesJson() {
-        try {
-            org.json.JSONObject obj = new org.json.JSONObject();
-            for (String m : KNOWN_MODULES) {
-                obj.put(m, isModuleEnabled(m));
-            }
-            return obj.toString();
-        } catch (Exception e) {
-            return "{}";
-        }
+        return true;
     }
 
     public static File getLogFile() {
@@ -228,7 +148,8 @@ public class AppLogger {
         final String module = normalizeModule(rawModule);
 
         // 高频模块被用户关闭时：不再写文件，也不再输出 logcat（ERROR 与 系统基准自检始终保留）
-        final boolean fileEnabled = "ERROR".equals(level) || isSystemBaseline(module) || isModuleEnabled(module);
+        // 全部类别常驻落盘（见 isModuleEnabled 注释）：行程日志必须完整，不再按开关过滤
+        final boolean fileEnabled = true;
 
         // 抑制日志风暴：同一模块+消息 1s 内只写一次（异常/ERROR 不受限）
         String dedupKey = level + "|" + module + "|" + message;

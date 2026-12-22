@@ -1699,15 +1699,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             });
         }
         @JavascriptInterface
-        public String getLogModuleSwitches() {
-            return AppLogger.getAllModuleSwitchesJson();
-        }
-        @JavascriptInterface
-        public boolean setLogModuleSwitch(String module, boolean enabled) {
-            AppLogger.setModuleEnabled(module, enabled);
-            return true;
-        }
-        @JavascriptInterface
         public String uploadDiagnosticLog(final String filePath) {
             return uploadDiagnosticLog(filePath, null);
         }

@@ -2,91 +2,78 @@
   <ModalWrapper
     :show="store.modals.log"
     title="运行日志"
-    :badge="badgeText"
     maxWidthClass="max-w-[1080px]"
     maxHeightClass="h-[88vh]"
-    bodyClass="p-4 flex flex-col h-full overflow-hidden"
+    bodyClass="px-4 pb-4 pt-3 flex flex-col h-full overflow-hidden"
     :body-scroll="false"
     @close="closeAll"
   >
-    <!-- Wi-Fi 开关只在「实时日志」页显示（打包/上传行程不需要它） -->
-    <template #header-actions>
-      <button
-        v-if="tab === 'realtime' && page === 'list'"
-        @click="toggleWifiState"
-        class="h-[56px] px-5 rounded-2xl border-2 font-black text-[16px] cursor-pointer flex items-center shadow-sm"
-        :class="isWifiOn
-          ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
-          : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
-        :title="isWifiOn ? 'Wi-Fi 开启中（手机可扫码连车机取走日志）' : '点击开启车机 Wi-Fi（便于手机连接车机局域网取走日志）'"
-      >
-        <span class="mr-1.5">{{ isWifiOn ? '📶' : '📵' }}</span>
-        <span class="whitespace-nowrap">{{ isWifiOn ? 'Wi-Fi: 已开启' : '打开 Wi-Fi' }}</span>
-      </button>
-    </template>
-
-    <!-- 页签行：一个弹窗两个页签，不叠第二层弹窗 -->
-    <div v-if="page === 'list'" class="flex items-center justify-between shrink-0 mb-3">
-      <div class="flex items-center space-x-3">
+    <!-- 标题右侧：列表页放两个页签，打包/上传页放返回按钮。全部挤在标题这一排，不另起一行 -->
+    <template #header-after-title>
+      <div v-if="page === 'list'" class="flex items-center space-x-2">
         <button
           @click="switchTab('realtime')"
-          class="min-h-[50px] px-6 rounded-xl border-2 font-black text-[16px] cursor-pointer shadow-sm whitespace-nowrap"
+          class="h-[52px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm whitespace-nowrap"
           :class="tab === 'realtime'
             ? 'bg-car-accent-bg border-transparent text-car-accent'
             : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
         >实时日志</button>
         <button
           @click="switchTab('trips')"
-          class="min-h-[50px] px-6 rounded-xl border-2 font-black text-[16px] cursor-pointer shadow-sm whitespace-nowrap"
+          class="h-[52px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm whitespace-nowrap"
           :class="tab === 'trips'
             ? 'bg-car-accent-bg border-transparent text-car-accent'
             : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
         >行程日志</button>
       </div>
       <button
-        v-if="tab === 'trips'"
+        v-else
+        @click="backToList"
+        :disabled="zip.active || up.phase === 'uploading'"
+        class="h-[52px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15.5px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+      >← 返回行程列表</button>
+    </template>
+
+    <!-- 右上角同一排：实时页放 Wi-Fi / 最新置顶 / 清空，行程页放刷新，与「关闭」并排 -->
+    <template #header-actions>
+      <template v-if="page === 'list' && tab === 'realtime'">
+        <button
+          @click="toggleWifiState"
+          class="h-[52px] px-4 rounded-xl border-2 font-black text-[15px] cursor-pointer flex items-center shadow-sm whitespace-nowrap"
+          :class="isWifiOn
+            ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
+            : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
+          :title="isWifiOn ? 'Wi-Fi 开启中（手机可扫码连车机取走日志）' : '点击开启车机 Wi-Fi（便于手机连接车机局域网取走日志）'"
+        >
+          <span class="mr-1">{{ isWifiOn ? '📶' : '📵' }}</span>
+          <span>{{ isWifiOn ? 'Wi-Fi 已开' : '打开 Wi-Fi' }}</span>
+        </button>
+        <!-- active-state:button 开关按钮：最新日志自动置顶 开/关 -->
+        <button
+          @click="toggleAutoScroll"
+          class="h-[52px] px-4 rounded-xl border-2 font-black text-[15px] cursor-pointer flex items-center shadow-sm whitespace-nowrap"
+          :class="autoScroll
+            ? 'bg-car-item border-car-border text-car-accent'
+            : 'bg-car-card border-car-border text-car-sub hover:text-car-text'"
+        >
+          <span class="mr-1">{{ autoScroll ? '●' : '○' }}</span>
+          <span>{{ autoScroll ? '最新置顶' : '置顶暂停' }}</span>
+        </button>
+        <button
+          @click="clearLogs"
+          class="h-[52px] px-4 rounded-xl bg-car-item border-2 border-car-border hover:border-rose-500/40 text-car-text hover:text-rose-400 font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap"
+        >清空</button>
+      </template>
+      <button
+        v-else-if="page === 'list' && tab === 'trips'"
         @click="refreshTrips"
         :disabled="loadingTrips || zip.active || up.phase === 'uploading'"
-        class="min-h-[50px] px-6 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15.5px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+        class="h-[52px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
       >刷新</button>
-    </div>
+    </template>
 
     <!-- ========== 页签 1：实时日志（只读，看当前在做什么） ========== -->
     <div v-if="tab === 'realtime' && page === 'list'" class="flex flex-col space-y-3 flex-1 min-h-0">
-      <div class="bg-car-item border border-car-border rounded-xl p-3 shadow-sm shrink-0">
-        <div class="text-[13.5px] text-car-sub font-bold mb-2 flex items-center justify-between">
-          <span>9 个分类的日志采集开关（「电源与系统」常驻不可关）</span>
-          <div class="flex items-center space-x-2">
-            <button
-              @click="setAllModules(false)"
-              class="text-[12px] px-2.5 py-1 rounded-md bg-car-card border border-car-border text-car-sub hover:text-car-text font-bold cursor-pointer"
-            >一键全关</button>
-            <button
-              @click="setAllModules(true)"
-              class="text-[12px] px-2.5 py-1 rounded-md bg-car-card border border-car-border text-car-sub hover:text-car-text font-bold cursor-pointer"
-            >一键全开</button>
-          </div>
-        </div>
-        <div class="flex flex-wrap -mb-2">
-          <button
-            v-for="item in moduleSwitches"
-            :key="item.key"
-            @click="toggleModule(item.key)"
-            :disabled="item.locked"
-            :title="item.locked ? '开机自检记录，常驻开启，不可关闭' : ''"
-            :class="[
-              'mr-2 mb-2 px-3 py-1.5 rounded-lg border-2 text-[13px] font-black',
-              item.locked ? 'cursor-not-allowed opacity-90' : 'cursor-pointer',
-              item.enabled
-                ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
-                : 'bg-car-card border-car-border text-car-sub hover:border-car-border-light'
-            ]"
-          >
-            {{ item.enabled ? '●' : '○' }} {{ item.label }}{{ item.locked ? ' ·常驻' : '' }}
-          </button>
-        </div>
-      </div>
-
       <pre
         ref="logContainer"
         class="flex-1 min-h-0 overflow-y-auto rounded-2xl p-5 font-mono text-[14.5px] font-semibold leading-[1.75] select-text whitespace-pre-wrap shadow-inner"
@@ -97,14 +84,15 @@
         ]"
       >{{ logContent || '暂无日志记录...' }}</pre>
 
-      <div class="shrink-0 text-[13px] text-car-sub font-bold leading-snug">
-        这里只是看看车机现在在做什么（只读，不占存储）。行程日志会自动完整留档，打包上传前自动抹掉通讯录、手机号、车架号这些私人信息。
+      <div class="shrink-0 flex items-center justify-between text-[13px] text-car-sub font-bold leading-snug">
+        <span class="min-w-0">这里只是看看车机现在在做什么（只读，不占存储）。行程日志会自动完整留档，打包上传前自动抹掉通讯录、手机号、车架号这些私人信息。</span>
+        <span class="ml-4 shrink-0 whitespace-nowrap">最新日志在最上面，3 秒刷新</span>
       </div>
     </div>
 
     <!-- ========== 页签 2：行程日志 ========== -->
     <div v-else-if="tab === 'trips' && page === 'list'" class="flex flex-col flex-1 min-h-0 space-y-3">
-      <div class="flex items-center justify-between bg-car-item border-2 border-car-border rounded-xl px-5 py-3 shrink-0">
+      <div class="flex items-center justify-between bg-car-item border-2 border-car-border rounded-xl px-5 py-2.5 shrink-0">
         <div class="flex items-center space-x-4 min-w-0">
           <span class="text-[17px] font-black text-car-text shrink-0">记录行程日志</span>
           <span class="text-[13.5px] text-car-sub font-bold truncate">{{ tripStateText }}</span>
@@ -112,7 +100,7 @@
         <button
           @click="toggleEnabled"
           :disabled="toggling"
-          class="min-h-[50px] px-6 rounded-xl border-2 font-black text-[15.5px] shadow-sm shrink-0 ml-4 cursor-pointer whitespace-nowrap"
+          class="h-[50px] px-5 rounded-xl border-2 font-black text-[15px] shadow-sm shrink-0 ml-4 cursor-pointer whitespace-nowrap"
           :class="enabled
             ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
             : 'bg-car-card border-car-border text-car-sub hover:border-car-border-light'"
@@ -155,7 +143,7 @@
                 v-if="!t.zipped && !(t.zipExists && !t.running)"
                 @click="askZip(t)"
                 :disabled="zip.active || up.phase === 'uploading'"
-                class="min-h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
+                class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
                 :class="(zip.active || up.phase === 'uploading')
                   ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
                   : 'bg-car-item border-car-border text-car-accent cursor-pointer'"
@@ -164,7 +152,7 @@
                 v-if="hasZip(t)"
                 @click="askUpload(t)"
                 :disabled="!!up.phase || zip.active"
-                class="min-h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
+                class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
                 :class="(up.phase || zip.active)
                   ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
                   : 'bg-car-item border-car-border text-car-accent cursor-pointer'"
@@ -173,12 +161,12 @@
                 v-if="t.uploaded && t.code"
                 @click="viewCode(t)"
                 :disabled="zip.active || up.phase === 'uploading'"
-                class="min-h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap bg-emerald-500/15 border-emerald-500/50 text-emerald-400 cursor-pointer"
+                class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap bg-emerald-500/15 border-emerald-500/50 text-emerald-400 cursor-pointer"
               >识别码</button>
               <button
                 @click="askDelete(t)"
                 :disabled="t.running || zip.active || !!up.phase"
-                class="min-h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
+                class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
                 :class="(t.running || zip.active || up.phase)
                   ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
                   : 'bg-car-item border-car-border text-car-text hover:text-rose-400 hover:border-rose-500 cursor-pointer'"
@@ -188,25 +176,16 @@
         </div>
       </div>
 
-      <div class="shrink-0 text-[13px] text-car-sub font-bold leading-snug">
-        最多留 10 趟，满了自动回收最旧的（先回收已打包/已上传的）。
-        <span class="text-car-text">可写空间 {{ freeText || '读取中' }}</span>
+      <div class="shrink-0 flex items-center justify-between text-[13px] text-car-sub font-bold leading-snug">
+        <span class="min-w-0">最多留 10 趟，满了自动回收最旧的（先回收已打包/已上传的）。点「打包」生成压缩包放进 Download；点「上传」出 6 位识别码，云端留 30 天。</span>
+        <span class="ml-4 shrink-0 whitespace-nowrap text-car-text">可写空间 {{ freeText || '读取中' }}</span>
       </div>
     </div>
 
     <!-- ========== 页内整页：打包进度 / 打包结果 ========== -->
-    <div v-else-if="page === 'zip'" class="flex flex-col flex-1 min-h-0 space-y-4">
-      <div class="flex items-center space-x-4 shrink-0">
-        <button
-          @click="backToList"
-          :disabled="zip.active"
-          class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15.5px] cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
-        >← 返回行程列表</button>
-        <span class="text-[17px] font-black text-car-text truncate">{{ zipTitle }}</span>
-      </div>
-
+    <div v-else-if="page === 'zip'" class="flex flex-col flex-1 min-h-0">
       <!-- 打包中 -->
-      <div v-if="zip.active" class="flex-1 flex flex-col items-center justify-center space-y-5">
+      <div v-if="zip.active" class="flex-1 flex flex-col items-center justify-center space-y-4">
         <div class="w-14 h-14 border-4 border-car-accent border-t-car-accent rounded-full animate-spin"></div>
         <div class="text-[19px] font-black text-car-text">正在打包这一趟…</div>
         <div class="text-[14px] text-car-sub font-bold">{{ zip.msg || '抹去私人信息 → 压缩 → 写入 Download' }}</div>
@@ -214,6 +193,11 @@
           <div class="h-full bg-car-accent rounded-full" :style="{ width: zip.percent + '%' }"></div>
         </div>
         <div class="text-[15px] font-mono font-black text-car-accent">{{ zip.percent }}%</div>
+        <div class="text-[13px] text-car-sub font-bold">{{ zipTitle }}</div>
+        <button
+          @click="cancelZip"
+          class="h-[50px] px-6 rounded-xl bg-car-item border-2 border-car-border hover:border-rose-500/50 text-car-sub hover:text-rose-400 font-black text-[15px] cursor-pointer whitespace-nowrap"
+        >中断打包</button>
       </div>
 
       <!-- 打包成功 -->
@@ -230,27 +214,36 @@
             ? '这一趟还在继续记，原始日志没有动；记完再打包会换成完整版。'
             : '车机里的原始日志已经删掉，只留这个压缩包（Download 里最多留最近 5 个）。' }}
         </div>
+        <div class="flex items-center space-x-4 pt-2">
+          <button
+            @click="openQr"
+            class="h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[16px] cursor-pointer shadow-sm whitespace-nowrap"
+          >📱 手机扫码取走</button>
+          <button
+            @click="backToList"
+            class="h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer shadow-sm whitespace-nowrap"
+          >先放车机里</button>
+          <button
+            @click="uploadZipResult"
+            class="h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg whitespace-nowrap"
+          >立即上传到云端</button>
+        </div>
       </div>
 
       <!-- 打包失败 -->
       <div v-else class="flex-1 flex flex-col items-center justify-center space-y-4">
         <div class="w-14 h-14 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center text-[30px] font-black">✕</div>
         <div class="text-[19px] font-black text-car-text">这次没打成</div>
-        <div class="text-[14px] text-rose-400 font-bold max-w-[560px] text-center">{{ zip.result && zip.result.message || '打包失败，原始日志还在，可以再试一次' }}</div>
+        <div class="text-[14px] text-rose-400 font-bold max-w-[560px] text-center">{{ (zip.result && zip.result.message) || '打包失败，原始日志还在，可以再试一次' }}</div>
+        <button
+          @click="backToList"
+          class="h-[54px] px-8 rounded-2xl bg-car-accent text-white font-black text-[16px] cursor-pointer whitespace-nowrap"
+        >返回行程列表</button>
       </div>
     </div>
 
     <!-- ========== 页内整页：上传确认 / 上传中 / 上传失败 ========== -->
-    <div v-else-if="page === 'upload' && up.phase !== 'success'" class="flex flex-col flex-1 min-h-0 space-y-4">
-      <div class="flex items-center space-x-4 shrink-0">
-        <button
-          @click="backToList"
-          :disabled="up.phase === 'uploading'"
-          class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15.5px] cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
-        >← 返回行程列表</button>
-        <span class="text-[17px] font-black text-car-text truncate">上传行程日志到云端</span>
-      </div>
-
+    <div v-else-if="page === 'upload' && up.phase !== 'success'" class="flex flex-col flex-1 min-h-0">
       <!-- 确认 -->
       <div v-if="up.phase === 'confirm'" class="flex-1 min-h-0 flex flex-col items-center justify-center space-y-4">
         <div class="px-6 py-4 rounded-2xl bg-car-item border-2 border-car-border text-[14.5px] font-bold text-car-text space-y-1.5 text-center">
@@ -271,6 +264,16 @@
             压缩包留在 Download，不会因为上传而删掉。
           </div>
         </div>
+        <div class="flex items-center space-x-4 pt-2">
+          <button
+            @click="confirmUpload"
+            class="h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg whitespace-nowrap"
+          >立即上传到云端</button>
+          <button
+            @click="backToList"
+            class="h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer shadow-sm whitespace-nowrap"
+          >再想想</button>
+        </div>
       </div>
 
       <!-- 上传中 -->
@@ -285,6 +288,10 @@
           <span>{{ up.kb || '准备连接...' }}</span>
           <span class="text-car-accent font-black">{{ up.percent }}%</span>
         </div>
+        <button
+          @click="cancelUpload"
+          class="h-[50px] px-6 rounded-xl bg-car-item border-2 border-car-border hover:border-rose-500/50 text-car-sub hover:text-rose-400 font-black text-[15px] cursor-pointer whitespace-nowrap"
+        >中断上传</button>
       </div>
 
       <!-- 失败 -->
@@ -292,18 +299,21 @@
         <div class="w-16 h-16 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center text-3xl font-black">✕</div>
         <div class="text-[20px] font-black text-car-text">上传暂时受阻</div>
         <div class="text-[14px] text-rose-400 font-bold max-w-[560px] text-center">{{ up.err || '上传遇到未知错误，检查下车机网络再试' }}</div>
+        <div class="flex items-center space-x-4 pt-2">
+          <button
+            @click="backToList"
+            class="h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-sub font-black text-[15.5px] cursor-pointer whitespace-nowrap"
+          >关闭</button>
+          <button
+            @click="retryUpload"
+            class="h-[54px] px-8 rounded-2xl bg-car-accent text-white font-black text-[16px] cursor-pointer whitespace-nowrap"
+          >重试上传</button>
+        </div>
       </div>
     </div>
 
     <!-- ========== 上传成功 / 查看识别码（同一块版面） ========== -->
     <div v-if="showSuccess" class="flex flex-col flex-1 min-h-0 space-y-3">
-      <div class="flex items-center space-x-4 shrink-0">
-        <button
-          @click="closeSuccess"
-          class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15.5px] cursor-pointer whitespace-nowrap"
-        >← 返回行程列表</button>
-        <span class="text-[17px] font-black text-car-text truncate">{{ page === 'code' ? '行程日志识别码' : '行程日志已送达' }}</span>
-      </div>
       <div class="flex-1 min-h-0 overflow-y-auto">
         <div class="grid grid-cols-2 gap-4 w-full">
           <!-- 左列：识别码与指引 -->
@@ -355,112 +365,13 @@
           </div>
         </div>
       </div>
-    </div>
-
-    <!-- 底部固定操作栏：按状态换按钮，一次点击直达 -->
-    <template #footer>
-      <!-- 实时日志 -->
-      <div v-if="page === 'list' && tab === 'realtime'" class="flex items-center justify-between w-full">
-        <div class="flex items-center space-x-3 shrink-0">
-          <!-- active-state:button 开关按钮：最新日志自动置顶 开/关 -->
-          <button
-            @click="toggleAutoScroll"
-            :class="[
-              'min-h-[50px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm flex items-center whitespace-nowrap',
-              autoScroll ? 'bg-car-item border-car-accent text-car-accent' : 'bg-car-card border-car-border text-car-sub hover:text-car-text'
-            ]"
-          >
-            <span class="mr-1.5">{{ autoScroll ? '●' : '○' }}</span>
-            {{ autoScroll ? '最新置顶: 开启' : '最新置顶: 暂停' }}
-          </button>
-          <button
-            @click="clearLogs"
-            class="min-h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border hover:border-rose-500/40 text-car-text hover:text-rose-400 font-black text-[15.5px] cursor-pointer shadow-sm flex items-center whitespace-nowrap"
-          >清空</button>
-        </div>
-        <div class="text-[13px] text-car-sub font-bold">最新日志显示在最上面，3 秒刷新一次</div>
-      </div>
-
-      <!-- 行程列表：底部只留提示，无按钮 -->
-      <div v-else-if="page === 'list' && tab === 'trips'" class="flex items-center justify-between w-full">
-        <div class="text-[13px] text-car-sub font-bold">点「打包」生成压缩包放进 Download；点「上传」出 6 位识别码，云端留 30 天。</div>
-        <div class="text-[13.5px] text-car-text font-black whitespace-nowrap ml-4">可写空间 {{ freeText || '读取中' }}</div>
-      </div>
-
-      <!-- 打包中 -->
-      <div v-else-if="page === 'zip' && zip.active" class="flex items-center justify-end w-full">
-        <button
-          @click="cancelZip"
-          class="min-h-[50px] px-6 rounded-xl bg-car-item border-2 border-car-border hover:border-rose-500/50 text-car-sub hover:text-rose-400 font-black text-[15px] cursor-pointer whitespace-nowrap"
-        >中断打包</button>
-      </div>
-
-      <!-- 打包成功 -->
-      <div v-else-if="page === 'zip' && zip.result && zip.result.success" class="flex items-center justify-between w-full">
-        <button
-          @click="openQr"
-          class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[16px] cursor-pointer shadow-sm whitespace-nowrap"
-        >📱 手机扫码取走</button>
-        <div class="flex items-center space-x-3">
-          <button
-            @click="backToList"
-            class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer shadow-sm whitespace-nowrap"
-          >先放车机里</button>
-          <button
-            @click="uploadZipResult"
-            class="min-h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg whitespace-nowrap"
-          >立即上传到云端</button>
-        </div>
-      </div>
-
-      <!-- 打包失败 -->
-      <div v-else-if="page === 'zip'" class="flex items-center justify-end w-full">
-        <button
-          @click="backToList"
-          class="min-h-[54px] px-8 rounded-2xl bg-car-accent text-white font-black text-[16px] cursor-pointer whitespace-nowrap"
-        >返回行程列表</button>
-      </div>
-
-      <!-- 上传确认 -->
-      <div v-else-if="page === 'upload' && up.phase === 'confirm'" class="flex items-center justify-between w-full">
-        <button
-          @click="confirmUpload"
-          class="min-h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg whitespace-nowrap"
-        >立即上传到云端</button>
-        <button
-          @click="backToList"
-          class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border hover:border-car-border-light text-car-sub hover:text-car-text font-black text-[16px] cursor-pointer shadow-sm whitespace-nowrap"
-        >再想想</button>
-      </div>
-
-      <!-- 上传中 -->
-      <div v-else-if="page === 'upload' && up.phase === 'uploading'" class="flex items-center justify-end w-full">
-        <button
-          @click="cancelUpload"
-          class="min-h-[50px] px-6 rounded-xl bg-car-item border-2 border-car-border hover:border-rose-500/50 text-car-sub hover:text-rose-400 font-black text-[15px] cursor-pointer whitespace-nowrap"
-        >中断上传</button>
-      </div>
-
-      <!-- 上传失败 -->
-      <div v-else-if="page === 'upload' && up.phase === 'error'" class="flex items-center justify-end space-x-4 w-full">
-        <button
-          @click="backToList"
-          class="min-h-[54px] px-6 rounded-2xl bg-car-item border-2 border-car-border text-car-sub font-black text-[15.5px] cursor-pointer whitespace-nowrap"
-        >关闭</button>
-        <button
-          @click="retryUpload"
-          class="min-h-[54px] px-8 rounded-2xl bg-car-accent text-white font-black text-[16px] cursor-pointer whitespace-nowrap"
-        >重试上传</button>
-      </div>
-
-      <!-- 上传成功 / 查看识别码 -->
-      <div v-else-if="showSuccess" class="flex items-center justify-end w-full">
+      <div class="shrink-0 flex items-center justify-end">
         <button
           @click="closeSuccess"
-          class="min-h-[54px] px-10 rounded-2xl bg-car-accent text-white font-black text-[16.5px] cursor-pointer hover:opacity-90 shadow-md whitespace-nowrap"
+          class="h-[54px] px-10 rounded-2xl bg-car-accent text-white font-black text-[16.5px] cursor-pointer hover:opacity-90 shadow-md whitespace-nowrap"
         >{{ page === 'upload' ? `我已知晓并关闭（${closeCountdown}s 后自动关闭）` : '我已知晓并关闭' }}</button>
       </div>
-    </template>
+    </div>
   </ModalWrapper>
 </template>
 
@@ -507,65 +418,6 @@ const autoScroll = ref(true);
 let pollTimer = null;
 let openDeferTimer = null;
 
-const MODULE_LABELS = {
-  '车身联动': '车身联动',
-  '挡位与模式': '挡位与模式',
-  '车门与尾门': '车门与尾门',
-  '方控按键': '方控按键',
-  '音频与蓝牙': '音频与蓝牙',
-  '专车语音': '专车语音',
-  '屏保与主题': '屏保与主题',
-  '电源与系统': '电源与系统',
-  '行程油耗': '行程油耗'
-};
-const moduleSwitches = ref([]);
-const LOCKED_MODULES = ['电源与系统'];
-
-function loadModuleSwitches() {
-  try {
-    const raw = bridge.call('getLogModuleSwitches');
-    const obj = typeof raw === 'string' ? JSON.parse(raw) : (raw || {});
-    moduleSwitches.value = Object.keys(MODULE_LABELS).map(key => ({
-      key,
-      label: MODULE_LABELS[key],
-      enabled: LOCKED_MODULES.includes(key) ? true : !!obj[key],
-      locked: LOCKED_MODULES.includes(key)
-    }));
-  } catch (e) {
-    moduleSwitches.value = Object.keys(MODULE_LABELS).map(key => ({
-      key,
-      label: MODULE_LABELS[key],
-      enabled: LOCKED_MODULES.includes(key),
-      locked: LOCKED_MODULES.includes(key)
-    }));
-  }
-}
-
-function setAllModules(enabled) {
-  let changed = 0;
-  moduleSwitches.value.forEach(item => {
-    if (item.locked) return;
-    item.enabled = enabled;
-    bridge.call('setLogModuleSwitch', item.key, enabled);
-    changed++;
-  });
-  showToast(`${changed} 个分类日志已全部${enabled ? '开启' : '关闭'}（开机自检记录常驻）`);
-  fetchLogs(true);
-}
-
-function toggleModule(key) {
-  const item = moduleSwitches.value.find(m => m.key === key);
-  if (!item) return;
-  if (item.locked) {
-    showToast('开机自检记录常驻开启，不可关闭');
-    return;
-  }
-  item.enabled = !item.enabled;
-  bridge.call('setLogModuleSwitch', key, item.enabled);
-  showToast(`${item.label} 日志已${item.enabled ? '开启' : '关闭'}`);
-  fetchLogs(true);
-}
-
 function fetchLogs(isManual = false) {
   try {
     const logs = bridge.call('getRecentLogs', 300);
@@ -598,7 +450,6 @@ function startPolling() {
   // 先让画面出来，重活延后一拍（同步 bridge.call 会卡住弹窗首帧）
   openDeferTimer = setTimeout(() => {
     openDeferTimer = null;
-    loadModuleSwitches();
     checkWifiState();
     fetchLogs();
   }, 80);
@@ -684,16 +535,6 @@ const recording = ref(false);
 const ignited = ref(false);
 const toggling = ref(false);
 const freeText = ref('');
-
-const badgeText = computed(() => {
-  if (page.value === 'list' && tab.value === 'realtime') {
-    return autoScroll.value ? '● 最新置顶轮转' : '○ 自动置顶已暂停';
-  }
-  if (page.value === 'list' && tab.value === 'trips') {
-    return `共 ${trips.value.length} 趟`;
-  }
-  return '行程日志';
-});
 
 const tripStateText = computed(() => {
   if (enabled.value && recording.value) {
@@ -816,8 +657,7 @@ const zipTitle = computed(() => {
 
 function askZip(t) {
   const running = !!t.running;
-  const target = { name: t.name, start: t.startTime || t.name, running, sizeText: t.sizeText };
-  zip.value = { active: true, percent: 0, msg: '马上开始打包', targetName: target.name, targetStart: target.start, targetRunning: running, result: null };
+  zip.value = { active: true, percent: 0, msg: '马上开始打包', targetName: t.name, targetStart: t.startTime || t.name, targetRunning: running, result: null };
   page.value = 'zip';
   try {
     bridge.call('zipTripLog', t.name);
