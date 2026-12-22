@@ -2,7 +2,7 @@
   <ModalWrapper
     :show="store.modals.log"
     title="运行日志"
-    maxWidthClass="max-w-[1080px]"
+    maxWidthClass="max-w-[1500px]"
     maxHeightClass="h-[88vh]"
     bodyClass="px-4 pb-4 pt-3 flex flex-col h-full overflow-hidden"
     :body-scroll="false"
@@ -111,32 +111,39 @@
       <div v-else class="flex-1 min-h-0 overflow-y-auto pr-1">
         <div class="grid grid-cols-2 gap-3">
           <div
-            v-for="t in trips"
-            :key="t.name"
+            v-for="row in gridTrips"
+            :key="row.t.name"
             class="bg-car-card border-2 border-car-border rounded-xl px-4 py-3 flex items-center justify-between"
           >
-            <div class="flex flex-col space-y-1 min-w-0">
+            <div class="flex items-center space-x-3 min-w-0">
+              <!-- 顺序号：① = 最上面最新一趟，往下顺排；用带圈数字，不再套圆形底色，避免圈套圈 -->
+              <span
+                class="w-9 shrink-0 text-center text-[23px] font-black leading-none"
+                :class="row.no === 1 ? 'text-car-accent' : 'text-car-text'"
+              >{{ circledNo(row.no) }}</span>
+              <div class="flex flex-col space-y-1 min-w-0">
               <div class="flex items-center space-x-2 min-w-0">
-                <span class="text-[16px] font-black text-car-text truncate">{{ timeRange(t) }}</span>
-                <span class="text-[12px] px-2 py-0.5 rounded-full border font-black whitespace-nowrap shrink-0" :class="stateClass(t)">{{ t.stateText }}</span>
+                <span class="text-[16px] font-black text-car-text truncate">{{ timeRange(row.t) }}</span>
+                <span class="text-[12px] px-2 py-0.5 rounded-full border font-black whitespace-nowrap shrink-0" :class="stateClass(row.t)">{{ row.t.stateText }}</span>
               </div>
               <div class="text-[13px] text-car-sub font-bold truncate">
-                <template v-if="t.zipped">压缩包 {{ t.zipSizeText || t.sizeText }}</template>
+                <template v-if="row.t.zipped">压缩包 {{ row.t.zipSizeText || row.t.sizeText }}</template>
                 <template v-else>
-                  {{ t.durationText }} · {{ t.sizeText }}
-                  <span v-if="t.zipExists" class="text-emerald-400"> · 已打包好</span>
-                  <span v-else-if="t.snapshotZipPath" class="text-emerald-400"> · 已有当前快照</span>
+                  {{ row.t.durationText }} · {{ row.t.sizeText }}
+                  <span v-if="row.t.zipExists" class="text-emerald-400"> · 已打包好</span>
+                  <span v-else-if="row.t.snapshotZipPath" class="text-emerald-400"> · 已有当前快照</span>
                 </template>
               </div>
-              <div v-if="t.uploaded && t.code" class="text-[12.5px] text-emerald-400 font-black truncate">
-                已上传云端 · 识别码 {{ t.code }}
+              <div v-if="row.t.uploaded && row.t.code" class="text-[12.5px] text-emerald-400 font-black truncate">
+                已上传云端 · 识别码 {{ row.t.code }}
+              </div>
               </div>
             </div>
 
             <div class="flex items-center space-x-2 shrink-0 ml-3">
               <button
-                v-if="!t.zipped"
-                @click="askZipAndUpload(t)"
+                v-if="!row.t.zipped"
+                @click="askZipAndUpload(row.t)"
                 :disabled="zip.active || up.phase === 'uploading'"
                 class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
                 :class="(zip.active || up.phase === 'uploading')
@@ -144,8 +151,8 @@
                   : 'bg-car-accent border-transparent text-white cursor-pointer'"
               >打包并上传</button>
               <button
-                v-if="!t.zipped"
-                @click="askZip(t)"
+                v-if="!row.t.zipped"
+                @click="askZip(row.t)"
                 :disabled="zip.active || up.phase === 'uploading'"
                 class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
                 :class="(zip.active || up.phase === 'uploading')
@@ -153,8 +160,8 @@
                   : 'bg-car-item border-car-border text-car-accent cursor-pointer'"
               >只打包</button>
               <button
-                v-if="hasZip(t)"
-                @click="askUpload(t)"
+                v-if="hasZip(row.t)"
+                @click="askUpload(row.t)"
                 :disabled="!!up.phase || zip.active"
                 class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
                 :class="(up.phase || zip.active)
@@ -162,16 +169,16 @@
                   : 'bg-car-item border-car-border text-car-accent cursor-pointer'"
               >上传</button>
               <button
-                v-if="t.uploaded && t.code"
-                @click="viewCode(t)"
+                v-if="row.t.uploaded && row.t.code"
+                @click="viewCode(row.t)"
                 :disabled="zip.active || up.phase === 'uploading'"
                 class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap bg-emerald-500/15 border-emerald-500/50 text-emerald-400 cursor-pointer"
               >识别码</button>
               <button
-                @click="askDelete(t)"
-                :disabled="t.running || zip.active || !!up.phase"
+                @click="askDelete(row.t)"
+                :disabled="row.t.running || zip.active || !!up.phase"
                 class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
-                :class="(t.running || zip.active || up.phase)
+                :class="(row.t.running || zip.active || up.phase)
                   ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
                   : 'bg-car-item border-car-border text-car-text hover:text-rose-400 hover:border-rose-500 cursor-pointer'"
               >删除</button>
@@ -530,6 +537,20 @@ const ignited = ref(false);
 const toggling = ref(false);
 const freeText = ref('');
 
+/** 两列按「左列一竖排 1~5、右列 6~10」排（列优先）：竖着扫一列就是时间从新到旧，不跳号。 */
+const gridTrips = computed(() => {
+  const list = trips.value || [];
+  const half = Math.ceil(list.length / 2);
+  const left = list.slice(0, half);
+  const right = list.slice(half);
+  const out = [];
+  for (let i = 0; i < half; i++) {
+    if (left[i]) out.push({ t: left[i], no: i + 1 });
+    if (right[i]) out.push({ t: right[i], no: half + i + 1 });
+  }
+  return out;
+});
+
 const tripStateText = computed(() => {
   if (enabled.value && recording.value) {
     return ignited.value
@@ -593,6 +614,11 @@ function toggleEnabled() {
     toggling.value = false;
     refreshTrips();
   }
+}
+
+/** 带圈数字：1~20 用 ①~⑳，再多退回 (n) —— 行程列表最多 10 个槽位 + 已打包的压缩包。 */
+function circledNo(n) {
+  return n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : `(${n})`;
 }
 
 function timeRange(t) {

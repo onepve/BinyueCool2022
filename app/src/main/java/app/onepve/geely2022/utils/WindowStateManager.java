@@ -201,12 +201,25 @@ public class WindowStateManager {
     private final Runnable flushRunnable = new Runnable() {
         @Override
         public void run() {
+            long now = System.currentTimeMillis();
+            // 还有窗在动（已离开端点、未到位）就再等 100ms：一键全开四窗先后到位，中途可能空 0.7s
+            // 以上（126518 包 11:49 轮次 01.086 → 01.809 空 723ms），提前 flush 会拆成两批各 2 条，
+            // 照样凑不出「车窗全都打开了」。总等待仍封顶 COALESCE_MAX_MS。
+            if (pending.size() < 4 && pendingFirstAt > 0 && now - pendingFirstAt < COALESCE_MAX_MS) {
+                boolean moving = false;
+                for (int i = 0; i < 4; i++) {
+                    if (armed[i]) { moving = true; break; }
+                }
+                if (moving) {
+                    handler.postDelayed(this, 100);
+                    return;
+                }
+            }
             flushScheduled = false;
             pendingFirstAt = 0;
             if (pending.isEmpty()) return;
             List<Ev> batch = new ArrayList<>(pending);
             pending.clear();
-            long now = System.currentTimeMillis();
 
             // 四窗同向 → 合并成「车窗全都打开了 / 车窗全都关好了」
             if (batch.size() == 4) {

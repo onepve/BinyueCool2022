@@ -465,6 +465,12 @@ def evaluate(files):
     for pat in (r"renameCurrentStartStamp", r"KEEP_TRIPS\b", r"pruneOldTrips"):
         if re.search(pat, trip_src):
             failures.append('triplog-dead-ref:' + pat)
+    # 【2026-12-22 车主定】运行日志弹窗加宽到 1500（1080 时行程时间被截成「→ 1…」）；
+    # 行程卡片左侧带圈顺序号（列优先：左列 1~5、右列 6~10），① 高亮最新。
+    lm_src = files.get('web/src/components/modals/LogModal.vue', '')
+    for tok in ("max-w-[1500px]", "gridTrips", "circledNo", "0x2460"):
+        if tok not in lm_src:
+            failures.append('log-modal-width-or-number-missing:' + tok)
     # 【2026-12-22 126518 包实测】脱敏漏网 5 类：通讯录 ContactData 整条、mNumber 非 11 位手机号、
     # 带引号 JSON 的 address/poiName（高德历史 POI）、"detail" 中文地址、括号坐标对、邮箱。
     # 每条都补了规则，这里锁住防回退。
