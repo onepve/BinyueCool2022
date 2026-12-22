@@ -58,7 +58,6 @@ import app.onepve.geely2022.utils.IdleScreensaverManager;
 import app.onepve.geely2022.utils.VehicleConfigHelper;
 import app.onepve.geely2022.utils.AppFilterUtils;
 import app.onepve.geely2022.utils.LogArchive.OnUploadProgressListener;
-import app.onepve.geely2022.utils.LogArchive.LogDumpProgressListener;
 import app.onepve.geely2022.utils.ThemePatcher;
 import app.onepve.geely2022.utils.VehicleVoicePlayer;
 import app.onepve.geely2022.utils.PrefUtils;
@@ -1709,47 +1708,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             return true;
         }
         @JavascriptInterface
-        public String getDiagnosticLogMetadata() {
-            JSONObject res = LogArchive.getExistingDiagnosticLog(MainActivity.this);
-            return res != null ? res.toString() : "{\"exists\":false}";
-        }
-        @JavascriptInterface
-        public String dumpFullSystemLogcat() {
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    final JSONObject res = LogArchive.dumpFullSystemLogcat(MainActivity.this, new LogDumpProgressListener() {
-                        @Override
-                        public void onProgress(final int percent, final String message) {
-                            mainHandler.post(new Runnable() {
-                                @Override
-                                public void run() {
-                                    if (webView != null) {
-                                        String js = String.format(java.util.Locale.US,
-                                            "if (window.onLogDumpProgress) window.onLogDumpProgress(%d, '%s');",
-                                            percent, message.replace("'", "\\'"));
-                                        webView.evaluateJavascript(js, null);
-                                    }
-                                }
-                            });
-                        }
-                    });
-                    mainHandler.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            boolean ok = res.optBoolean("success", false);
-                            String msg = res.optString("message", "日志打包完成");
-                            showToast(ok ? ("✓ " + msg) : ("❌ " + msg));
-                            if (webView != null) {
-                                webView.evaluateJavascript("if (window.onLogcatDumpFinished) window.onLogcatDumpFinished(" + res.toString() + ");", null);
-                            }
-                        }
-                    });
-                }
-            }, "AsyncLogcatDump").start();
-            return "{\"success\":true,\"message\":\"已启动后台采集\"}";
-        }
-        @JavascriptInterface
         public String uploadDiagnosticLog(final String filePath) {
             return uploadDiagnosticLog(filePath, null);
         }
@@ -1783,6 +1741,13 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                             String code = res.optString("code", "");
                             boolean isWeak = res.optBoolean("isWeakNetworkConfirmed", false);
                             if (ok) {
+                                try {
+                                    String base = new File(filePath).getName();
+                                    if (base.startsWith("行程日志_")) {
+                                        TripLogRecorder.recordUploaded(base, code);
+                                    }
+                                } catch (Throwable ignored) {
+                                }
                                 if (isWeak) {
                                     showToast("✓ 日志数据已送达云端，识别码: " + code);
                                 } else {
@@ -1861,6 +1826,17 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         @JavascriptInterface
         public String deleteTripLog(String dirName) {
             return safeCall("{\"success\":false,\"message\":\"没删掉\"}", () -> TripLogRecorder.deleteTrip(dirName));
+        }
+        @JavascriptInterface
+        public void cancelTripZip() {
+            try {
+                TripLogRecorder.cancelZip();
+            } catch (Throwable ignored) {
+            }
+        }
+        @JavascriptInterface
+        public String getTripFreeSpace() {
+            return safeCall("{\"freeBytes\":-1}", () -> TripLogRecorder.freeSpaceJson());
         }
 
         // ==========================================================================

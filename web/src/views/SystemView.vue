@@ -16,10 +16,10 @@
           <div class="flex flex-col space-y-3">
             <div class="flex items-center justify-between pb-3 border-b border-car-border">
               <div class="flex items-center space-x-2.5">
- <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">运行记录与问题排查</span>
+ <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">运行日志</span>
                 <HelpDot @click="openModal('confirm', {
-                  title: '【功能指南】运行记录与问题排查',
-                  desc: '1. 运行记录：\n车门、挡位、方向盘按键这些分类默认是关的（只有「电源与系统」常驻），排查问题前先在日志面板里打开对应分类，再复现问题。\n\n2. 隐私安全保护：\n日志导出时会自动抹除车牌、手机号、行车轨迹等敏感信息，充分保护车主隐私。\n\n3. 不占存储：\n平时仅保存在临时运行内存中，不占车机存储空间，重启后自动释放。',
+                  title: '【功能指南】运行日志',
+                  desc: '1. 实时日志：\n只是看看车机现在在做什么（只读）。车门、挡位、方向盘按键这些分类可以按需打开，排查问题前先打开对应分类再复现。\n\n2. 行程日志：\n默认自动记录，每一趟上车解锁到车机断电的完整日志都会留档，最多留 10 趟，满了自动回收最旧的。\n\n3. 隐私安全保护：\n打包和上传时自动抹掉通讯录、手机号、车架号、行车轨迹这些私人信息。',
                   tip: '日常无需理会，只有在排查问题时按需导出即可。',
                   showCancel: false,
                   confirmText: '我知道了'
@@ -31,17 +31,17 @@
               </span>
             </div>
             <div class="text-[13.5px] text-car-sub font-bold leading-relaxed">
-              车门、挡位、方向盘按键这些分类默认关着，排查问题时先在日志面板里打开对应分类再复现；车架号、手机号这些隐私导出时会自动抹掉。
+              实时日志只是看看车机现在在做什么；每一趟行程会自动完整留档，打包上传前自动抹掉通讯录、手机号、车架号这些私人信息。
             </div>
           </div>
 
           <div class="mt-3 pt-4 border-t border-car-border flex items-center justify-between">
             <div class="flex items-center text-[13.5px] text-emerald-400 font-extrabold">
               <StatusDot class="mr-2" size="sm" color="ok" :glow-px="6" />
-              <span>不占车机存储 · 重启自动清空</span>
+              <span>行程日志自动留档 · 打包上传前自动抹私</span>
             </div>
             <span class="text-[14px] font-black text-car-accent group-hover:underline">
-              查看运行记录 ➔
+              查看运行日志 ➔
             </span>
           </div>
         </div>
@@ -268,7 +268,7 @@
               专用车型：吉利缤越 COOL (2022款)
             </span>
             <span class="text-[14px] font-bold text-car-sub leading-relaxed whitespace-pre-line">本版为缤越 COOL 2022 款专用精简版，只在该车型上开发与实测。
-如遇问题，请点击下方【抓取车机日志】把日志发给作者排查。</span>
+如遇问题，请点下方【行程日志】把最近一趟打包上传给作者排查。</span>
           </div>
         </div>
         <div class="w-full flex flex-wrap items-center -m-1.5">
@@ -288,7 +288,7 @@
             @click="doOpenLog"
             class="m-1.5 min-h-[54px] px-5 bg-car-item border-2 border-car-border rounded-xl text-car-sub hover:text-car-text font-black text-[15.5px] cursor-pointer hover:border-car-border-light shadow-sm"
           >
-            抓取车机日志
+            行程日志
           </button>
         </div>
       </FeatureCard>
@@ -445,8 +445,8 @@ function doOpenAbout() {
   openModal('about');
 }
 
-/** 抓取车机日志：复用现有日志弹窗 */
+/** 行程日志：直接落在「行程日志」页签 */
 function doOpenLog() {
-  openModal('log');
+  openModal('log', 'trips');
 }
 </script>

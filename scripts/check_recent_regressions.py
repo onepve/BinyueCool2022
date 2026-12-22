@@ -439,14 +439,24 @@ def evaluate(files):
         if not re.search(pat, utils_src):
             failures.append('log-desensitize-coverage:' + pat)
     # 重新抓取日志时必须立刻作废旧包的「已上传」状态，并禁止在上传按钮上继续点开旧弹窗
+    # 【2026-12-22】日志体系收敛：一个弹窗「运行日志」两页签（实时日志 / 行程日志），
+    # 抓车机日志与诊断导出整条链路已删，行程打包/上传走 TripLogRecorder。
     logmodal = files.get('web/src/components/modals/LogModal.vue', '')
-    try:
-        if not re.search(r'logMeta\.value\.isUploaded\s*=\s*false', region(logmodal, 'function exportFullLogs()')):
-            failures.append('log-reexport-clears-uploaded')
-    except ValueError:
-        failures.append('log-reexport-clears-uploaded')
-    if len(re.findall(r'@click="openUploadConfirm"[^>]*:disabled="isExporting"', logmodal, re.S)) < 1:
-        failures.append('log-upload-button-disabled-while-exporting')
+    for pat in (r"zipTripLog", r"uploadDiagnosticLog", r"getTripLogEnabled", r"listTripLogs", r"cancelTripZip"):
+        if not re.search(pat, logmodal):
+            failures.append('logmodal-missing:' + pat)
+    for pat in (r"getDiagnosticLogMetadata", r"dumpFullSystemLogcat", r"openUploadConfirm", r"exportFullLogs"):
+        if re.search(pat, logmodal):
+            failures.append('logmodal-dead-diagnostic-ref:' + pat)
+    if 'web/src/components/modals/TripLogModal.vue' in files:
+        failures.append('triplogmodal-must-be-merged-into-logmodal')
+    trip_src = files.get(JAVA+'utils/TripLogRecorder.java', '')
+    for pat in (r"SLOT_COUNT\s*=\s*10", r"MIN_FREE_BYTES", r"pickSlot", r"cancelZip"):
+        if not re.search(pat, trip_src):
+            failures.append('triplog-missing:' + pat)
+    for pat in (r"renameCurrentStartStamp", r"KEEP_TRIPS\b", r"pruneOldTrips"):
+        if re.search(pat, trip_src):
+            failures.append('triplog-dead-ref:' + pat)
     # 车身信号轨迹必须是「状态变了才记」：430884 包实测 112 条同值心跳把真实开关门挤出了 260 条上限
     recorder = files.get(JAVA+'utils/KeySignalRecorder.java', '')
     try:
@@ -458,14 +468,6 @@ def evaluate(files):
         failures.append('signal-recorder-time-window-dedup-regressed')
     if not re.search(r'last\.equals\(value\)\)\s*\{\s*\n\s*LAST_AT\.put', rec_body):
         failures.append('signal-recorder-change-only-dedup')
-    # 日志跨度必须能兼容无 "beginning of" 段标记的内存环形缓冲 dump，否则 summary 恒为 0 被误判成采集故障
-    span_body = ''
-    try:
-        span_body = region(utils_src, 'private static double measureLogSpan(File all)')
-    except ValueError:
-        pass
-    if not re.search(r'!sawMarker\s*\|\|\s*inMain', span_body) or 'minStamp' not in span_body:
-        failures.append('log-span-marker-tolerant')
     failures.extend(log_slice_contract(utils_src))
     failures.extend(ui_border_density_contract(files))
     failures.extend(dropdown_mutex_contract(files))

@@ -253,7 +253,6 @@ export const store = reactive({
     fuelDefaults: false,
     oilPrice: false,
     // 行程日志（2026-12-18 车主定）：按行程查看/压缩/删除
-    tripLog: false
   },
 
   // 加油台账云备份状态（车主 2026-12-10）

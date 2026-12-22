@@ -66,6 +66,18 @@ public class StorageOps {
         return size;
     }
 
+    /** 可写空间（字节）：行程日志开新一趟前用它判断要不要先回收旧槽，绝不把车机写满。 */
+    public static long getFreeBytes() {
+        try {
+            File dir = getAppDownloadDir();
+            if (dir == null) return -1L;
+            android.os.StatFs sf = new android.os.StatFs(dir.getAbsolutePath());
+            return sf.getAvailableBytes();
+        } catch (Throwable t) {
+            return -1L;
+        }
+    }
+
     public static class CleanDownloadResult {
         public int deletedFiles = 0;
         public long freedBytes = 0;
