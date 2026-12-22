@@ -2,29 +2,22 @@ package app.onepve.geely2022.utils;
 
 import android.util.Log;
 
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import app.onepve.geely2022.utils.StorageOps;
 
 /**
- * 缤越COOL持久化运行日志系统
- * 1. 日志内存环形缓冲区上限 500 行，零磁盘 I/O 写入损耗保护闪存
- * 2. 8 大领域业务采集开关细分控制，抑制日志风暴
- * 3. 车辆迎宾、系统启动、屏幕采集作为基础自检信息硬性常驻首部，不受开关过滤
- * 4. 支持在工具箱内快速查看近 500 行日志、实时刷新与一键清空、ZIP 打包导出
+ * 缤越COOL运行日志（纯内存环形缓冲）
+ * 1. 上限 500 行，零磁盘写入，不磨闪存
+ * 2. 所有分类固定全记（2026-12-22 取消分类采集开关，行程日志要保证完整）
+ * 3. 工具箱内实时查看最近 500 行，3 秒刷新
  */
 public class AppLogger {
 
     private static final String TAG = "BinyueCool2022_Logger";
-    private static final String LOG_FILENAME = "geely2022.log";
     private static final int MAX_BACKUP_COUNT = 2; // 最多保留 2 个历史切片
     private static final long LOG_DEDUP_MILLIS = 1000L; // 相同模块相同消息 1s 内不重复写盘
     private static final int MAX_MEMORY_LOGS = 500; // 内存环形缓冲区上限（零磁盘写入保护闪存）
@@ -71,15 +64,6 @@ public class AppLogger {
      */
     public static boolean isModuleEnabled(String module) {
         return true;
-    }
-
-    public static File getLogFile() {
-        File downloadDir = StorageOps.getAppDownloadDir();
-        return new File(downloadDir, LOG_FILENAME);
-    }
-
-    public static String getLogFilePath() {
-        return getLogFile().getAbsolutePath();
     }
 
     public static void i(String module, String message) {
@@ -312,40 +296,6 @@ public class AppLogger {
                 sb.append(memoryLogs.get(i)).append('\n');
             }
             return sb.toString();
-        }
-    }
-
-    /**
-     * 清空当前内存守护日志
-     */
-    public static boolean clearLog() {
-        synchronized (memoryLogs) {
-            memoryLogs.clear();
-        }
-        try {
-            File file = getLogFile();
-            if (file.exists()) {
-                file.delete();
-            }
-            File dir = file.getParentFile();
-            if (dir != null && dir.exists()) {
-                for (int i = 1; i <= MAX_BACKUP_COUNT; i++) {
-                    File bk = new File(dir, LOG_FILENAME + "." + i);
-                    if (bk.exists()) bk.delete();
-                }
-            }
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    /**
-     * 获取日志内存缓冲状态字符串
-     */
-    public static String getLogFileSizeStr() {
-        synchronized (memoryLogs) {
-            return "内存缓冲 (" + memoryLogs.size() + " 行)";
         }
     }
 }

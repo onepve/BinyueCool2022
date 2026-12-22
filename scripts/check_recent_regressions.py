@@ -459,6 +459,9 @@ def evaluate(files):
         failures.append('triplog-default-must-be-off')
     if re.search(r"KEY_ENABLED,\s*true", trip_src):
         failures.append('triplog-default-on-regressed')
+    # 【2026-12-22 车主定】实时日志纯内存自动顶掉旧的，「清空」按钮与桥接整条删掉
+    if '清空' in logmodal or 'clearRunLog' in logmodal:
+        failures.append('logmodal-clear-button-should-be-removed')
     for pat in (r"renameCurrentStartStamp", r"KEEP_TRIPS\b", r"pruneOldTrips"):
         if re.search(pat, trip_src):
             failures.append('triplog-dead-ref:' + pat)

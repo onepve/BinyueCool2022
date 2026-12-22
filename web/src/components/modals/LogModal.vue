@@ -34,7 +34,7 @@
       >← 返回行程列表</button>
     </template>
 
-    <!-- 右上角同一排：实时页放 Wi-Fi / 最新置顶 / 清空，行程页放刷新，与「关闭」并排 -->
+    <!-- 右上角同一排：实时页放 Wi-Fi / 最新置顶，行程页放刷新，与「关闭」并排 -->
     <template #header-actions>
       <template v-if="page === 'list' && tab === 'realtime'">
         <button
@@ -59,10 +59,6 @@
           <span class="mr-1">{{ autoScroll ? '●' : '○' }}</span>
           <span>{{ autoScroll ? '最新置顶' : '置顶暂停' }}</span>
         </button>
-        <button
-          @click="clearLogs"
-          class="h-[52px] px-4 rounded-xl bg-car-item border-2 border-car-border hover:border-rose-500/40 text-car-text hover:text-rose-400 font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap"
-        >清空</button>
       </template>
       <button
         v-else-if="page === 'list' && tab === 'trips'"
@@ -186,7 +182,7 @@
       </div>
 
       <div class="shrink-0 flex items-center justify-between text-[13px] text-car-sub font-bold leading-snug">
-        <span class="min-w-0">最多留 10 趟，满了自动回收最旧的（先回收已打包/已上传的）。点「打包」生成压缩包放进 Download；点「上传」出 6 位识别码，云端留 30 天。</span>
+        <span class="min-w-0">最多留 10 趟，满了自动回收最旧的（先回收已打包/已上传的）。点「打包并上传」一下点完，出 6 位识别码，云端留 30 天；「只打包」只留车机 Download。</span>
         <span class="ml-4 shrink-0 whitespace-nowrap text-car-text">可写空间 {{ freeText || '读取中' }}</span>
       </div>
     </div>
@@ -490,19 +486,6 @@ function toggleAutoScroll() {
   } else {
     showToast('最新日志自动置顶已暂停');
   }
-}
-
-function clearLogs() {
-  openModal('confirm', {
-    title: '清空运行日志',
-    desc: '即将清空车机内存里保留的最近日志（约 500 行），清空后不影响后续新日志写入。是否确认清空？',
-    isDanger: false,
-    onConfirm: () => {
-      bridge.call('clearRunLog');
-      logContent.value = '[日志已清空]';
-      showToast('运行记录已清空');
-    }
-  });
 }
 
 const isWifiOn = ref(false);

@@ -1035,8 +1035,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     obj.put("custom_vehicle_trim", prefs.getString("custom_vehicle_trim", ""));
                     obj.put("fuel_percent", VehicleAutomationService.currentFuelPercent);
                     obj.put("fuel_liters", (double) VehicleAutomationService.currentFuelLiters);
-                    obj.put("logPath", AppLogger.getLogFilePath());
-                    obj.put("logSize", AppLogger.getLogFileSizeStr());
                     // 真实屏幕参数：每次启动只采一次，之后复用缓存（修「屏幕采集」日志无限刷屏）
                     org.json.JSONObject scr = ensureScreenInfoOnce(currentVer);
                     if (scr != null) {
@@ -1684,19 +1682,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         @JavascriptInterface
         public String getRecentLogs(int lines) {
             return AppLogger.readRecentLogs(lines <= 0 ? 300 : lines);
-        }
-        @JavascriptInterface
-        public boolean clearRunLog() {
-            return AppLogger.clearLog();
-        }
-        @JavascriptInterface
-        public String getLogInfo() {
-            return safeCall("{\"path\":\"/sdcard/Download/geely2022.log\",\"size\":\"0 KB\"}", () -> {
-                JSONObject obj = new JSONObject();
-                obj.put("path", AppLogger.getLogFilePath());
-                obj.put("size", AppLogger.getLogFileSizeStr());
-                return obj.toString();
-            });
         }
         @JavascriptInterface
         public String uploadDiagnosticLog(final String filePath) {
