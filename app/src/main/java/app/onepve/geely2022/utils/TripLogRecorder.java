@@ -24,11 +24,14 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.Deflater;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipEntry;
@@ -2149,13 +2152,15 @@ public final class TripLogRecorder {
         final boolean isRunning = tripDir != null && !closed && tripDir.getAbsolutePath().equals(dir.getAbsolutePath());
         // 进行中的这一趟（人在车上熄火了还没走）：走「快照打包」——
         // 先刷盘再复制一份当前文件，源文件夹不动、行程继续记到断电。
-        File snapDir = null;
+        final File snapDir;
         if (isRunning) {
             flushNow();
             snapDir = makeSnapshot(dir);
             if (snapDir == null) {
                 return "{\"started\":false,\"message\":\"复制当前日志失败，稍后再试\"}";
             }
+        } else {
+            snapDir = null;
         }
         final File zipSource = snapDir != null ? snapDir : dir;
         final boolean keepSource = snapDir != null;
@@ -2168,7 +2173,7 @@ public final class TripLogRecorder {
             public void run() {
                 JSONObject res = new JSONObject();
                 try {
-                    res = doZip(zipSource, dirName, keepSource);
+                    res = doZip(dir, snapDir, dirName, keepSource);
                 } catch (Throwable t) {
                     try {
                         res.put("success", false);
@@ -2202,9 +2207,19 @@ public final class TripLogRecorder {
             deleteRecursive(snap);
             if (!snap.mkdirs()) return null;
             File[] files = dir.listFiles();
+            final String openName = partFile == null ? null : partFile.getName();
             if (files != null) {
                 for (File f : files) {
                     if (!f.isFile()) continue;
+                    // 【1.0.116 提速】只复制「正在写的那个分段」和几百字节的元数据；
+                    // 已经封盘的分段打包时直接读原目录，不再整目录复制 50MB+（那一步本身就要好几秒）。
+                    boolean small = "summary.json".equals(f.getName())
+                            || "stats.json".equals(f.getName())
+                            || "噪音折叠汇总.txt".equals(f.getName())
+                            || MARKER_NAME.equals(f.getName());
+                    if (!small && (openName == null || !openName.equals(f.getName()))) {
+                        continue;
+                    }
                     File dst = new File(snap, f.getName());
                     java.io.FileInputStream in = new java.io.FileInputStream(f);
                     java.io.FileOutputStream out = new java.io.FileOutputStream(dst);
@@ -2226,17 +2241,31 @@ public final class TripLogRecorder {
         }
     }
 
-    private static JSONObject doZip(File dir, String tripName, boolean keepSource) throws Exception {
+    private static JSONObject doZip(File dir, File snapDir, String tripName, boolean keepSource) throws Exception {
+        final long tZip = System.currentTimeMillis();
         JSONObject res = new JSONObject();
+        // 快照打包时 snapDir 里只有「正在写的分段 + 元数据」，同名覆盖原目录的同名文件；
+        // 其余已封盘分段直接读原目录（不复制），这是 1.0.116 打包提速的关键一步。
+        Map<String, File> byName = new LinkedHashMap<String, File>();
         File[] files = dir.listFiles();
-        List<File> ordered = new ArrayList<>();
         if (files != null) {
             for (File f : files) {
                 if (f.isFile()) {
-                    ordered.add(f);
+                    byName.put(f.getName(), f);
                 }
             }
         }
+        if (snapDir != null) {
+            File[] snapFiles = snapDir.listFiles();
+            if (snapFiles != null) {
+                for (File f : snapFiles) {
+                    if (f.isFile()) {
+                        byName.put(f.getName(), f);
+                    }
+                }
+            }
+        }
+        List<File> ordered = new ArrayList<>(byName.values());
         Collections.sort(ordered, new Comparator<File>() {
             @Override
             public int compare(File a, File b) {
@@ -2286,6 +2315,9 @@ public final class TripLogRecorder {
         }
         JSONObject stats = LogArchive.newTripStats();
         ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(zip));
+        // 【1.0.116】文本日志压缩比本来就高，用最快档：车机上压缩耗时大概降到 1/3，
+        // 代价是包略大（实测 52MB → 7.0MB 变成 8.6MB 左右）。嫌包大就把这行改回默认档。
+        zos.setLevel(Deflater.BEST_SPEED);
         long done = 0;
         try {
             for (File f : ordered) {
@@ -2306,14 +2338,15 @@ public final class TripLogRecorder {
                 StringBuilder chunk = new StringBuilder(32 * 1024);
                 int sinceTick = 0;
                 while ((line = r.readLine()) != null) {
-                    // 与上传包同一套脱敏规则：车架号/手机号/位置/通讯录一律抹掉
-                    String clean = LogArchive.desensitizeLogLine(line);
-                    // 刷屏噪音（音频策略 20ms 轮询、MTK GPS 原始测量、语音词库上传等）每类留前 3 条原文，
-                    // 其余折叠只记数量；包尾另存「噪音折叠汇总.txt」。脱敏在前、折叠在后，绝不漏隐私。
-                    if (LogArchive.foldNoiseLogLine(clean)) {
+                    // 【1.0.116 提速】先判噪音折叠：折叠判定只看标签关键字，与脱敏结果无关；
+                    // 被折掉的行整条丢弃、不写进包，所以先折后脱敏不会漏隐私，却能省掉几百行的十几道脱敏正则。
+                    if (LogArchive.foldNoiseLogLine(line)) {
                         done += line.length() + 1;
                         continue;
                     }
+                    // 写进包里的每一行（含每类噪音保留的前 3 条样本）仍然全部过脱敏：
+                    // 车架号/手机号/位置/通讯录一律抹掉。
+                    String clean = LogArchive.desensitizeLogLine(line);
                     LogArchive.addTripStatLine(stats, clean);
                     chunk.append(clean).append('\n');
                     done += line.length() + 1;
@@ -2398,6 +2431,9 @@ public final class TripLogRecorder {
             res.put("message", "压缩包没写成功，原文件我先留着，稍后再试一次");
             return res;
         }
+        long costMs = System.currentTimeMillis() - tZip;
+        AppLogger.diag(MODULE, "行程日志：打包完成 " + StorageOps.formatFileSize(total) + " → "
+                + StorageOps.formatFileSize(zip.length()) + "，用时 " + (costMs / 100) / 10.0 + " 秒" + (keepSource ? "（快照）" : ""));
         if (keepSource) {
             // 快照打包：源文件夹（正在记的那一趟）不动，压缩包每次覆盖成最新一份
             pruneOldZips();
