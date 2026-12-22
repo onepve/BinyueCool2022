@@ -87,7 +87,32 @@ public class LogArchive {
     private static final java.util.regex.Pattern PATTERN_MAC = java.util.regex.Pattern.compile(
             "\\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\\b");
 
-    private static final java.util.regex.Pattern PATTERN_ADDRESS = java.util.regex.Pattern.compile("(?i)(address|geofullAddress|formatedAddress|poiName)\\s*[:=]\\s*['\"][^'\"]*['\"]");
+    // 地址/POI 名：键两侧可能带引号（高德 onHistoryPoisUpdate 写作 "address":"…" / "poiName":"…"），
+    // 旧正则只认 address=… 不认引号，历史搜索记录里的地点名整条漏掉（2026-12-22 126518 包实测）
+    private static final java.util.regex.Pattern PATTERN_ADDRESS = java.util.regex.Pattern.compile(
+            "(?i)([\"']?(?:address|geofullAddress|formatedAddress|poiName|roadName)[\"']?\\s*[:=]\\s*['\"])([^'\"]*)(['\"])");
+
+    // 电话 App 的通讯录原文（XCBTPhone3 ContactRepository 打出的 ContactData{…}）：
+    // 姓名 mDisplayName / 地址 mAddrList / 号码 mPhoneList / 邮箱 mEmailList 全在里面，
+    // 整条抹成占位符，避免逐字段正则漏网（2026-12-22 126518 包实测 282 行裸奔）
+    private static final java.util.regex.Pattern PATTERN_CONTACT_OBJ = java.util.regex.Pattern.compile(
+            "ContactData\\{.*\\}");
+
+    // 通讯录里的号码：12 位带区号、7~8 位固话、非 1[3-9] 开头的 11 位都不在旧 11 位手机号规则里
+    private static final java.util.regex.Pattern PATTERN_CONTACT_NUMBER = java.util.regex.Pattern.compile(
+            "(mNumber=')([0-9+\\- ]{3,20})(')");
+
+    // 括号坐标对 (118.353905, 31.713558)：LOCATION_RESOLVER 的 global_bounds:low(…),upper(…)
+    private static final java.util.regex.Pattern PATTERN_COORD_PAIR = java.util.regex.Pattern.compile(
+            "\\(\\s*(-?[0-9]{1,3}\\.[0-9]{3,})\\s*,\\s*(-?[0-9]{1,3}\\.[0-9]{3,})\\s*\\)");
+
+    // 邮箱地址（通讯录 mEmailList 等）；排除 java 对象 toString（android.media.AudioManager@hash）误伤
+    private static final java.util.regex.Pattern PATTERN_EMAIL = java.util.regex.Pattern.compile(
+            "(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,6}(?![A-Za-z0-9])");
+
+    // 场景/家庭详情里的中文地址（XCSmartHomeNet 打出的 "detail":"…"，2026-12-22 126518 包实测 24 行）
+    private static final java.util.regex.Pattern PATTERN_DETAIL_ADDR = java.util.regex.Pattern.compile(
+            "(?i)(\"detail\"\\s*:\\s*\")([^\"]*[\\u4e00-\\u9fff][^\"]*)(\")");
 
     private static final java.util.regex.Pattern PATTERN_XDSN = java.util.regex.Pattern.compile("(?i)(getXDSN|deviceID|XDSN)\\s*[:=]\\s*([A-Za-z0-9_]{4})[A-Za-z0-9_]{4,}([A-Za-z0-9_]{4})");
 
@@ -290,8 +315,23 @@ public class LogArchive {
             clean = redactGpsCoord(clean);
             clean = PATTERN_LATLNG_SHORT.matcher(clean).replaceAll("$1=0.000000");
         }
+        if (clean.contains("ContactData")) {
+            clean = PATTERN_CONTACT_OBJ.matcher(clean).replaceAll("ContactData{[REDACTED_CONTACT]}");
+        }
+        if (clean.contains("mNumber")) {
+            clean = PATTERN_CONTACT_NUMBER.matcher(clean).replaceAll("$1[REDACTED_PHONE]$3");
+        }
+        if (clean.contains("@")) {
+            clean = PATTERN_EMAIL.matcher(clean).replaceAll("[REDACTED_EMAIL]");
+        }
+        if (clean.contains("detail") && (clean.contains("\"detail\""))) {
+            clean = PATTERN_DETAIL_ADDR.matcher(clean).replaceAll("$1[REDACTED_ADDRESS]$3");
+        }
         if (clean.contains("address") || clean.contains("Address") || clean.contains("poiName")) {
-            clean = PATTERN_ADDRESS.matcher(clean).replaceAll("$1=\"[REDACTED_ADDRESS]\"");
+            clean = PATTERN_ADDRESS.matcher(clean).replaceAll("$1[REDACTED_ADDRESS]$3");
+        }
+        if (clean.contains("(")) {
+            clean = PATTERN_COORD_PAIR.matcher(clean).replaceAll("([REDACTED_LOCATION])");
         }
         // 设备指纹脱敏：埋点里的 ecarx_device_id / distinct_id / $device_id / pcode 与车机身份强绑定，一律抹除
         if (clean.contains("device_id") || clean.contains("deviceID") || clean.contains("distinct_id")

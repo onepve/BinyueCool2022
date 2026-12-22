@@ -1304,12 +1304,13 @@ else:
 # ----------------------------------------------------------------------
 log_step("24. Checking Voice Leading-Silence & Pill Mount Guard (语音静音+胶囊挂载防复发)")
 _g24 = []
-# 24a: 2 字模式音频必须保留 ≥0.7s 时长（48kbps CBR 下 = 4200 字节，即必须含 280ms 前置静音；
-#      若回退成零静音直录版本则约 0.5s/3000 字节，本门禁立即红灯）
+# 24a: 2 字模式音频必须保留 ≥0.93s 时长（48kbps CBR 下 = 5600 字节，即必须含约 100ms 前置静音；
+#      2026-12-22 按用户要求由 300ms 截到 100ms 以缩短播报延迟（实测 126518 包 0.33s 前导占延迟六成）；
+#      若回退成零静音直录版本则约 0.84s/5000 字节，本门禁立即红灯）
 for _vf in ("mode_comfort.mp3", "mode_sport.mp3", "mode_eco.mp3", "mode_smart.mp3"):
     _vp = os.path.join(ROOT_DIR, "app/src/main/assets/audio", _vf)
-    if not os.path.exists(_vp) or os.path.getsize(_vp) < 4200:
-        _g24.append(f"[24a] {_vf} 时长不足（缺失 280ms 前置静音，车机功放会吃掉首字；重录必须带前置静音）")
+    if not os.path.exists(_vp) or os.path.getsize(_vp) < 5600:
+        _g24.append(f"[24a] {_vf} 时长不足（缺失约 100ms 前置静音，车机功放会吃掉首字；重录必须带前置静音）")
 # 24b: onStop 胶囊挂载防抖必须带前台归属门禁（原厂系统界面/自身包名一律重查不挂载）
 _main_24_path = os.path.join(ROOT_DIR, "app/src/main/java/app/onepve/geely2022/MainActivity.java")
 with open(_main_24_path, encoding="utf-8") as _f24:
@@ -1318,7 +1319,7 @@ if "isSelf || isSystemUi || isEcarxNonHome" not in _main_24:
     _g24.append("[24b] onStop 胶囊挂载缺少前台归属门禁（isSelf/isSystemUi/isEcarxNonHome 重查铁律，防顶回原厂菜单/挂上锁屏）")
 # 24c: 语音生成脚本必须内置前置静音步骤（重录链路防复发）
 # 2026-12-22 起唯一生成脚本改为 scripts/voice_build.py（全部台词拼一段一次合成再切割，
-# 旧的单条脚本 generate_voice.sh 已按用户要求删除；前导静音统一 300ms，仍走 adelay）
+# 旧的单条脚本 generate_voice.sh 已按用户要求删除；前导静音统一 100ms，仍走 adelay）
 _voice_sh_24_path = os.path.join(ROOT_DIR, "scripts/voice_build.py")
 _voice_sh_24 = ""
 if os.path.exists(_voice_sh_24_path):
@@ -1326,12 +1327,14 @@ if os.path.exists(_voice_sh_24_path):
         _voice_sh_24 = _f24b.read()
 if "adelay" not in _voice_sh_24:
     _g24.append("[24c] voice_build.py 缺少 adelay 前置静音步骤（前导静音铁律，防重录复发吞字）")
+if "default=0.10" not in _voice_sh_24:
+    _g24.append("[24d] voice_build.py 前导静音默认值不是 0.10s（2026-12-22 定档 100ms，回退到 0.30 会让播报再慢 200ms）")
 if _g24:
     for _v24 in _g24:
         print(f"  [FAIL] {_v24}")
     passed = False
 else:
-    print("[PASS] 语音前置静音+胶囊挂载防复发锁全绿！(mode_*.mp3 ≥280ms 前置静音 / onStop 挂载前台门禁 / 生成脚本 adelay 内置)")
+    print("[PASS] 语音前置静音+胶囊挂载防复发锁全绿！(mode_*.mp3 约 100ms 前置静音 / onStop 挂载前台门禁 / 生成脚本 adelay 内置)")
 
 # ----------------------------------------------------------------------
 # 25. Changelog Double-Numbering Gate (发布文案双序号防复发锁)

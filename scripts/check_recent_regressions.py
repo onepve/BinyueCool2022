@@ -465,6 +465,18 @@ def evaluate(files):
     for pat in (r"renameCurrentStartStamp", r"KEEP_TRIPS\b", r"pruneOldTrips"):
         if re.search(pat, trip_src):
             failures.append('triplog-dead-ref:' + pat)
+    # 【2026-12-22 126518 包实测】脱敏漏网 5 类：通讯录 ContactData 整条、mNumber 非 11 位手机号、
+    # 带引号 JSON 的 address/poiName（高德历史 POI）、"detail" 中文地址、括号坐标对、邮箱。
+    # 每条都补了规则，这里锁住防回退。
+    la_src = files.get(JAVA+'utils/LogArchive.java', '')
+    for pat in ("PATTERN_CONTACT_OBJ", "PATTERN_CONTACT_NUMBER", "PATTERN_COORD_PAIR",
+                "PATTERN_EMAIL", "PATTERN_DETAIL_ADDR", "roadName"):
+        if pat not in la_src:
+            failures.append('desensitize-rule-missing:' + pat)
+    # 【2026-12-22 车主定】前导静音 300ms 截到 100ms（实测 126518 包 0.33s 前导占延迟六成）
+    vb_src = files.get('scripts/voice_build.py', '')
+    if 'default=0.10' not in vb_src:
+        failures.append('voice-lead-should-be-0.10')
     # 车身信号轨迹必须是「状态变了才记」：430884 包实测 112 条同值心跳把真实开关门挤出了 260 条上限
     recorder = files.get(JAVA+'utils/KeySignalRecorder.java', '')
     try:
@@ -588,7 +600,7 @@ def dropdown_mutex_contract(files):
 
 def load(root):
     root = Path(root)
-    paths = {c[1] for c in CONTRACTS} | {'web/src/App.vue', 'web/src/views/FloatingView.vue', 'app/src/main/assets/toolbox_ui.html', 'app/src/main/assets/mobile_web.html', JAVA+'utils/AppLogger.java', 'scripts/publish_r2.py', 'scripts/changelog_builder.py', 'scripts/ci_health_check.py'}
+    paths = {c[1] for c in CONTRACTS} | {'web/src/App.vue', 'web/src/views/FloatingView.vue', 'app/src/main/assets/toolbox_ui.html', 'app/src/main/assets/mobile_web.html', JAVA+'utils/AppLogger.java', 'scripts/publish_r2.py', 'scripts/changelog_builder.py', 'scripts/ci_health_check.py', 'scripts/voice_build.py'}
     paths.update(str(p.relative_to(root)) for p in (root/JAVA).rglob('*.java'))
     paths.update(str(p.relative_to(root)) for p in (root/'web/src').rglob('*.vue'))
     paths.update(str(p.relative_to(root)) for p in (root/'web/src').rglob('*.js'))

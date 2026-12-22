@@ -8,7 +8,7 @@
 
 用法（默认全部重生成到 /data/projects/voice-notes/pack）：
   python3 build_single_session.py
-  python3 build_single_session.py --rate=+0% --lead 0.30 --tail 0.40 --out <dir>
+  python3 build_single_session.py --rate=+0% --lead 0.10 --tail 0.40 --out <dir>
 生成后体检：
   ./asr-venv/bin/python verify_pack.py pack        # 语音识别逐条回读 + 基频/语速/响度
 """
@@ -83,7 +83,7 @@ def norm_fixed(src, out, lead, tail, target_i=-13.2):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rate", default="+0%")
-    ap.add_argument("--lead", type=float, default=0.30)
+    ap.add_argument("--lead", type=float, default=0.10)
     ap.add_argument("--tail", type=float, default=0.40)
     ap.add_argument("--out", default=OUT_DEFAULT)
     ap.add_argument("--lines", default=LINES)
