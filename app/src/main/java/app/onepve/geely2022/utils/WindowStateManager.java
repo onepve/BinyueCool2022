@@ -17,14 +17,16 @@ import java.util.regex.Pattern;
  * 信号来源：BCM 0x21030300 的 INFO_ID_WINDOW_FL/FR/RL/RR，funcValue 0~100
  * （0 = 全关，100 = 全开，约 100ms 一帧）。
  *
- * 判定口径：
- *   1. 首个读到的值只当基线，不播报（开机时车窗可能本来就是开着的）。
- *   2. 值发生变化即视为「在动」；到达 100（开）或 0（关）后稳定 0.5s 才算到位。
- *   3. 第一个到位后等 0.8s 合并窗：窗内四窗同向到位 → 播「全部车窗已打开/已关好」；
- *      否则逐条排队播报（每条独立开关，播完一句再播下一句，不互相打断）。
- *   4. 同一扇窗同一结果 3s 内不重复播报。
- *   5. 排队最多 4 条，超过 10s 未播出的过期作废。
- *   6. 车窗播报默认全部关闭：总开关 voice_gate_window 是唯一闸门（拦截不回写子项），
+ * 判定口径（一条规则，2026-12-22 定案）：
+ *   1. 首个读到的值只当基线，不播报（开机/解锁时车窗本来就在原位）。
+ *   2. 只有「先见过中间开度（1~99）、再到 0 或 100」才认定是一次真实动作并播报。
+ *      中间开度 = 真的在动；直接跳到端点、没有中间帧的（解锁整车自检）只更新基线不播。
+ *   3. 到达端点那一帧就是物理到位，不再等稳定时间，立刻进合并窗。
+ *   4. 合并窗 0.4s：窗内四窗同向到位 → 播「全部车窗已打开/已关好」；否则逐条排队播报
+ *      （每条独立开关，播完一句再播下一句，不互相打断）。人手分两次按（误差 1~2s）不合并，逐条播。
+ *   5. 同一扇窗同一结果 3s 内不重复播报。
+ *   6. 排队最多 4 条，超过 10s 未播出的过期作废。
+ *   7. 车窗播报默认全部关闭：总开关 voice_gate_window 是唯一闸门（拦截不回写子项），
  *      车主在车身页「车窗」页签里打开总开关并点开对应开关才生效。
  */
 public class WindowStateManager {
@@ -35,12 +37,11 @@ public class WindowStateManager {
     private static final String[] POS = {"fl", "fr", "rl", "rr"};
     private static final String[] NAMES = {"主驾车窗", "副驾车窗", "左后车窗", "右后车窗"};
 
-    private static final long SETTLE_MS = 500;
-    private static final long COALESCE_MS = 800;
+    private static final long COALESCE_MS = 400;
     private static final long QUEUE_TTL_MS = 10000;
     private static final long DUP_GUARD_MS = 3000;
-    private static final long DRAIN_TICK_MS = 250;
-    private static final long MIN_SUBMIT_GAP_MS = 400;
+    private static final long DRAIN_TICK_MS = 100;
+    private static final long MIN_SUBMIT_GAP_MS = 200;
     private static final int QUEUE_MAX = 4;
 
     private static final Pattern P_CHANGE = Pattern.compile(
@@ -53,8 +54,9 @@ public class WindowStateManager {
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private final int[] lastVal = {-1, -1, -1, -1};
-    private final long[] lastChangeAt = {0, 0, 0, 0};
-    private final boolean[] settlePending = {false, false, false, false};
+    // 「离开过端点」标记：读到中间开度(1~99)置 true，到达端点播报后清掉。
+    // 首次读到的值只当基线；没有中间开度的直接跳端点（解锁整车自检）不播。
+    private final boolean[] armed = {false, false, false, false};
     private final long[] lastAnnounceAt = {0, 0, 0, 0};
     private final int[] lastAnnounceTarget = {-1, -1, -1, -1};
 
@@ -119,27 +121,24 @@ public class WindowStateManager {
     private void handleValue(final int idx, int val) {
         long now = System.currentTimeMillis();
         if (lastVal[idx] == val) {
-            // 值没变：不重复调度到位检查
+            // 值没变：不重复处理
             return;
         }
         lastVal[idx] = val;
-        lastChangeAt[idx] = now;
 
-        if (val == 0 || val == 100) {
-            if (settlePending[idx]) return;
-            settlePending[idx] = true;
-            handler.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    settlePending[idx] = false;
-                    long t = System.currentTimeMillis();
-                    if (lastVal[idx] != 0 && lastVal[idx] != 100) return;
-                    if (t - lastChangeAt[idx] < SETTLE_MS - 30) return;
-                    boolean open = lastVal[idx] == 100;
-                    onReached(idx, open, t);
-                }
-            }, SETTLE_MS);
+        // 中间开度：窗真的在动，记「离开过端点」
+        if (val > 0 && val < 100) {
+            armed[idx] = true;
+            return;
         }
+
+        // 到达端点（0 或 100）：只有本次动作见过中间开度才播；否则只当基线更新（解锁自检）
+        if (!armed[idx]) {
+            AppLogger.diag("车窗播报", "baseline " + POS[idx] + "=" + val + " 无中间开度，不播");
+            return;
+        }
+        armed[idx] = false;
+        onReached(idx, val == 100, now);
     }
 
     private boolean itemEnabled(int idx, boolean open) {
