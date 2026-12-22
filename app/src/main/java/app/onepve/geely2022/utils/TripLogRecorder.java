@@ -201,9 +201,10 @@ public final class TripLogRecorder {
         }
         try {
             SharedPreferences sp = PrefUtils.getAppPreferences(appContext);
-            return sp == null || sp.getBoolean(KEY_ENABLED, true);
+            // 专用版（车主自用）默认关闭：要用的时候自己点开，避免长期无谓写盘
+            return sp != null && sp.getBoolean(KEY_ENABLED, false);
         } catch (Throwable t) {
-            return true;
+            return false;
         }
     }
 

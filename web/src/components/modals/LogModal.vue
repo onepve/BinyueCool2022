@@ -530,7 +530,7 @@ function toggleWifiState() {
 /* ================= 行程日志列表 ================= */
 const trips = ref([]);
 const loadingTrips = ref(false);
-const enabled = ref(true);
+const enabled = ref(false);
 const recording = ref(false);
 const ignited = ref(false);
 const toggling = ref(false);

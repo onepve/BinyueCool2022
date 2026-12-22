@@ -454,6 +454,11 @@ def evaluate(files):
     for pat in (r"SLOT_COUNT\s*=\s*10", r"MIN_FREE_BYTES", r"pickSlot", r"cancelZip"):
         if not re.search(pat, trip_src):
             failures.append('triplog-missing:' + pat)
+    # 【2026-12-22 车主定】专用版（自用）行程日志默认关闭，要用时自己点开；开关一下线就不必留
+    if not re.search(r"KEY_ENABLED,\s*false", trip_src):
+        failures.append('triplog-default-must-be-off')
+    if re.search(r"KEY_ENABLED,\s*true", trip_src):
+        failures.append('triplog-default-on-regressed')
     for pat in (r"renameCurrentStartStamp", r"KEEP_TRIPS\b", r"pruneOldTrips"):
         if re.search(pat, trip_src):
             failures.append('triplog-dead-ref:' + pat)

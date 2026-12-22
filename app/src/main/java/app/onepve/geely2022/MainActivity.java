@@ -1811,7 +1811,20 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         public String setTripLogEnabled(boolean enabled) {
             return safeCall("{\"enabled\":false}", () -> {
                 TripLogRecorder.attach(MainActivity.this);
-                return TripLogRecorder.setEnabled(enabled);
+                String res = TripLogRecorder.setEnabled(enabled);
+                // 打开后立刻在当前这趟生效：已在点火行驶中就从这一刻开始记，停车通电就开预行程
+                if (enabled) {
+                    try {
+                        if (VehicleAutomationService.isEngineRunningForBridge()) {
+                            TripLogRecorder.markIgnition("手动打开行程日志（已在点火状态）");
+                        } else {
+                            TripLogRecorder.startPreTrip(MainActivity.this);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    res = TripLogRecorder.enabledStateJson();
+                }
+                return res;
             });
         }
         @JavascriptInterface

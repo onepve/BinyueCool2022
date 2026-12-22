@@ -19,7 +19,7 @@
  <span class="text-[21px] font-black text-car-text tracking-wide group-hover:text-car-accent ">运行日志</span>
                 <HelpDot @click="openModal('confirm', {
                   title: '【功能指南】运行日志',
-                  desc: '1. 实时日志：\n只是看看车机现在在做什么（只读）。车门、挡位、方向盘按键这些分类可以按需打开，排查问题前先打开对应分类再复现。\n\n2. 行程日志：\n默认自动记录，每一趟上车解锁到车机断电的完整日志都会留档，最多留 10 趟，满了自动回收最旧的。\n\n3. 隐私安全保护：\n打包和上传时自动抹掉通讯录、手机号、车架号、行车轨迹这些私人信息。',
+                  desc: '1. 实时日志：\n只是看看车机现在在做什么（只读，只在内存里转，不写盘）。所有分类都在记，不用挑。\n\n2. 行程日志：\n默认关着（省着点写盘，长期跑不磨闪存）。要用的时候在窗口里点一下「记录行程日志」，灯变绿就开始记；每一趟从上车解锁到车机断电都完整留档，最多留 10 趟，满了自动回收最旧的。\n\n3. 隐私安全保护：\n打包和上传时自动抹掉通讯录、手机号、车架号、行车轨迹这些私人信息。',
                   tip: '日常无需理会，只有在排查问题时按需导出即可。',
                   showCancel: false,
                   confirmText: '我知道了'
@@ -31,14 +31,14 @@
               </span>
             </div>
             <div class="text-[13.5px] text-car-sub font-bold leading-relaxed">
-              实时日志只是看看车机现在在做什么；每一趟行程会自动完整留档，打包上传前自动抹掉通讯录、手机号、车架号这些私人信息。
+              实时日志只是看看车机现在在做什么；行程日志默认关着，点开后才完整留档，打包上传前自动抹掉通讯录、手机号、车架号这些私人信息。
             </div>
           </div>
 
           <div class="mt-3 pt-4 border-t border-car-border flex items-center justify-between">
             <div class="flex items-center text-[13.5px] text-emerald-400 font-extrabold">
               <StatusDot class="mr-2" size="sm" color="ok" :glow-px="6" />
-              <span>行程日志自动留档 · 打包上传前自动抹私</span>
+              <span>行程日志点开才记 · 打包上传前自动抹私</span>
             </div>
             <span class="text-[14px] font-black text-car-accent group-hover:underline">
               查看运行日志 ➔
