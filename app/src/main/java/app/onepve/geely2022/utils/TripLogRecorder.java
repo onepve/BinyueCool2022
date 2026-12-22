@@ -87,6 +87,16 @@ public final class TripLogRecorder {
     private static final int SLOT_COUNT = 10;
     /** 开新一趟前可写空间低于这个值：不管旧槽有没有打包，直接回收最旧的一槽，绝不把车机写满。 */
     private static final long MIN_FREE_BYTES = 2L * 1024 * 1024 * 1024;
+    /**
+     * 迎宾趟单独限额：车钥匙在范围内反复把车叫醒（迎宾），每次只有一两分钟、全程没点火，
+     * 这种趟最多留最近 3 条，超了自己滚动清自己最旧的，**永远不挤占正式行程的槽位**。
+     */
+    private static final int WELCOME_KEEP = 3;
+    /**
+     * 未点火但通电超过 15 分钟（停车听歌、充电、坐着等人）就不算迎宾趟，按正式行程对待，
+     * 免得被迎宾滚动顺手带走。
+     */
+    private static final long WELCOME_MAX_MS = 15L * 60_000L;
 
     private static final SimpleDateFormat ZIP_FMT = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.US);
     private static final SimpleDateFormat HUMAN_FMT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
@@ -314,8 +324,20 @@ public final class TripLogRecorder {
                 closed = true;
                 return false;
             }
+            // 迎宾趟（没点火就被叫醒的那种）单独限额：先把自己最旧的滚到只剩 WELCOME_KEEP-1 条，
+            // 给这一趟腾位置。腾不出来（槽位全被正式行程占着）就这一趟不记 —— 正式行程一条都不动。
+            if (!ignitedNow) {
+                int trimmed = trimWelcome(root);
+                if (trimmed == 0 && firstFreeSlot(root) <= 0) {
+                    tripDir = null;
+                    closed = true;
+                    AppLogger.diag(MODULE, "行程日志：槽位都被正式行程占着，这次迎宾趟不记（正式行程一条都不动）");
+                    return false;
+                }
+            }
             int slot = pickSlot(root);
             if (slot <= 0) {
+                tripDir = null;   // 没拿到槽位就别留旧句柄，免得点火时误判「还有一条在记」
                 closed = true;
                 return false;
             }
@@ -361,25 +383,36 @@ public final class TripLogRecorder {
         }
     }
 
+    /** 1~10 里第一个空槽（没有就返回 0）。 */
+    private static int firstFreeSlot(File root) {
+        for (int i = 1; i <= SLOT_COUNT; i++) {
+            if (!new File(root, String.valueOf(i)).exists()) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
     /**
      * 选一个槽位给新行程用：
      *   1) 有空槽（1~10 里还没有的）直接用空槽；
-     *   2) 没有空槽时按规则回收最旧的一槽：
-     *      · 可写空间低于 2GB → 不管有没有打包，直接回收开始时间最早的一槽（保车机不被写满）
-     *      · 否则先回收「已打包 / 已上传」里最早的一槽，没有再回收全部里最早的一槽
-     *   正在写的这一槽、正在打包的这一槽永远跳过。
+     *   2) 没有空槽时回收一槽：先「已打包 / 已上传」里最早的一槽（数据已经躺在压缩包里，
+     *      删目录不丢东西），没有这样的才回收最旧的一槽；可写空间低于 2GB 时只看最旧，保车机不被写满。
+     * 迎宾趟不走这条回收路：它能用的槽位只有「空槽」和「trimWelcome 刚腾出来的槽」，
+     * 所以正式行程在结构上不可能被迎宾趟删掉一次。
+     * 正在写的这一槽、正在打包的这一槽永远跳过。
      */
     private static int pickSlot(File root) {
-        for (int i = 1; i <= SLOT_COUNT; i++) {
-            File d = new File(root, String.valueOf(i));
-            if (!d.exists()) {
-                return i;
-            }
+        int free = firstFreeSlot(root);
+        if (free > 0) {
+            return free;
         }
         boolean lowSpace = StorageOps.getFreeBytes() >= 0 && StorageOps.getFreeBytes() < MIN_FREE_BYTES;
         File victim = null;
         boolean victimPacked = false;
         long victimStart = Long.MAX_VALUE;
+        File packedVictim = null;
+        long packedStart = Long.MAX_VALUE;
         for (int i = 1; i <= SLOT_COUNT; i++) {
             File d = new File(root, String.valueOf(i));
             if (!d.isDirectory()) {
@@ -394,25 +427,24 @@ public final class TripLogRecorder {
             JSONObject sum = readSummary(d);
             boolean packed = sum.optBoolean("packed", false) || sum.optBoolean("uploaded", false);
             long start = sum.optLong("startMs", dirLastModified(d));
-            if (!lowSpace) {
-                if (packed && !victimPacked) {
-                    victim = d;
-                    victimPacked = true;
-                    victimStart = start;
-                    continue;
-                }
-                if (!packed && victimPacked) {
-                    continue;
-                }
-            }
             if (start < victimStart) {
                 victim = d;
-                victimPacked = packed;
                 victimStart = start;
+                victimPacked = packed;
+            }
+            if (packed && start < packedStart) {
+                packedVictim = d;
+                packedStart = start;
             }
         }
         if (victim == null) {
             return 0;
+        }
+        // 空间紧张时只认最旧的那一槽；空间够用时优先回收「已打包 / 已上传」的（压缩包还在，删目录不丢数据）
+        if (!lowSpace && packedVictim != null) {
+            victim = packedVictim;
+            victimStart = packedStart;
+            victimPacked = true;
         }
         String why = lowSpace ? "可写空间不足 2GB" : (victimPacked ? "已打包/已上传" : "最旧");
         deleteRecursive(victim);
@@ -423,6 +455,81 @@ public final class TripLogRecorder {
         } catch (Throwable t) {
             return 0;
         }
+    }
+
+    /**
+     * 这一趟是不是「迎宾趟」：全程没点火，且从开始到断电不超过 15 分钟。
+     * 老版本时间命名的目录一律不算（它们是最早那批真实行程）。
+     */
+    private static boolean isWelcomeTrip(File dir, JSONObject sum) {
+        if (dir == null || isLegacyDirName(dir.getName())) {
+            return false;
+        }
+        if (sum == null) {
+            sum = readSummary(dir);
+        }
+        long start = sum.optLong("startMs", 0L);
+        // 读不到 summary（断电正好撞上写盘）或没有开始时间：一律当正式行程保护起来。
+        // 宁可多占一个槽位，也绝不把一条真行程误判成迎宾趟删掉。
+        if (start <= 0L) {
+            return false;
+        }
+        if (sum.optBoolean("ignited", false) || sum.optLong("ignitionMs", 0L) > 0L
+                || sum.optLong("engineOffMs", 0L) > 0L) {
+            return false;
+        }
+        long end = sum.optLong("doorOpenMs", 0L);
+        if (end <= 0L) {
+            end = dirLastModified(dir);
+        }
+        long span = (end > start) ? (end - start) : 0L;
+        return span < WELCOME_MAX_MS;
+    }
+
+    /** 把迎宾趟压到 WELCOME_KEEP-1 条（给新的一趟腾位置）：只删迎宾趟自己，正式行程一个都不碰。返回删掉几条。 */
+    private static int trimWelcome(final File root) {
+        int removed = 0;
+        try {
+            File[] dirs = root == null ? null : root.listFiles();
+            if (dirs == null) {
+                return 0;
+            }
+            List<File> list = new ArrayList<>();
+            for (File d : dirs) {
+                if (!d.isDirectory() || d.getName().startsWith(".")) {
+                    continue;
+                }
+                if (tripDir != null && !closed && tripDir.getAbsolutePath().equals(d.getAbsolutePath())) {
+                    continue;
+                }
+                if (zipping && d.getName().equals(zipDirName)) {
+                    continue;
+                }
+                if (isWelcomeTrip(d, null)) {
+                    list.add(d);
+                }
+            }
+            // 留下最近的 WELCOME_KEEP-1 条（给新的一趟腾一个位置出来）
+            if (list.size() < WELCOME_KEEP) {
+                return 0;
+            }
+            Collections.sort(list, new Comparator<File>() {
+                @Override
+                public int compare(File a, File b) {
+                    return Long.compare(readSummary(a).optLong("startMs", dirLastModified(a)),
+                            readSummary(b).optLong("startMs", dirLastModified(b)));
+                }
+            });
+            while (list.size() >= WELCOME_KEEP) {
+                File old = list.remove(0);
+                if (deleteRecursive(old)) {
+                    removed++;
+                    AppLogger.diag(MODULE, "行程日志：迎宾趟只留 " + WELCOME_KEEP + " 条，已滚动清掉最旧的一条（只清迎宾趟，正式行程不动）");
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return removed;
     }
 
     /** 全局序号：所有槽里 summary.seq 的最大值 + 1（只增不减，槽被回收也不会回头复用序号）。 */
@@ -634,6 +741,13 @@ public final class TripLogRecorder {
         tripStartElapsedMs = 0L;   // 续写：上次开机过了多久不知道，对时修正交给日志里的跳变去算
         ignitionMs = sum.optLong("ignitionMs", 0);
         engineOffMs = sum.optLong("engineOffMs", 0);
+        // 脏值自愈：熄火时刻早于点火时刻，物理上不可能 —— 这是 1.0.114 之前「还没点火就把
+        // 钥匙 OFF 当成熄火」写下的假值，留着会让后面一有车速就误判成「熄火后又点火」切成两趟。
+        if (engineOffMs > 0L && ignitionMs > 0L && engineOffMs < ignitionMs) {
+            engineOffMs = 0L;
+            AppLogger.diag(MODULE, "行程日志：清掉不合法的熄火时刻（早于点火时刻），按「一直在开」续写");
+            writeSummary();
+        }
         doorOpenMs = sum.optLong("doorOpenMs", 0);
         ignited = sum.optBoolean("ignited", ignitionMs > 0);
         finaleMode = false;      // 有开门记录的不会走到这里（已在 settle 里收尾）
@@ -713,7 +827,8 @@ public final class TripLogRecorder {
     /** 点火（怠速/行驶）＝预行程转正；上一段已结束的则另开新行程。 */
     public static synchronized void markIgnition(String reason) {
         // 开关在「行程开始」这一刻才生效：车主上车拨了开、之前又没在记，点火就把预行程补起来
-        if (tripDir == null && isEnabled()) {
+        // （closed 也算「没在记」：上一趟被收尾/这次迎宾趟没记成，后面真点火了必须补上一条）
+        if ((tripDir == null || closed) && isEnabled()) {
             startPreTrip(null);
         }
         if (tripDir == null || closed) {
@@ -748,6 +863,12 @@ public final class TripLogRecorder {
             return;
         }
         if (engineOffMs > 0) {
+            return;
+        }
+        // 还没点火就送来的「熄火」是假信号（钥匙 OFF / 熄火瞬间报文，发动机根本没着过）：
+        // 记下去就会变成「熄火后又点火」，一趟真实行程被切成两趟（1.0.114 实车 146170 / 104252）。
+        if (!ignited) {
+            AppLogger.diag(MODULE, "行程日志：还没点火，不记熄火时刻（原因=" + reason + "）");
             return;
         }
         syncClockIfNeeded();
@@ -1885,11 +2006,16 @@ public final class TripLogRecorder {
             o.put("sizeBytes", size);
             o.put("sizeText", StorageOps.formatFileSize(size));
             o.put("parts", parts);
+            // 迎宾趟：钥匙靠近把车叫醒、全程没点火、只记了一两分钟，跟真实行程分开标出来
+            boolean welcome = !running && isWelcomeTrip(d, sum);
+            o.put("welcome", welcome);
             String state;
             if (running) {
                 state = stateText();
             } else if (zipping && name.equals(zipDirName)) {
                 state = "打包中";
+            } else if (welcome) {
+                state = "迎宾";
             } else {
                 state = sum.optString("state", "已结束");
                 if ("预行程".equals(state) || "行程中".equals(state) || "收尾中".equals(state) || "已记完".equals(state)) {
