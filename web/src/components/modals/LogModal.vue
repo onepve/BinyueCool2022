@@ -117,9 +117,9 @@
             class="bg-car-card border-2 border-car-border rounded-xl px-4 py-3 flex items-center justify-between"
           >
             <div class="flex flex-col space-y-1 min-w-0">
-              <div class="flex items-center space-x-2">
-                <span class="text-[16px] font-black text-car-text whitespace-nowrap">{{ timeRange(t) }}</span>
-                <span class="text-[12px] px-2 py-0.5 rounded-full border font-black whitespace-nowrap" :class="stateClass(t)">{{ t.stateText }}</span>
+              <div class="flex items-center space-x-2 min-w-0">
+                <span class="text-[16px] font-black text-car-text truncate">{{ timeRange(t) }}</span>
+                <span class="text-[12px] px-2 py-0.5 rounded-full border font-black whitespace-nowrap shrink-0" :class="stateClass(t)">{{ t.stateText }}</span>
               </div>
               <div class="text-[13px] text-car-sub font-bold truncate">
                 <template v-if="t.zipped">压缩包 {{ t.zipSizeText || t.sizeText }}</template>
@@ -598,7 +598,7 @@ function timeRange(t) {
   const end = (t.endTime || '').slice(5, 16);
   if (end) return `${start} → ${end.slice(6)}`;
   if (t.zipped) return start;
-  return t.running ? `${start} → 进行中` : start;
+  return t.running ? `${start} →` : start;
 }
 
 function stateClass(t) {
