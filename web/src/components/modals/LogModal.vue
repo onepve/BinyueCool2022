@@ -60,12 +60,26 @@
           <span>{{ autoScroll ? '最新置顶' : '置顶暂停' }}</span>
         </button>
       </template>
-      <button
-        v-else-if="page === 'list' && tab === 'trips'"
-        @click="refreshTrips"
-        :disabled="loadingTrips || zip.active || up.phase === 'uploading'"
-        class="h-[52px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
-      >刷新</button>
+      <template v-else-if="page === 'list' && tab === 'trips'">
+        <!-- active-state:button 开关按钮：记录行程日志 开/关，默认关 -->
+        <button
+          @click="toggleEnabled"
+          :disabled="toggling"
+          class="h-[52px] px-4 rounded-xl border-2 font-black text-[15px] cursor-pointer flex items-center shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+          :class="enabled
+            ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
+            : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
+          :title="enabled ? '正在记录行程日志，点一下关闭' : '点一下开始记录行程日志（默认关闭，要用时自己点开）'"
+        >
+          <span class="mr-1">{{ enabled ? '●' : '○' }}</span>
+          <span>记录行程日志</span>
+        </button>
+        <button
+          @click="refreshTrips"
+          :disabled="loadingTrips || zip.active || up.phase === 'uploading'"
+          class="h-[52px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+        >刷新</button>
+      </template>
     </template>
 
     <!-- ========== 页签 1：实时日志（只读，看当前在做什么） ========== -->
@@ -88,21 +102,6 @@
 
     <!-- ========== 页签 2：行程日志 ========== -->
     <div v-else-if="tab === 'trips' && page === 'list'" class="flex flex-col flex-1 min-h-0 space-y-3">
-      <div class="flex items-center justify-between bg-car-item border-2 border-car-border rounded-xl px-5 py-2.5 shrink-0">
-        <div class="flex items-center space-x-4 min-w-0">
-          <span class="text-[17px] font-black text-car-text shrink-0">记录行程日志</span>
-          <span class="text-[13.5px] text-car-sub font-bold truncate">{{ tripStateText }}</span>
-        </div>
-        <button
-          @click="toggleEnabled"
-          :disabled="toggling"
-          class="h-[50px] px-5 rounded-xl border-2 font-black text-[15px] shadow-sm shrink-0 ml-4 cursor-pointer whitespace-nowrap"
-          :class="enabled
-            ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-400'
-            : 'bg-car-card border-car-border text-car-sub hover:border-car-border-light'"
-        >{{ enabled ? '● 已打开' : '○ 已关闭' }}</button>
-      </div>
-
       <div v-if="loadingTrips" class="py-8 text-center text-[16.5px] font-black text-car-sub">正在读取行程…</div>
 
       <div v-else-if="trips.length === 0" class="py-8 text-center text-[16.5px] font-black text-car-sub">
@@ -181,8 +180,11 @@
         </div>
       </div>
 
-      <div class="shrink-0 flex items-center justify-between text-[13px] text-car-sub font-bold leading-snug">
-        <span class="min-w-0">最多留 10 趟，满了自动回收最旧的（先回收已打包/已上传的）。点「打包并上传」一下点完，出 6 位识别码，云端留 30 天；「只打包」只留车机 Download。</span>
+      <div class="shrink-0 flex items-start justify-between text-[13px] text-car-sub font-bold leading-snug">
+        <div class="min-w-0 space-y-1">
+          <div class="text-car-text truncate">{{ tripStateText }}</div>
+          <div class="truncate">最多留 10 趟，满了自动回收最旧的（先回收已打包/已上传的）。点「打包并上传」一下点完出识别码，云端留 30 天；「只打包」只留车机 Download。</div>
+        </div>
         <span class="ml-4 shrink-0 whitespace-nowrap text-car-text">可写空间 {{ freeText || '读取中' }}</span>
       </div>
     </div>
