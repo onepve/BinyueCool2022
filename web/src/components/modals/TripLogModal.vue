@@ -65,7 +65,7 @@
               </template>
               <template v-else>
                 {{ t.durationText }} · {{ t.sizeText }} · 共 {{ t.parts }} 个文件
-                <span v-if="t.zipExists" class="text-emerald-400"> · 已打包好</span>
+                <span v-if="t.zipExists" class="text-emerald-400"> · {{ t.running ? '已有当前快照' : '已打包好' }}</span>
               </template>
             </div>
             <div v-if="uploadCodes[t.name]" class="text-[12.5px] text-emerald-400 font-black truncate">
@@ -77,13 +77,13 @@
             <button
               v-if="!t.zipped"
               @click="askZip(t)"
-              :disabled="t.running || zipping"
+              :disabled="zipping || (t.running && !t.ignited)"
               class="min-h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
-              :class="(t.running || zipping)
+              :class="(zipping || (t.running && !t.ignited))
                 ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
                 : 'bg-car-item border-car-accent text-car-accent cursor-pointer'"
             >
-              打包
+              {{ t.running ? '打包当前' : '打包' }}
             </button>
             <button
               v-if="t.zipExists"
@@ -292,10 +292,13 @@ function stateClass(t) {
 }
 
 function askZip(t) {
-  if (t.running) return;
+  if (t.running && !t.ignited) return;
+  const running = !!t.running;
   openModal('confirm', {
-    title: '打包这一趟的日志',
-    desc: `会把 ${t.startTime || t.name} 这一趟的日志里车架号、手机号这类私人信息先抹掉，再打成一个压缩包放进 Download，手机扫快传二维码就能取走。\n\n打包好之后车机里这份原始文件会自动删掉，只留压缩包（约 ${t.sizeText}）。`,
+    title: running ? '打包这一趟当前的进度' : '打包这一趟的日志',
+    desc: running
+      ? `会把 ${t.startTime || t.name} 这一趟到现在的日志里车架号、手机号这类私人信息先抹掉，再打成一个压缩包放进 Download，手机扫快传二维码就能取走。\n\n这一趟还在继续记，原始日志不会删；之后记完再打包会换成完整版（约 ${t.sizeText}）。`
+      : `会把 ${t.startTime || t.name} 这一趟的日志里车架号、手机号这类私人信息先抹掉，再打成一个压缩包放进 Download，手机扫快传二维码就能取走。\n\n打包好之后车机里这份原始文件会自动删掉，只留压缩包（约 ${t.sizeText}）。`,
     tip: '大概要几十秒到一两分钟，这期间别关这个窗口。',
     confirmText: '开始打包',
     onConfirm: () => {

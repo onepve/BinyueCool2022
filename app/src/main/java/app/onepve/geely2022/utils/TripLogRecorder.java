@@ -1708,9 +1708,22 @@ public final class TripLogRecorder {
         if (dir == null || !dir.isDirectory()) {
             return "{\"started\":false,\"message\":\"行程不存在\"}";
         }
-        if (tripDir != null && !closed && tripDir.getAbsolutePath().equals(dir.getAbsolutePath())) {
-            return "{\"started\":false,\"message\":\"这一趟还在记，等它记完再打包\"}";
+        final boolean isRunning = tripDir != null && !closed && tripDir.getAbsolutePath().equals(dir.getAbsolutePath());
+        // 进行中的这一趟（人在车上熄火了还没走）：走「快照打包」——
+        // 先刷盘再复制一份当前文件，源文件夹不动、行程继续记到断电。
+        File snapDir = null;
+        if (isRunning) {
+            if (!ignited) {
+                return "{\"started\":false,\"message\":\"这一趟还没点火，等点火后再打包\"}";
+            }
+            flushNow();
+            snapDir = makeSnapshot(dir);
+            if (snapDir == null) {
+                return "{\"started\":false,\"message\":\"复制当前日志失败，稍后再试\"}";
+            }
         }
+        final File zipSource = snapDir != null ? snapDir : dir;
+        final boolean keepSource = snapDir != null;
         zipping = true;
         zipDirName = dirName;
         zipPercent = 0;
@@ -1720,13 +1733,16 @@ public final class TripLogRecorder {
             public void run() {
                 JSONObject res = new JSONObject();
                 try {
-                    res = doZip(dir);
+                    res = doZip(zipSource, dirName, keepSource);
                 } catch (Throwable t) {
                     try {
                         res.put("success", false);
                         res.put("message", "打包失败：" + t.getMessage());
                     } catch (Throwable ignored) {
                     }
+                }
+                if (keepSource) {
+                    deleteRecursive(zipSource);
                 }
                 zipping = false;
                 zipPercent = 100;
@@ -1740,7 +1756,40 @@ public final class TripLogRecorder {
         return "{\"started\":true}";
     }
 
-    private static JSONObject doZip(File dir) throws Exception {
+    /** 复制当前行程文件到隐藏快照目录（listAsJson 跳过 "." 开头目录，不会出现在列表里）。 */
+    private static File makeSnapshot(File dir) {
+        try {
+            File root = tripRoot();
+            if (root == null) return null;
+            File snap = new File(root, ".snap_" + dir.getName());
+            deleteRecursive(snap);
+            if (!snap.mkdirs()) return null;
+            File[] files = dir.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    if (!f.isFile()) continue;
+                    File dst = new File(snap, f.getName());
+                    java.io.FileInputStream in = new java.io.FileInputStream(f);
+                    java.io.FileOutputStream out = new java.io.FileOutputStream(dst);
+                    try {
+                        byte[] buf = new byte[64 * 1024];
+                        int n;
+                        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                        out.flush();
+                    } finally {
+                        try { in.close(); } catch (Throwable ignored) {}
+                        try { out.close(); } catch (Throwable ignored) {}
+                    }
+                }
+            }
+            return snap;
+        } catch (Throwable t) {
+            AppLogger.diag(MODULE, "行程日志：快照复制失败：" + t.getMessage());
+            return null;
+        }
+    }
+
+    private static JSONObject doZip(File dir, String tripName, boolean keepSource) throws Exception {
         JSONObject res = new JSONObject();
         File[] files = dir.listFiles();
         List<File> ordered = new ArrayList<>();
@@ -1761,7 +1810,7 @@ public final class TripLogRecorder {
         for (File f : ordered) {
             total += f.length();
         }
-        File zip = new File(StorageOps.getAppDownloadDir(), ZIP_PREFIX + dir.getName() + ".zip");
+        File zip = new File(StorageOps.getAppDownloadDir(), ZIP_PREFIX + tripName + ".zip");
         if (zip.exists() && !zip.delete()) {
             res.put("success", false);
             res.put("message", "旧的压缩包删不掉，过一会儿再试");
@@ -1819,6 +1868,18 @@ public final class TripLogRecorder {
         if (!zip.exists() || zip.length() <= 0) {
             res.put("success", false);
             res.put("message", "压缩包没写成功，原文件我先留着，稍后再试一次");
+            return res;
+        }
+        if (keepSource) {
+            // 快照打包：源文件夹（正在记的那一趟）不动，压缩包每次覆盖成最新一份
+            pruneOldTrips();
+            res.put("success", true);
+            res.put("snapshot", true);
+            res.put("message", "已打包当前进度：" + zip.getName() + "（" + StorageOps.formatFileSize(zip.length())
+                    + "），这一趟还在继续记，记完再打包会换成完整版");
+            res.put("file", zip.getAbsolutePath());
+            res.put("sizeText", StorageOps.formatFileSize(zip.length()));
+            reportZipProgress(100);
             return res;
         }
         deleteRecursive(dir);
