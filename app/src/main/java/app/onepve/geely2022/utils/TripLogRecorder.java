@@ -1837,8 +1837,15 @@ public final class TripLogRecorder {
                 StringBuilder chunk = new StringBuilder(32 * 1024);
                 int sinceTick = 0;
                 while ((line = r.readLine()) != null) {
-                    // 与上传包同一套脱敏规则：车架号/手机号/位置一律抹掉
-                    chunk.append(LogArchive.desensitizeLogLine(line)).append('\n');
+                    // 与上传包同一套脱敏规则：车架号/手机号/位置/通讯录一律抹掉
+                    String clean = LogArchive.desensitizeLogLine(line);
+                    // 刷屏噪音（音频策略 20ms 轮询、MTK GPS 原始测量、语音词库上传等）每类留前 3 条原文，
+                    // 其余折叠只记数量；包尾另存「噪音折叠汇总.txt」。脱敏在前、折叠在后，绝不漏隐私。
+                    if (LogArchive.foldNoiseLogLine(clean)) {
+                        done += line.length() + 1;
+                        continue;
+                    }
+                    chunk.append(clean).append('\n');
                     done += line.length() + 1;
                     sinceTick++;
                     if (sinceTick >= 2000) {
@@ -1854,6 +1861,13 @@ public final class TripLogRecorder {
                 }
                 zos.closeEntry();
                 reportZipProgress(total <= 0 ? 90 : (int) (done * 100 / total));
+            }
+            String foldSummary = LogArchive.noiseFoldSummary();
+            if (!foldSummary.isEmpty()) {
+                ZipEntry se = new ZipEntry("噪音折叠汇总.txt");
+                zos.putNextEntry(se);
+                zos.write(foldSummary.getBytes("UTF-8"));
+                zos.closeEntry();
             }
             zos.finish();
         } finally {

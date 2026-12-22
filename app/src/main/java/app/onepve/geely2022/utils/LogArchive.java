@@ -85,6 +85,17 @@ public class LogArchive {
 
     private static final java.util.regex.Pattern PATTERN_PHONE = java.util.regex.Pattern.compile("(?<!\\d)(1[3-9]\\d{9})(?!\\d)");
 
+    // 带分隔的号码（1-348-555-1821 / 010-12345678）：语音词库里联系人号码就是这种写法，
+    // 旧的 11 位连续号码正则完全命中不了，必须单独补一条。
+    private static final java.util.regex.Pattern PATTERN_PHONE_DASH = java.util.regex.Pattern.compile(
+            "(?<![\\d-])(?:\\d{3,4}-\\d{3,4}-\\d{4}|0\\d{2,3}-\\d{7,8})(?![\\d-])");
+
+    // 车机语音助手把联系人词库原样打进 logcat：
+    //   Add entry <人名> for vector param upl_param_key_upload_words.vector<string> from java to native
+    // 人名/号码属于通讯录，整段抹除，只留结构性前后缀。
+    private static final java.util.regex.Pattern PATTERN_CONTACT_WORD = java.util.regex.Pattern.compile(
+            "(?i)(Add entry\\s).*?(\\sfor vector param\\s+upl_param_key_upload_words)");
+
     private static final java.util.regex.Pattern PATTERN_VIN = java.util.regex.Pattern.compile("(?i)\\b([A-HJ-NPR-Z0-9]{4})[A-HJ-NPR-Z0-9]{9}([A-HJ-NPR-Z0-9]{4})\\b");
 
     private static final java.util.regex.Pattern PATTERN_LATLNG = java.util.regex.Pattern.compile("(?i)LatLng\\{[^}]*\\}");
@@ -291,8 +302,15 @@ public class LogArchive {
     public static String desensitizeLogLine(String line) {
         if (line == null || line.isEmpty()) return line;
         String clean = line;
+        // 通讯录词库最先抹（里面可能混着人名+号码，先整段干掉，避免后面逐条正则漏网）
+        if (clean.contains("Add entry") || clean.contains("upload_words")) {
+            clean = PATTERN_CONTACT_WORD.matcher(clean).replaceAll("$1[REDACTED_CONTACT]$2");
+        }
         if (clean.contains("1") && PATTERN_PHONE.matcher(clean).find()) {
             clean = PATTERN_PHONE.matcher(clean).replaceAll("[REDACTED_PHONE]");
+        }
+        if (clean.indexOf('-') >= 0) {
+            clean = PATTERN_PHONE_DASH.matcher(clean).replaceAll("[REDACTED_PHONE]");
         }
         if (clean.contains("LB3") || clean.contains("vin") || clean.contains("VIN")) {
             clean = PATTERN_VIN.matcher(clean).replaceAll("$1****$2");
