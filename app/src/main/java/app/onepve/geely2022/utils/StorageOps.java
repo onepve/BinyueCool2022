@@ -53,6 +53,14 @@ public class StorageOps {
         return String.format(Locale.CHINA, "%.2f MB", bytes / (1024.0 * 1024.0));
     }
 
+    /** 剩余空间：满 1 GB 按 GB 显示（「36.5 GB」），不满 1 GB 才退回 MB（车主 2026-12-22 定）。 */
+    public static String formatFreeSpace(long bytes) {
+        if (bytes >= 1024L * 1024L * 1024L) {
+            return String.format(Locale.CHINA, "%.1f GB", bytes / (1024.0 * 1024.0 * 1024.0));
+        }
+        return formatFileSize(bytes);
+    }
+
     public static long getDirSizeBytes(File dir) {
         if (dir == null || !dir.exists()) return 0;
         if (dir.isFile()) return dir.length();

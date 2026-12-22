@@ -1899,7 +1899,7 @@ public final class TripLogRecorder {
             o.put("stateText", state);
             long freeBytes = sum.optLong("freeBytes", -1L);
             o.put("freeBytes", freeBytes);
-            o.put("freeText", freeBytes > 0L ? StorageOps.formatFileSize(freeBytes) : "");
+            o.put("freeText", freeBytes > 0L ? StorageOps.formatFreeSpace(freeBytes) : "");
             String zipName = sum.optString("zipName", "");
             if (zipName.isEmpty() && startMs > 0L) {
                 zipName = zipBaseName(startMs) + ".zip";
@@ -2002,7 +2002,7 @@ public final class TripLogRecorder {
         try {
             long free = StorageOps.getFreeBytes();
             o.put("freeBytes", free);
-            o.put("freeText", free > 0L ? StorageOps.formatFileSize(free) : "");
+            o.put("freeText", free > 0L ? StorageOps.formatFreeSpace(free) : "");
             o.put("slotCount", SLOT_COUNT);
         } catch (Throwable ignored) {
         }

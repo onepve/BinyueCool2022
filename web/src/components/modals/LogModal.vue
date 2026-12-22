@@ -190,9 +190,9 @@
       <div class="shrink-0 flex items-start justify-between text-[13px] text-car-sub font-bold leading-snug">
         <div class="min-w-0 space-y-1">
           <div class="text-car-text truncate">{{ tripStateText }}</div>
-          <div class="truncate">最多留 10 趟，满了自动回收最旧的（先回收已打包/已上传的）。点「打包并上传」一下点完出识别码，云端留 30 天；「只打包」只留车机 Download。</div>
+          <div>车机最多存 10 趟，存满会自动删掉最旧的一趟（打包过或上传过的先删）。「打包并上传」：抹掉隐私信息后压缩上传，给一个识别码，云端存 30 天；「只打包」：只存到车机的 Download 文件夹，不上传。</div>
         </div>
-        <span class="ml-4 shrink-0 whitespace-nowrap text-car-text">可写空间 {{ freeText || '读取中' }}</span>
+        <span class="ml-4 shrink-0 whitespace-nowrap text-car-text">剩余空间 {{ freeText || '读取中' }}</span>
       </div>
     </div>
 

@@ -465,6 +465,13 @@ def evaluate(files):
     for pat in (r"renameCurrentStartStamp", r"KEEP_TRIPS\b", r"pruneOldTrips"):
         if re.search(pat, trip_src):
             failures.append('triplog-dead-ref:' + pat)
+    # 【2026-12-22 车主定】可写空间满 1 GB 按 GB 显示（「36.5 GB」），不满 1 GB 才退回 MB。
+    so_src = files.get(JAVA+'utils/StorageOps.java', '')
+    tl_src = files.get(JAVA+'utils/TripLogRecorder.java', '')
+    if 'formatFreeSpace' not in so_src or '%.1f GB' not in so_src:
+        failures.append('free-space-gb-format-missing')
+    if 'formatFreeSpace(free' not in tl_src:
+        failures.append('free-space-gb-not-wired:TripLogRecorder')
     # 【2026-12-22 车主定】运行日志弹窗加宽到 1500（1080 时行程时间被截成「→ 1…」）；
     # 行程卡片左侧带圈顺序号（列优先：左列 1~5、右列 6~10），① 高亮最新。
     lm_src = files.get('web/src/components/modals/LogModal.vue', '')
