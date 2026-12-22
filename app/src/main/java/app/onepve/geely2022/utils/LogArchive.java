@@ -443,7 +443,7 @@ public class LogArchive {
             if (containsAny(line, APP_KEYWORDS)) acc.put("appLines", acc.optInt("appLines") + 1);
             if (containsAny(line, BLUETOOTH_KEYWORDS)) acc.put("bluetoothLines", acc.optInt("bluetoothLines") + 1);
             String tag = extractLogTag(line);
-            if (tag != null) {
+            if (tag != null && !tag.isEmpty()) {
                 JSONObject byTag = acc.optJSONObject("byTag");
                 if (byTag == null) {
                     byTag = new JSONObject();
@@ -455,23 +455,61 @@ public class LogArchive {
         }
     }
 
-    /** logcat threadtime 格式里取 tag：MM-DD HH:MM:SS.mmm PID TID LEVEL TAG: msg。 */
+    /**
+     * 取统计用的分组名（不跑正则，逐字符扫，打包时每行都要过一遍）。
+     * 【1.0.117】以前只认车机 logcat 的 threadtime 格式（MM-DD HH:MM:SS.mmm PID TID L TAG: msg），
+     * 本应用自己写的行（... I/xxx_Logger(10912): [模块] 正文）和 I/TAG( pid): 这种短格式一律取不到，
+     * stats.json 里只剩空标签加一两条乱码，等于白统计。现在三种格式都认：
+     *   ① 本应用行取「[模块]」（电源与系统 / 挡位与模式 …），比全都叫 xxx_Logger 有用；
+     *   ② I/TAG( pid): msg 取 TAG；③ threadtime 取 TAG。
+     */
     private static String extractLogTag(String line) {
         try {
-            String[] parts = line.split(" ", 8);
-            if (parts.length < 8 || parts[5].length() != 1) {
+            if (line == null || line.length() < 8) {
                 return null;
             }
-            String lvl = parts[5];
-            if ("VDIWEFA".indexOf(lvl.charAt(0)) < 0) {
-                return null;
+            for (int i = 2; i < line.length() - 2; i++) {
+                if (line.charAt(i) != '/') {
+                    continue;
+                }
+                if ("VDIWEFA".indexOf(line.charAt(i - 1)) < 0 || line.charAt(i - 2) != ' ') {
+                    continue;
+                }
+                int s = i + 1;
+                int e = s;
+                while (e < line.length()) {
+                    char d = line.charAt(e);
+                    if (d == '(' || d == ':') {
+                        break;
+                    }
+                    e++;
+                }
+                String t = line.substring(s, e).trim();
+                if (t.isEmpty()) {
+                    continue;
+                }
+                if (e < line.length() && line.charAt(e) == '(') {
+                    int close = line.indexOf(')', e);
+                    if (close > 0 && line.startsWith(": [", close + 1)) {
+                        int mb = close + 4;   // 跳过 "): [" 里的左方括号
+                        int me = line.indexOf(']', mb);
+                        if (me > mb) {
+                            String m = line.substring(mb, me).trim();
+                            if (!m.isEmpty()) {
+                                return m.length() > 48 ? m.substring(0, 48) : m;
+                            }
+                        }
+                    }
+                }
+                while (t.startsWith("[")) {
+                    t = t.substring(1).trim();
+                }
+                if (t.isEmpty()) {
+                    continue;
+                }
+                return t.length() > 48 ? t.substring(0, 48) : t;
             }
-            String t = parts[6];
-            int c = t.indexOf(':');
-            if (c > 0) {
-                t = t.substring(0, c);
-            }
-            return t.length() > 48 ? t.substring(0, 48) : t;
+            return null;
         } catch (Throwable t) {
             return null;
         }

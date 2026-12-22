@@ -2261,14 +2261,17 @@ public class VehicleAutomationService extends Service {
 
     /** 收到明确熄火证据时解除锁存，回到静默。 */
     private void clearIgnitionLatch(String reason) {
+        // 【1.0.117】熄火时刻与「点火锁存」解耦：锁存只是内存态，覆盖安装/进程重启后会归零
+        // （2026-12-22 实车 887543：17:53 覆盖安装后进程秒级重启，熄火时锁存已是 false，
+        // 结果这一趟的熄火时刻没落盘，页面一直挂「进行中」）。
+        // 熄火时刻只认「明确熄火证据」，由 TripLogRecorder 自己判有没有点火，重复调用无害。
+        try {
+            TripLogRecorder.markEngineOff(reason);
+        } catch (Throwable ignored) {}
         if (ignitionLatched) {
             ignitionLatched = false;
             ignitionLatchLevel = 0;
             AppLogger.diag("挡位与模式", "【点火锁存解除】原因=" + reason);
-            // 【2026-12-18 行程日志】熄火只记时刻，日志继续写到车机断电
-            try {
-                TripLogRecorder.markEngineOff(reason);
-            } catch (Throwable ignored) {}
         }
     }
 
