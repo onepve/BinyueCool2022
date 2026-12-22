@@ -477,6 +477,12 @@ def evaluate(files):
     vb_src = files.get('scripts/voice_build.py', '')
     if 'default=0.10' not in vb_src:
         failures.append('voice-lead-should-be-0.10')
+    # 【2026-12-22 126518 包实测】四窗全开到位跨度 526ms > 固定合并窗 400ms，
+    # 「车窗全都打开了」永远不触发；合并窗必须滑动（每次新到位重置）+ 总封顶 1.2s。
+    wsm_src = files.get(JAVA+'utils/WindowStateManager.java', '')
+    for tok in ("COALESCE_MAX_MS", "pendingFirstAt", "removeCallbacks(flushRunnable)"):
+        if tok not in wsm_src:
+            failures.append('window-coalesce-sliding-missing:' + tok)
     # 车身信号轨迹必须是「状态变了才记」：430884 包实测 112 条同值心跳把真实开关门挤出了 260 条上限
     recorder = files.get(JAVA+'utils/KeySignalRecorder.java', '')
     try:

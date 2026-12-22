@@ -22,8 +22,11 @@ import java.util.regex.Pattern;
  *   2. 只有「先见过中间开度（1~99）、再到 0 或 100」才认定是一次真实动作并播报。
  *      中间开度 = 真的在动；直接跳到端点、没有中间帧的（解锁整车自检）只更新基线不播。
  *   3. 到达端点那一帧就是物理到位，不再等稳定时间，立刻进合并窗。
- *   4. 合并窗 0.4s：窗内四窗同向到位 → 播「全部车窗已打开/已关好」；否则逐条排队播报
- *      （每条独立开关，播完一句再播下一句，不互相打断）。人手分两次按（误差 1~2s）不合并，逐条播。
+ *   4. 合并窗 0.4s 滑动、总封顶 1.2s：每来一扇新到位就重新计 0.4s，四窗同向到位 → 播
+ *      「全部车窗已打开/已关好」；否则逐条排队播报（每条独立开关，播完一句再播下一句，不互相打断）。
+ *      2026-12-22 126518 包实测：一键全开四窗到位跨度 526ms（主驾 38.645 → 左后 39.171），
+ *      固定 0.4s 会把第一扇单独播掉，「车窗全都打开了」永远不触发；全关那次跨度 389ms 才碰巧合并。
+ *      滑动后单独动一扇窗的延迟仍是 0.4s；人手分两次按（误差 1~2s）仍不合并，逐条播。
  *   5. 同一扇窗同一结果 3s 内不重复播报。
  *   6. 排队最多 4 条，超过 10s 未播出的过期作废。
  *   7. 车窗播报默认全部关闭：总开关 voice_gate_window 是唯一闸门（拦截不回写子项），
@@ -38,6 +41,8 @@ public class WindowStateManager {
     private static final String[] NAMES = {"主驾车窗", "副驾车窗", "左后车窗", "右后车窗"};
 
     private static final long COALESCE_MS = 400;
+    /** 合并窗总封顶：四窗到位再慢也不超过这个总等待，防一直拖。 */
+    private static final long COALESCE_MAX_MS = 1200;
     private static final long QUEUE_TTL_MS = 10000;
     private static final long DUP_GUARD_MS = 3000;
     private static final long DRAIN_TICK_MS = 100;
@@ -75,6 +80,8 @@ public class WindowStateManager {
     private final List<Ev> queue = new ArrayList<>();
     private boolean flushScheduled = false;
     private boolean drainScheduled = false;
+    /** 本批第一条到位事件的时刻，用于给滑动合并窗封顶。 */
+    private long pendingFirstAt = 0;
     private long lastSubmitAt = 0;
 
     public WindowStateManager(Context context, VehicleVoicePlayer player) {
@@ -179,7 +186,15 @@ public class WindowStateManager {
         AppLogger.diag("车窗播报", "reached " + POS[idx] + (open ? "_open" : "_close"));
         if (!flushScheduled) {
             flushScheduled = true;
+            pendingFirstAt = now;
             handler.postDelayed(flushRunnable, COALESCE_MS);
+        } else {
+            // 滑动合并窗：每来一扇新到位的窗就把 0.4s 重新计时，总等待封顶 1.2s
+            long remain = COALESCE_MAX_MS - (now - pendingFirstAt);
+            if (remain > 0) {
+                handler.removeCallbacks(flushRunnable);
+                handler.postDelayed(flushRunnable, Math.min(COALESCE_MS, remain));
+            }
         }
     }
 
@@ -187,6 +202,7 @@ public class WindowStateManager {
         @Override
         public void run() {
             flushScheduled = false;
+            pendingFirstAt = 0;
             if (pending.isEmpty()) return;
             List<Ev> batch = new ArrayList<>(pending);
             pending.clear();
@@ -284,5 +300,6 @@ public class WindowStateManager {
         queue.clear();
         flushScheduled = false;
         drainScheduled = false;
+        pendingFirstAt = 0;
     }
 }
