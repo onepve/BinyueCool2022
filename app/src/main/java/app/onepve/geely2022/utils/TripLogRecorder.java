@@ -2497,6 +2497,107 @@ public final class TripLogRecorder {
         return res.toString();
     }
 
+    /**
+     * 一键清空（调试用）：把车机里的行程日志一次删干净——行程目录、打包好的压缩包、遗留的快照目录。
+     * 正在记的这一趟（含它的快照包）不动；正在打包/正在写的那一份不碰。
+     */
+    public static synchronized String clearAllTripLogs() {
+        JSONObject res = new JSONObject();
+        int tripCount = 0;
+        int zipCount = 0;
+        boolean keptRunning = false;
+        try {
+            File root = tripRoot();
+            File[] list = root == null ? null : root.listFiles();
+            final String runningPrefix = (tripDir != null && !closed && tripStartMs > 0L)
+                    ? zipBaseName(tripStartMs) + SNAP_TAG : null;
+            if (list != null) {
+                for (File d : list) {
+                    if (!d.isDirectory()) {
+                        continue;
+                    }
+                    String name = d.getName();
+                    if (name.startsWith(".")) {
+                        // 隐藏快照目录：正在记的那一趟的快照留着，其余都是打包残留，一并清掉
+                        if (tripDir != null && !closed && name.equals(".snap_" + tripDir.getName())) {
+                            continue;
+                        }
+                        deleteRecursive(d);
+                        continue;
+                    }
+                    if (tripDir != null && !closed && tripDir.getAbsolutePath().equals(d.getAbsolutePath())) {
+                        keptRunning = true;
+                        continue;
+                    }
+                    if (zipping && name.equals(zipDirName)) {
+                        keptRunning = true;
+                        continue;
+                    }
+                    long startMs = readSummary(d).optLong("startMs", 0L);
+                    if (startMs <= 0L && isLegacyDirName(name)) {
+                        startMs = folderStartMs(name);
+                    }
+                    if (startMs > 0L) {
+                        zipCount += deleteTripZips(zipBaseName(startMs), null);
+                    }
+                    if (deleteRecursive(d)) {
+                        tripCount++;
+                    }
+                }
+            }
+            // 列表里只剩压缩包的条目（源目录早就删了）也一并清掉
+            zipCount += deleteTripZips(null, runningPrefix);
+            AppLogger.diag(MODULE, "行程日志：一键清空，删掉 " + tripCount + " 趟、"
+                    + zipCount + " 个压缩包" + (keptRunning ? "（正在记的这一趟留着）" : ""));
+            res.put("success", true);
+            res.put("trips", tripCount);
+            res.put("zips", zipCount);
+            res.put("kept", keptRunning);
+            res.put("message", "已清空 " + tripCount + " 趟行程"
+                    + (zipCount > 0 ? "、" + zipCount + " 个压缩包" : "")
+                    + (keptRunning ? "，正在记的这一趟没动" : ""));
+        } catch (Throwable t) {
+            try {
+                res.put("success", false);
+                res.put("message", "清空失败：" + t.getMessage());
+            } catch (Throwable ignored) {
+            }
+        }
+        return res.toString();
+    }
+
+    /**
+     * 删 Download 里的行程压缩包。prefix 非空只删这一趟的；prefix 为空删全部，
+     * 但跳过 keepPrefix 开头的（正在记那一趟的快照）和正在写的那个文件。
+     */
+    private static int deleteTripZips(String prefix, final String keepPrefix) {
+        int n = 0;
+        File dl = StorageOps.getAppDownloadDir();
+        File[] zs = dl == null ? null : dl.listFiles(new FilenameFilter() {
+            @Override
+            public boolean accept(File d, String name) {
+                if (!name.startsWith(ZIP_PREFIX) || !name.endsWith(".zip")) {
+                    return false;
+                }
+                if (zipping && name.equals(zipFileName)) {
+                    return false;
+                }
+                if (prefix != null) {
+                    return name.startsWith(prefix);
+                }
+                return keepPrefix == null || !name.startsWith(keepPrefix);
+            }
+        });
+        if (zs != null) {
+            for (File z : zs) {
+                if (z.delete()) {
+                    n++;
+                }
+            }
+        }
+        return n;
+    }
+
     /** 防止路径穿越：只允许行程根目录下的一级子目录名。 */
     private static File safeChild(File root, String name) {
         if (name == null || name.isEmpty() || name.contains("/") || name.contains("\\")

@@ -1817,6 +1817,10 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             return safeCall("{\"success\":false,\"message\":\"没删掉\"}", () -> TripLogRecorder.deleteTrip(dirName));
         }
         @JavascriptInterface
+        public String clearTripLogs() {
+            return safeCall("{\"success\":false,\"message\":\"没清掉\"}", () -> TripLogRecorder.clearAllTripLogs());
+        }
+        @JavascriptInterface
         public void cancelTripZip() {
             try {
                 TripLogRecorder.cancelZip();

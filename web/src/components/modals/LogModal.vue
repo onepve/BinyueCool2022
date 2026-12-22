@@ -75,6 +75,12 @@
           <span>记录行程日志</span>
         </button>
         <button
+          @click="askClearAll"
+          :disabled="loadingTrips || zip.active || up.phase === 'uploading' || clearing || !trips.length"
+          class="h-[52px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:text-rose-400 hover:border-rose-500 font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+          title="调试用：一次把所有行程清空，正在记的这一趟不清"
+        >一键清空</button>
+        <button
           @click="refreshTrips"
           :disabled="loadingTrips || zip.active || up.phase === 'uploading'"
           class="h-[52px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
@@ -662,6 +668,34 @@ function askDelete(t) {
         res = parse(bridge.call('deleteTripLog', t.name), { success: false, message: '没删掉' });
       } catch (e) {}
       showToast(res.success ? '✓ 已经删掉这一趟' : ('❌ ' + (res.message || '没删掉')));
+      refreshTrips();
+    }
+  });
+}
+
+/* 一键清空：调试时不用一条条删（正在记的这一趟后端会留着） */
+const clearing = ref(false);
+function askClearAll() {
+  if (clearing.value) return;
+  const rows = trips.value || [];
+  if (!rows.length) {
+    showToast('列表本来就是空的');
+    return;
+  }
+  openModal('confirm', {
+    title: '一键清空所有行程',
+    desc: `会把车机上这 ${rows.length} 条行程日志一起删掉，打包好的压缩包也一起删，删了找不回来。`,
+    tip: '正在记的这一趟不动。云端已经传过的那份不受影响，识别码还在的话能再下载。',
+    isDanger: true,
+    confirmText: '确认清空',
+    onConfirm: () => {
+      clearing.value = true;
+      let res = { success: false, message: '没清掉' };
+      try {
+        res = parse(bridge.call('clearTripLogs'), { success: false, message: '没清掉' });
+      } catch (e) {}
+      clearing.value = false;
+      showToast(res.success ? ('✓ ' + (res.message || '已经清空')) : ('❌ ' + (res.message || '没清掉')));
       refreshTrips();
     }
   });
