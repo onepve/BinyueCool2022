@@ -140,14 +140,23 @@
 
             <div class="flex items-center space-x-2 shrink-0 ml-3">
               <button
-                v-if="!t.zipped && !(t.zipExists && !t.running)"
+                v-if="!t.zipped"
+                @click="askZipAndUpload(t)"
+                :disabled="zip.active || up.phase === 'uploading'"
+                class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
+                :class="(zip.active || up.phase === 'uploading')
+                  ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
+                  : 'bg-car-accent border-transparent text-white cursor-pointer'"
+              >打包并上传</button>
+              <button
+                v-if="!t.zipped"
                 @click="askZip(t)"
                 :disabled="zip.active || up.phase === 'uploading'"
                 class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
                 :class="(zip.active || up.phase === 'uploading')
                   ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
                   : 'bg-car-item border-car-border text-car-accent cursor-pointer'"
-              >{{ t.running ? '打包当前' : '打包' }}</button>
+              >只打包</button>
               <button
                 v-if="hasZip(t)"
                 @click="askUpload(t)"
@@ -188,7 +197,7 @@
       <div v-if="zip.active" class="flex-1 flex flex-col items-center justify-center space-y-4">
         <div class="w-14 h-14 border-4 border-car-accent border-t-car-accent rounded-full animate-spin"></div>
         <div class="text-[19px] font-black text-car-text">正在打包这一趟…</div>
-        <div class="text-[14px] text-car-sub font-bold">{{ zip.msg || '抹去私人信息 → 压缩 → 写入 Download' }}</div>
+        <div class="text-[14px] text-car-sub font-bold">{{ zip.msg || (pendingAutoUpload ? '抹去私人信息 → 压缩 → 接着自动上传' : '抹去私人信息 → 压缩 → 写入 Download') }}</div>
         <div class="w-full max-w-[560px] h-4 bg-car-item border border-car-border rounded-full overflow-hidden p-0.5">
           <div class="h-full bg-car-accent rounded-full" :style="{ width: zip.percent + '%' }"></div>
         </div>
@@ -655,15 +664,24 @@ const zipTitle = computed(() => {
   return `${z.targetRunning ? '打包当前进度' : '打包完整行程'} · ${z.targetStart}`;
 });
 
+// 打包并上传：一次点完，打完自动接着上传，中途只给进度
+const pendingAutoUpload = ref(false);
+
+function askZipAndUpload(t) {
+  pendingAutoUpload.value = true;
+  askZip(t);
+}
+
 function askZip(t) {
   const running = !!t.running;
-  zip.value = { active: true, percent: 0, msg: '马上开始打包', targetName: t.name, targetStart: t.startTime || t.name, targetRunning: running, result: null };
+  zip.value = { active: true, percent: 0, msg: pendingAutoUpload.value ? '马上开始打包，打完自动上传' : '马上开始打包', targetName: t.name, targetStart: t.startTime || t.name, targetRunning: running, result: null };
   page.value = 'zip';
   try {
     bridge.call('zipTripLog', t.name);
   } catch (e) {
     zip.value.active = false;
     zip.value.result = { success: false, message: '打包没起来：' + e };
+    pendingAutoUpload.value = false;
   }
 }
 
@@ -681,17 +699,23 @@ window.onTripZipProgress = (percent, message) => {
 };
 
 window.onTripZipFinished = (res) => {
-  if (page.value !== 'zip') {
-    refreshTrips();
-    return;
-  }
+  const auto = pendingAutoUpload.value;
+  pendingAutoUpload.value = false;
   zip.value.active = false;
   zip.value.percent = res && res.success ? 100 : 0;
   zip.value.result = res || { success: false, message: '打包失败' };
   if (!(res && res.success)) {
+    if (page.value !== 'zip') page.value = 'zip';
     showToast('❌ ' + ((res && res.message) || '打包失败'), 'error');
+    refreshTrips();
+    return;
   }
   refreshTrips();
+  if (auto) {
+    // 打完直接进上传，不再问第二遍
+    startUpload({ path: zip.value.result.file, name: zip.value.result.fileName, sizeText: zip.value.result.sizeText || '' }, `${zip.value.targetStart} 这一趟`);
+    confirmUpload();
+  }
 };
 
 function openQr() {
