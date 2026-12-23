@@ -86,18 +86,19 @@ public class WebServer {
         final String logicalName;  // 传完后要改成的正式文件名
         final String requestedName; // 客户端首片报上来的原始文件名（后续分片改用 savedName）
         final File dir;
-        final long createdAt;
+        /** 最后一次有分片写成功的时刻；每收到一片就刷新，TTL 按「空闲多久」算而不是「建了多久」 */
+        volatile long lastActivityAt;
 
         UploadSession(File dir, File partFile, String logicalName, String requestedName) {
             this.dir = dir;
             this.partFile = partFile;
             this.logicalName = logicalName;
             this.requestedName = requestedName;
-            this.createdAt = System.currentTimeMillis();
+            this.lastActivityAt = System.currentTimeMillis();
         }
     }
 
-    /** 会话超时：超过该时长没有新分片，就判定上传已中止，清掉残留临时文件 */
+    /** 会话超时：超过该时长没有新分片（按最后一次收到分片算），就判定上传已中止，清掉残留临时文件 */
     private static final long UPLOAD_SESSION_TTL_MS = 10 * 60 * 1000L;
     /** 会话表硬上限，防止未鉴权端点把内存撑爆 */
     private static final int MAX_UPLOAD_SESSIONS = 64;
@@ -152,6 +153,21 @@ public class WebServer {
     private void attachCallback(WebServerCallback callback) {
         if (callback == null) return;
         this.callback = callback;
+    }
+
+    /**
+     * 界面销毁时解绑回调：只有当前挂着的正是这个宿主才置空，
+     * 避免旧界面的 onDestroy 误清掉新界面刚挂上的回调。
+     * 解绑后手机端推送会如实回「车机界面还没准备好」，不再打进已销毁的界面。
+     */
+    public static void detachCallback(WebServerCallback callback) {
+        if (callback == null) return;
+        synchronized (sSharedLock) {
+            WebServer s = sSharedInstance;
+            if (s != null && s.callback == callback) {
+                s.callback = null;
+            }
+        }
     }
 
     /** 当前共享实例；未启动时返回 null */
@@ -954,6 +970,9 @@ public class WebServer {
         }
 
         File finishedFile = null;
+        // 每片写成功就续期：大文件总耗时超过 TTL 也不会被自己的清理线程删掉，
+        // 只有真的长时间没有任何分片进来才算上传已中止。
+        session.lastActivityAt = System.currentTimeMillis();
         if (isLastChunk) {
             // 【2026-12-07 M5】只有收到最后一片才把 .part 改名成正式文件。
             // 之前任何时刻中断（3 次重试全失败、车主关页面、网络断），Download 里留下的都只是
@@ -972,14 +991,15 @@ public class WebServer {
                 Log.w(TAG, "快传提示横幅调用失败: " + t.getMessage());
             }
             final File uploaded = finishedFile;
-            mainHandler.post(new Runnable() {
-                @Override
-                public void run() {
-                    if (callback != null) {
-                        callback.onFileUploaded(uploaded);
+            final WebServerCallback uploadCb = callback;
+            if (uploadCb != null) {
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        uploadCb.onFileUploaded(uploaded);
                     }
-                }
-            });
+                });
+            }
         }
 
         // 响应体用 JSONObject 生成：文件名/文件夹名可能带引号、反斜杠，手拼 JSON 会直接坏掉
@@ -1083,15 +1103,19 @@ public class WebServer {
     private static void sweepExpiredUploadSessions() {
         long now = System.currentTimeMillis();
         java.util.Set<UploadSession> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<UploadSession, Boolean>());
-        java.util.Iterator<Map.Entry<String, UploadSession>> it = uploadSessions.entrySet().iterator();
-        while (it.hasNext()) {
-            UploadSession s = it.next().getValue();
+        java.util.List<UploadSession> expired = new java.util.ArrayList<>();
+        for (UploadSession s : uploadSessions.values()) {
             if (!seen.add(s)) continue;
-            if (now - s.createdAt > UPLOAD_SESSION_TTL_MS) {
-                it.remove();
-                if (s.partFile.exists() && !s.partFile.delete()) {
-                    Log.w(TAG, "【快传服务】上传残留临时文件删除失败: " + s.partFile.getName());
-                }
+            // 按最后一次收到分片的时刻判过期：上传总耗时再长，只要还在持续传就不会被删
+            if (now - s.lastActivityAt > UPLOAD_SESSION_TTL_MS) {
+                expired.add(s);
+            }
+        }
+        for (UploadSession s : expired) {
+            // 两个 key（原始名 / savedName）一起摘掉；只摘当前迭代到的那一个会留下半条会话
+            removeUploadSession(s);
+            if (s.partFile.exists() && !s.partFile.delete()) {
+                Log.w(TAG, "【快传服务】上传残留临时文件删除失败: " + s.partFile.getName());
             }
         }
     }

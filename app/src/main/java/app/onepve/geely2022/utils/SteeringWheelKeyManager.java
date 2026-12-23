@@ -115,6 +115,10 @@ public class SteeringWheelKeyManager {
     private final SharedPreferences prefs;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
+    // 方控状态表会被多线程同时读写：日志管道在读取线程，ECARX 广播与 HAL 通道在主线程。
+    // 所有「读旧值 → 判断 → 写回」的防抖/去重都必须在 debounceLock 里一步做完，
+    // 否则两路同时进来会各自读到旧值双双放行（重复切歌 / 重复触发）。
+    private final Object debounceLock = new Object();
     private final Map<Integer, Long> lastKeyTriggerTime = new HashMap<>();
     private static final long KEY_DEBOUNCE_MS = 260L; // 260ms 单键防抖（过滤多源并发日志与物理接触抖动）
 
@@ -384,17 +388,19 @@ public class SteeringWheelKeyManager {
 
         if (!wheelMasterCached) return;
         long now = System.currentTimeMillis();
-        Long lastTime = lastKeyTriggerTime.get(keyCode);
-        // 同一按键防抖窗口内，过滤硬件触点抖动与多源并发日志重复。
         // 【多源统一闸门 v1.8.32.10】方控现在三条来源同时常开（日志管道 / ECARX广播 / HAL兜底），
         // 同一个物理按下会被多条来源各报一次，到达时间差实测 10~40ms。
-        // 这里不需要额外改动：三条来源最终都汇到本方法，260ms 窗口天然把多源重复吃掉，
-        // 一次物理按下只会执行一次动作（这也是先前的既有行为，保持不变）。
-        if (lastTime != null && (now - lastTime) < KEY_DEBOUNCE_MS) {
-            // 同一按键防抖窗口内，过滤硬件触点抖动与多源并发日志重复
-            return;
+        // 但来源并不在同一线程：日志管道在读取线程、广播与 HAL 通道在主线程，
+        // 「读旧值 → 比较 → 写入」必须是一步原子操作，否则两路同时进来会各自读到旧值双双放行（重复切歌）。
+        // 锁内只做这一次判断，耗时动作全部留在锁外。
+        synchronized (debounceLock) {
+            Long lastTime = lastKeyTriggerTime.get(keyCode);
+            if (lastTime != null && (now - lastTime) < KEY_DEBOUNCE_MS) {
+                // 同一按键防抖窗口内，过滤硬件触点抖动与多源并发日志重复
+                return;
+            }
+            lastKeyTriggerTime.put(keyCode, now);
         }
-        lastKeyTriggerTime.put(keyCode, now);
 
         // 按键全交回原厂：本档不拦任何方向盘按键，全部放行
         if (!isWheelTakeover()) {
@@ -604,9 +610,11 @@ public class SteeringWheelKeyManager {
 
         final long now = System.currentTimeMillis();
         // 跨通道抖动抑制：上次补刀极近(150ms 内)视为重复事件直接吞掉
-        if (now - lastSkipFallbackAt[dir] < SKIP_DEDUP_MIN_MS) {
-            Log.i(TAG, "防连切去重: " + (isNext ? "NEXT" : "PREV") + " 触发过近，忽略本次");
-            return;
+        synchronized (debounceLock) {
+            if (now - lastSkipFallbackAt[dir] < SKIP_DEDUP_MIN_MS) {
+                Log.i(TAG, "防连切去重: " + (isNext ? "NEXT" : "PREV") + " 触发过近，忽略本次");
+                return;
+            }
         }
 
         Log.i(TAG, "防连切让位观察: 目标 " + targetPkg + " 自带媒体键接收器，先等待其自行切歌 (900ms)");
@@ -616,7 +624,9 @@ public class SteeringWheelKeyManager {
                 String afterSig = currentTrackSignature();
                 // 签名未变 = 播放器 900ms 内没有自行切歌(哑火) → 助手补刀执行
                 if (afterSig.equals(beforeSig) && !beforeSig.isEmpty()) {
-                    lastSkipFallbackAt[dir] = System.currentTimeMillis();
+                    synchronized (debounceLock) {
+                        lastSkipFallbackAt[dir] = System.currentTimeMillis();
+                    }
                     Log.i(TAG, "防连切补刀: 观察窗内曲目未变化，由助手接管切歌 (" + (isNext ? "NEXT" : "PREV") + ")");
                     sendMediaKeyEvent(keyCode, resolveCurrentAudioSource());
                 } else {
@@ -629,12 +639,18 @@ public class SteeringWheelKeyManager {
     private void executeAction(String action) {
         if (action == null || ACTION_DEFAULT.equals(action)) return;
         long now = System.currentTimeMillis();
-        Long last = lastActionTime.get(action);
-        if (last != null && (now - last) < ACTION_DEDUP_MS) {
+        boolean deduped;
+        synchronized (debounceLock) {
+            Long last = lastActionTime.get(action);
+            deduped = last != null && (now - last) < ACTION_DEDUP_MS;
+            if (!deduped) {
+                lastActionTime.put(action, now);
+            }
+        }
+        if (deduped) {
             AppLogger.i("方控按键", "动作 " + action + " " + ACTION_DEDUP_MS + "ms 内重复触发，已去重");
             return;
         }
-        lastActionTime.put(action, now);
         Log.i(TAG, "Executing wheel action: " + action);
         if (action.startsWith("app:")) {
             String pkg = action.substring(4).trim();

@@ -787,6 +787,11 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         try {
             mainHandler.removeCallbacksAndMessages(null);
         } catch (Exception ignored) {}
+        // 界面销毁时把快传服务的回调解绑：不解绑的话这个单例永久吊着整个 Activity + WebView 不回收，
+        // 手机端推来的动作/指令也会继续打进已经销毁的界面。解绑后手机端会收到「界面还没准备好」。
+        try {
+            WebServer.detachCallback(this);
+        } catch (Exception ignored) {}
         // v1.8.33.24: 快传服务已改为进程级常驻（VehicleAutomationService 开机拉起），
         // 退出界面不再关闭 8888 端口 —— 根除「助手退后台手机就连不上快传」的问题
     }
