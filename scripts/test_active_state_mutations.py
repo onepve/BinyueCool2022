@@ -54,8 +54,8 @@ MUTATIONS = [
     (
         "油品选择改回整圈",
         "web/src/views/FuelView.vue",
-        "bg-car-accent-light border-2 border-transparent",
-        "bg-car-accent-light border-car-accent",
+        "bg-car-accent-bg border-2 border-transparent",
+        "bg-car-accent-bg border-car-accent",
     ),
     (
         "油品四列卡改回整圈",
