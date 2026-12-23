@@ -543,16 +543,20 @@ const ignited = ref(false);
 const toggling = ref(false);
 const freeText = ref('');
 
-/** 两列按「左列一竖排 1~5、右列 6~10」排（列优先）：竖着扫一列就是时间从新到旧，不跳号。 */
+/** 两列按「左列一竖排 1~5、右列 6~10」排（列优先）：竖着扫一列就是时间从新到旧，不跳号。
+ *  先填满左列 5 个再排右列；趟数不足 5 时全部留在左列，右边空着——
+ *  以前按「对半分」切（half=ceil(n/2)），7 趟会变成左 4 右 3，左列还没排到底右边就起来了。 */
+const TRIPS_PER_COLUMN = 5;
 const gridTrips = computed(() => {
   const list = trips.value || [];
-  const half = Math.ceil(list.length / 2);
-  const left = list.slice(0, half);
-  const right = list.slice(half);
+  const leftCount = Math.min(TRIPS_PER_COLUMN, list.length);
+  const left = list.slice(0, leftCount);
+  const right = list.slice(leftCount);
   const out = [];
-  for (let i = 0; i < half; i++) {
+  const rows = Math.max(left.length, right.length);
+  for (let i = 0; i < rows; i++) {
     if (left[i]) out.push({ t: left[i], no: i + 1 });
-    if (right[i]) out.push({ t: right[i], no: half + i + 1 });
+    if (right[i]) out.push({ t: right[i], no: leftCount + i + 1 });
   }
   return out;
 });
