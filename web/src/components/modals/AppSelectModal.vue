@@ -87,7 +87,7 @@
           <div class="flex items-center space-x-2 shrink-0">
             <button
  class="h-[50px] px-5 rounded-xl font-black text-[15px] shadow-sm shrink-0 flex items-center justify-center cursor-pointer"
-              :class="isCurrentSelected(app.pkg) ? 'bg-car-accent text-car-card shadow-md' : 'bg-car-card border border-car-border text-car-text hover:border-car-accent'"
+              :class="isCurrentSelected(app.pkg) ? 'bg-car-solid text-white shadow-md' : 'bg-car-card border border-car-border text-car-text hover:border-car-accent'"
             >
               <template v-if="isMusicPicker">{{ isCurrentSelected(app.pkg) ? '已加入' : '加入' }}</template>
               <template v-else>{{ isCurrentSelected(app.pkg) ? '当前选定' : '选定应用' }}</template>
@@ -103,7 +103,7 @@
       </div>
       <button
         @click="closeModal('appSelect')"
-        class="h-[50px] px-6 rounded-xl bg-car-accent text-car-card font-black text-[15px] shadow-sm cursor-pointer whitespace-nowrap"
+        class="h-[50px] px-6 rounded-xl bg-car-solid text-white font-black text-[15px] shadow-sm cursor-pointer whitespace-nowrap"
       >完成</button>
     </template>
   </ModalWrapper>

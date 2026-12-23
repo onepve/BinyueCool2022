@@ -291,7 +291,7 @@ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-
                 @contextmenu.prevent
  class="h-[52px] px-5 rounded-xl border cursor-pointer flex items-center justify-center font-black text-[15px] select-none shadow-sm"
                 :class="(activeYear === yItem.year || (activeYear === '' && yItem.year === currentYear)) 
-                  ? 'bg-car-accent-light border-2 border-transparent text-car-accent' 
+                  ? 'bg-car-accent-bg border-2 border-transparent text-car-accent' 
                   : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
               >
                 {{ yItem.label }}
@@ -392,7 +392,7 @@ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-
                 @touchcancel="cancelLongPress"
                 @contextmenu.prevent
  class="h-[64px] px-4 rounded-xl border cursor-pointer flex items-center space-x-3 shadow-sm select-none"
-                :class="selectedMonth === '' ? 'bg-car-accent-light border-2 border-transparent text-car-accent' : 'bg-car-item border-car-border text-car-text hover:border-car-border-light'"
+                :class="selectedMonth === '' ? 'bg-car-accent-bg border-2 border-transparent text-car-accent' : 'bg-car-item border-car-border text-car-text hover:border-car-border-light'"
               >
                 <div class="flex flex-col text-left">
                   <span class="text-[15px] font-black leading-tight whitespace-nowrap">全部汇总</span>
@@ -421,7 +421,7 @@ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-
                 @touchcancel="cancelLongPress"
                 @contextmenu.prevent
  class="h-[64px] px-4 rounded-xl border cursor-pointer flex items-center space-x-3 shadow-sm select-none"
-                :class="selectedMonth === m.month ? 'bg-car-accent-light border-2 border-transparent text-car-accent' : 'bg-car-item border-car-border text-car-text hover:border-car-border-light'"
+                :class="selectedMonth === m.month ? 'bg-car-accent-bg border-2 border-transparent text-car-accent' : 'bg-car-item border-car-border text-car-text hover:border-car-border-light'"
                 :title="'单击筛选 · 双击管理/校准 · 长按清空【' + m.month + '】'"
               >
                 <div class="flex flex-col text-left">

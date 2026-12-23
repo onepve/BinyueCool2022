@@ -95,8 +95,8 @@
         class="flex-1 min-h-0 overflow-y-auto rounded-2xl p-5 font-mono text-[14.5px] font-semibold leading-[1.75] select-text whitespace-pre-wrap shadow-inner"
         :class="[
           store.isNight
-            ? 'bg-car-card border-2 border-car-border text-car-text'
-            : 'bg-car-item border-2 border-car-border text-car-text shadow-sm'
+            ? 'bg-car-card border-2 border-car-border text-car-log'
+            : 'bg-car-item border-2 border-car-border text-car-log shadow-sm'
         ]"
       >{{ logContent || '暂无日志记录...' }}</pre>
 
@@ -155,7 +155,7 @@
                   class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
                   :class="(zip.active || up.phase === 'uploading')
                     ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
-                    : 'bg-car-accent border-transparent text-white cursor-pointer'"
+                    : 'bg-car-solid border-transparent text-white cursor-pointer'"
                 >打包并上传</button>
                 <button
                   v-if="!row.t.zipped"
@@ -247,7 +247,7 @@
           >先放车机里</button>
           <button
             @click="uploadZipResult"
-            class="h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg whitespace-nowrap"
+            class="h-[54px] px-8 rounded-2xl bg-car-solid hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg whitespace-nowrap"
           >立即上传到云端</button>
         </div>
       </div>
@@ -259,7 +259,7 @@
         <div class="text-[14px] text-rose-400 font-bold max-w-[560px] text-center">{{ (zip.result && zip.result.message) || '打包失败，原始日志还在，可以再试一次' }}</div>
         <button
           @click="backToList"
-          class="h-[54px] px-8 rounded-2xl bg-car-accent text-white font-black text-[16px] cursor-pointer whitespace-nowrap"
+          class="h-[54px] px-8 rounded-2xl bg-car-solid text-white font-black text-[16px] cursor-pointer whitespace-nowrap"
         >返回行程列表</button>
       </div>
     </div>
@@ -289,7 +289,7 @@
         <div class="flex items-center space-x-4 pt-2">
           <button
             @click="confirmUpload"
-            class="h-[54px] px-8 rounded-2xl bg-car-accent hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg whitespace-nowrap"
+            class="h-[54px] px-8 rounded-2xl bg-car-solid hover:opacity-90 text-white font-black text-[16.5px] cursor-pointer shadow-lg whitespace-nowrap"
           >立即上传到云端</button>
           <button
             @click="backToList"
@@ -328,7 +328,7 @@
           >关闭</button>
           <button
             @click="retryUpload"
-            class="h-[54px] px-8 rounded-2xl bg-car-accent text-white font-black text-[16px] cursor-pointer whitespace-nowrap"
+            class="h-[54px] px-8 rounded-2xl bg-car-solid text-white font-black text-[16px] cursor-pointer whitespace-nowrap"
           >重试上传</button>
         </div>
       </div>
@@ -390,7 +390,7 @@
       <div class="shrink-0 flex items-center justify-end">
         <button
           @click="closeSuccess"
-          class="h-[54px] px-10 rounded-2xl bg-car-accent text-white font-black text-[16.5px] cursor-pointer hover:opacity-90 shadow-md whitespace-nowrap"
+          class="h-[54px] px-10 rounded-2xl bg-car-solid text-white font-black text-[16.5px] cursor-pointer hover:opacity-90 shadow-md whitespace-nowrap"
         >{{ page === 'upload' ? `我已知晓并关闭（${closeCountdown}s 后自动关闭）` : '我已知晓并关闭' }}</button>
       </div>
     </div>

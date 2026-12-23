@@ -26,6 +26,7 @@ export default {
         'car-sub': 'var(--text-sub)',
         'car-accent': 'var(--accent-gold)',
         'car-solid': 'var(--accent-solid)',
+        'car-log': 'var(--text-log)',
         'car-accent-bg': 'var(--accent-gold-bg)',
         'car-accent-text': 'var(--accent-gold-text)',
         'car-accent-sub': 'var(--accent-gold-sub)',

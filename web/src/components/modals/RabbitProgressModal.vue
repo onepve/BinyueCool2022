@@ -66,7 +66,7 @@
 
           <button
             @click="confirmNaming"
- class="w-full min-h-[52px] mt-2 rounded-xl bg-car-accent text-white font-black text-[16px] cursor-pointer hover:opacity-90"
+ class="w-full min-h-[52px] mt-2 rounded-xl bg-car-solid text-white font-black text-[16px] cursor-pointer hover:opacity-90"
           >确认，开始打包</button>
         </div>
       </template>
@@ -124,7 +124,7 @@
           <button
             v-if="!store.rabbitProgress.themeCenterLaunched"
             @click="launchThemeCenter"
- class="w-full min-h-[56px] mt-2 rounded-xl bg-car-accent text-white font-black text-[17px] cursor-pointer hover:opacity-90"
+ class="w-full min-h-[56px] mt-2 rounded-xl bg-car-solid text-white font-black text-[17px] cursor-pointer hover:opacity-90"
           >我准备好了，前往主题中心</button>
           <div v-else class="text-[13px] text-car-sub font-bold text-center py-2">主题中心已打开，请按上方步骤操作</div>
         </div>
@@ -155,7 +155,7 @@
             >取消</button>
             <button
               @click="confirmOverwrite"
- class="flex-1 min-h-[50px] rounded-xl bg-yellow-500 text-white font-black text-[15px] cursor-pointer hover:opacity-90"
+ class="flex-1 min-h-[50px] rounded-xl bg-amber-700 text-white font-black text-[15px] cursor-pointer hover:opacity-90"
             >覆盖</button>
           </div>
         </div>
