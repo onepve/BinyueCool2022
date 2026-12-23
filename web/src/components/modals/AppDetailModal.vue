@@ -29,7 +29,7 @@
       <!-- 详细特性说明卡片 -->
       <div class="bg-car-item border border-car-border rounded-2xl p-5 flex flex-col space-y-2">
         <span class="text-[18px] font-black text-car-text">功能特性与适配说明</span>
-        <div class="text-[16.5px] text-car-sub font-semibold leading-relaxed" v-html="app.description || app.desc"></div>
+        <div class="text-[16.5px] text-car-sub font-semibold leading-relaxed" v-html="safeHtml(app.description || app.desc)"></div>
       </div>
 
       <!-- 动态全宽下载进度条 (下载中/暂停/完成动态展开) -->
@@ -149,6 +149,7 @@ import { computed } from 'vue';
 import ModalWrapper from './ModalWrapper.vue';
 import StatusDot from '../StatusDot.vue';
 import { store, bridge, closeModal, showToast } from '../../store';
+import { safeHtml } from '../../utils/safeHtml';
 
 const app = computed(() => store.modals.appDetail);
 const currentTask = computed(() => {

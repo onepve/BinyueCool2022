@@ -80,6 +80,9 @@ jobs:
       - name: Voice Idle Sync Gate (语音升级检测必须在空闲时做 · 禁抢首次播报资源)
         run: python3 scripts/check_voice_idle_sync.py
 
+      - name: Security Contracts Gate (8888 只绑局域网 · 禁跨域 · 外源描述禁裸 v-html · 桥只给随包页)
+        run: python3 scripts/check_security_contracts.py
+
       - name: Inject Tag Version & VersionCode (Tag-Driven · 仅正式版)
         if: startsWith(github.ref, 'refs/tags/')
         run: |
