@@ -951,6 +951,9 @@ regression_scripts = [
     # 玻璃材质与配色真源：防「卡片退回实色塑料贴片」「光效层被删」「老内核 blur 溢出」
     "check_glass_material_gate.py",
     "test_glass_gate_mutations.py",
+    # 颜色类门禁：防「夜间高亮按钮刺眼」「实时日志刺白」「颜色类名写错不生效」
+    "check_color_token_contract.py",
+    "test_color_gate_mutations.py",
 ]
 for regression_script in regression_scripts:
     try:

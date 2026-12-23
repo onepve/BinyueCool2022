@@ -280,7 +280,7 @@
             type="button"
             @click="emit('save')"
             :disabled="saving"
-            class="flex-[2] min-h-[72px] rounded-2xl border-2 border-car-accent bg-car-accent-bg text-car-accent hover:border-car-accent-light text-[20px] font-black cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            class="flex-[2] min-h-[72px] rounded-2xl border-2 border-car-accent bg-car-accent-bg text-car-accent hover:border-car-accent text-[20px] font-black cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >保存入账</button>
         </div>
       </div>
@@ -442,7 +442,7 @@
         <button
           type="button"
           @click="page = 'more'"
-          class="flex-[2] min-h-[72px] rounded-2xl border-2 border-car-accent bg-car-accent-bg text-car-accent hover:border-car-accent-light text-[20px] font-black cursor-pointer"
+          class="flex-[2] min-h-[72px] rounded-2xl border-2 border-car-accent bg-car-accent-bg text-car-accent hover:border-car-accent text-[20px] font-black cursor-pointer"
         >完成，返回</button>
       </div>
     </div>

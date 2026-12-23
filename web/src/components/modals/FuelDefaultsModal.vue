@@ -11,7 +11,7 @@
       <button
         type="button"
         @click="onExport"
-        class="min-h-[56px] px-4 rounded-xl border-2 border-car-accent bg-car-item text-car-accent hover:border-car-accent-light text-[16px] font-black cursor-pointer whitespace-nowrap"
+        class="min-h-[56px] px-4 rounded-xl border-2 border-car-accent bg-car-item text-car-accent hover:border-car-accent text-[16px] font-black cursor-pointer whitespace-nowrap"
       >手动备份</button>
       <button
         type="button"
@@ -191,7 +191,7 @@
           <button
             type="button"
             @click="page = 'main'"
-            class="h-[50px] px-4 rounded-lg border-2 border-car-accent bg-car-item hover:border-car-accent-light text-[15px] font-black text-car-accent cursor-pointer select-none"
+            class="h-[50px] px-4 rounded-lg border-2 border-car-accent bg-car-item hover:border-car-accent text-[15px] font-black text-car-accent cursor-pointer select-none"
           >完成，返回</button>
         </div>
       </div>

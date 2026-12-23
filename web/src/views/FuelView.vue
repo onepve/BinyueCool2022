@@ -500,7 +500,7 @@ class="min-h-[60px] px-5 rounded-xl border-2 border-car-border bg-car-item text-
                 <div v-if="(rec.note && String(rec.note).trim()) || rec.needs_review" class="flex-1 flex flex-wrap items-center min-w-0 pl-1">
                   <span
                     v-if="rec.needs_review"
-                    class="text-[12.5px] mr-2 text-car-warn font-bold whitespace-nowrap"
+                    class="text-[12.5px] mr-2 text-[var(--status-warn-fg)] font-bold whitespace-nowrap"
                   >
                     待核对
                   </span>

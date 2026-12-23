@@ -29,7 +29,7 @@
             type="button"
             @click="emit('save-edit')"
             :disabled="saving"
-            class="min-h-[56px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent hover:border-car-accent-light text-[17px] font-black cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+            class="min-h-[56px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent hover:border-car-accent text-[17px] font-black cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
           >保存入账</button>
         </template>
         <button
@@ -85,7 +85,7 @@
             type="button"
             @click="emit('save-new')"
             :disabled="saving"
-            class="min-h-[56px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent hover:border-car-accent-light text-[17px] font-black cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+            class="min-h-[56px] px-6 rounded-xl border-2 border-car-accent bg-car-accent-bg text-car-accent hover:border-car-accent text-[17px] font-black cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
           >保存入账</button>
         </template>
       </template>

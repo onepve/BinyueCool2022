@@ -312,7 +312,7 @@ export const THEMES = {
       '--text-sub': '#166534',
       '--accent-gold': '#10b981',
 
-      '--accent-solid': '#059669',
+      '--accent-solid': '#047857',
       '--accent-gold-bg': 'rgba(16,185,129,.14)',
       '--accent-gold-text': '#047857',
       '--accent-gold-sub': '#34d399',
