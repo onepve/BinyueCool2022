@@ -46,6 +46,7 @@ import app.onepve.geely2022.utils.AppLogger;
 import app.onepve.geely2022.utils.DoorStateManager;
 import app.onepve.geely2022.utils.DriveModeManager;
 import app.onepve.geely2022.utils.EasMediaBridge;
+import app.onepve.geely2022.utils.ForegroundAppDetector;
 import app.onepve.geely2022.utils.FuelManager;
 import app.onepve.geely2022.utils.OilPriceHelper;
 import app.onepve.geely2022.utils.GearStateMachine;
@@ -1052,7 +1053,7 @@ public class VehicleAutomationService extends Service {
             public void run() {
                 while (isRunning) {
                     try {
-                        // 核心日志通道: 
+                        // 核心日志通道:
                         // 1. VehicleDataBuilder (CAN 信号)
                         // 2. SerialControl_v2_0 & VehicleEmulator_v2_0 (MCU 物理串口报文 91 02 01)
                         // 3. ECARX@ECP & MCULog (MCU 物理挡位 GearPosition 与门控 FL_DOOR_STS)
