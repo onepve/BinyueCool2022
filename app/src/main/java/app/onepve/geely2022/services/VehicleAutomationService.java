@@ -11,7 +11,6 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.media.AudioManager;
-import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
@@ -43,12 +42,10 @@ import org.json.JSONObject;
 import app.onepve.geely2022.R;
 import app.onepve.geely2022.hal.IVehiclePlatform;
 import app.onepve.geely2022.hal.VehiclePlatformFactory;
-import app.onepve.geely2022.utils.AdbClient;
 import app.onepve.geely2022.utils.AppLogger;
 import app.onepve.geely2022.utils.DoorStateManager;
 import app.onepve.geely2022.utils.DriveModeManager;
 import app.onepve.geely2022.utils.EasMediaBridge;
-import app.onepve.geely2022.utils.ForegroundAppDetector;
 import app.onepve.geely2022.utils.FuelManager;
 import app.onepve.geely2022.utils.OilPriceHelper;
 import app.onepve.geely2022.utils.GearStateMachine;
@@ -120,9 +117,7 @@ public class VehicleAutomationService extends Service {
     // 【2026-12-07】钥匙档位真源留证：MSG_EVENT_CARKEY----iNewCanKey=N 的原始值。
     // 0=OFF 1=ACC 2=ON 4=点火过渡（踩刹车启动瞬间）。原始值原样记录，不做任何映射压缩，
     // 车主逐档按电源键的每一次变化都能在日志里看到。
-    // lastKeyRawFull 保留同名以兼容既有消费方，语义与 lastKeyRawByte 相同。
     public volatile int lastKeyRawByte = -1;
-    public volatile int lastKeyRawFull = -1;
     private int lastKeyState = -1;
     // 【2026-12-07】发动机真源：engineState 原始值（0=停转 1=启动中 3=运转 255=熄火瞬间）
     // 与归一化状态（3=运转 0=停转）。仅 MSG_EVENT_ENGINE 报文写入。
@@ -170,63 +165,8 @@ public class VehicleAutomationService extends Service {
     // 同一原始值在本次开机内只留痕一次；以后若出现没见过的原始值仍会照常记一条，留痕能力不丢。
     private static final java.util.BitSet gearHighNibbleLogged = new java.util.BitSet(256);
 
-    // ═══ Logcat 通道稳定性治理 (v1.8.32-beta.3) ═══
-    // 历史故障：-b all 让 logcat 子进程约 20ms 就退出，外层 while 每 2 秒无脑重建，
-    // 25 分钟重建 219 次、guard.log 刷屏、方控/车门/挡位信号全断（方控只能靠原厂广播兜底）。
-    // 【v1.8.33 修正】退避表封顶。
-    // 历史病根：旧表 {2,5,15,30,60} 秒，断得越多等得越久。
-    //   而这些等待期间是「完全没有 logcat 通道」的真空期 —— 挡位、车门、尾门报文全在丢。
-    //   车主实测感受：「以前最多等 8~10 秒，现在要 10、20、30 秒甚至更长」，正是这张表在作怪。
-    //   实测：第 3 次断要空等 15 秒 + 重连抽干期 4 秒 ≈ 19 秒没有挡位信号。
-    // 现在改为 {2,2,3,4,5}：最坏只空等 5 秒（+ 抽干 0.8 秒 ≈ 5.8 秒），不再翻倍。
-    //   代价：万一车机 logd 彻底不可用，重连会稍频繁一些。但每次重连本身就是几十毫秒的事，
-    //   比「静默 60 秒收不到挡位」的代价小得多。
-    private static final long[] LOGCAT_BACKOFF_MS = {2000L, 2000L, 3000L, 4000L, 5000L};
-    /** 临时性断流（EOF / 被杀 / logd 重载）后的重连间隔：压倒 0.3 秒，不留听不见方控的空窗 */
-    private static final long LOGCAT_RECONNECT_MS = 300L;
-    // 【开机洪峰铁律 v1.8.33.14】开机前 90 秒内 logd 还在灌开机日志，此时建流极易
-    // 报 read: unexpected EOF 被打断。932336 实测：21:06:49 建 #1 → 断 → 21:07:03 建 #2
-    // → 断 → 21:07:06 建 #3 → 21:07:15 才抽干完成，整整 26 秒没有实时挡位报文。
-    // 车主 21:07:10 已经在换挡，报文全部落在「建立中/抽干中」窗口被丢，表现为
-    // 「换了好几圈才有一次声音」。
-    // 对策：开机初期把退避压到 400ms 抢回通道（logd 一旦就绪立刻接上），
-    // 并允许跳过历史抽干（开机期历史行本来就无意义），建流即实时。
-    private static final long BOOT_STORM_WINDOW_MS = 90_000L;   // 开机后 90 秒内算洪峰期
-    private static final long BOOT_STORM_BACKOFF_MS = 400L;     // 洪峰期退避压到 0.4 秒
-    // 【v1.8.33 修正】假死看门狗从 5 分钟收到 20 秒。
-    // 5 分钟太长：通道悄悄死掉后，要 5 分钟才发现，这 5 分钟里挡位/车门全丢，
-    //   车主感受就是「怎么按都没反应，过好久才突然好了」。
-    // 20 秒足够区分「车真安静」与「通道死了」—— 车机常驻进程每秒都在写日志，20 秒一行都没有必然异常。
-    private static final long LOGCAT_SILENCE_WATCHDOG_MS = 20000L;
-    private volatile long logcatLastLineAtMs = 0L;
-    // 【断线续接 v1.8.33.22】上一次真正交给解析线程的那一行报文自带时间戳与接收时刻。
-    // 老内核（1.8.7~1.8.28）从头一路读到底，断流了就重开继续读，断连空档里的换挡/开门报文
-    // 只是晚一点到，绝不会凭空消失。v1.8.33 加了「以当前时刻为栅栏」之后，每次重连都把
-    // 断连那几百毫秒里发生的报文当成历史整段丢掉 —— 535940 实测 25 秒内断 9 次，
-    // 车主恰好在这几个空档里挂挡，就是「拨了没声音」。所以重连时若上次处理位置还新鲜，
-    // 就从那里续读，把空档补回来。
-    // 【断点续投 v1.8.33.22】-T 续投锚点：格式 "MM-dd HH:mm:ss.SSS"。
-    // 建流时用它，logcat 只投递该时刻之后的行 —— 既补齐断连空档，又不重读整个缓冲区。
-    private volatile String logcatResumeAny = null;
-    private volatile long logcatResumeAtMs = 0L;        // 上次处理的时刻（elapsedRealtime）
-    private static final long LOGCAT_RESUME_MAX_AGE_MS = 10000L; // 超过 10 秒就不再补，避免翻旧账
-    private volatile boolean logcatEverEstablished = false;   // 就绪提示全程只打一次，杜绝刷屏
-    private volatile boolean logcatDrainReported = false;     // 抽干提示全程只打一次
-    private volatile boolean logcatWatchdogStarted = false;
-    private int logcatConsecutiveFailures = 0;                // 连续失败次数（退避阶梯 + 取证）
-    private volatile boolean logcatTailSeekDisabled = false;  // 老系统不认 -T 参数时永久降级，不再反复试错
-    private volatile boolean logcatMainOnly = false;          // 断过一次即锁定单 -b main（最稳档，v1.8.34）
-    // 【-b all 自愈 v1.8.33.19】个别车型 security/stats 缓冲对第三方不可读，
-    // -b all 会立刻 "Unable to open log device" 退出。判定：用 all 建流后 3 秒内 EOF 且一行没读到。
-    // 命中即永久降级单 -b main -T 1，本次开机周期内不再试 all —— 只白试 3 秒，不会刷屏重建。
-    private volatile boolean logcatAllDisabled = false;
-
-    // 通道健康快照（随诊断包 summary.json 一并带回，车主只需发一个包就能判断通道是否稳）
-    private static volatile int sLogcatBuildCount = 0;         // 通道建立次数（全程累计）
-    private static volatile int sLogcatFailCount = 0;          // 通道异常断开次数（全程累计）
-    private static volatile int sLogcatFallbackCount = 0;      // 方控兜底通道接管次数
-    private static volatile String sLogcatLastExit = "";       // 最近一次断开退出码与 stderr 摘要
-    private static volatile String sLogcatBuf = "";            // 当前订阅的缓冲区组合
+    // Logcat 通道：外层 while 每 2 秒重连一次；首轮历史缓冲用「开流瞬间时间」做栅栏抽干，
+    // 栅栏之前的行只进环形缓冲与行程日志、不参与实时解析（详见 startLogcatReader）。
     private static final int RAW_RING_CAPACITY = 100000;       // 约 25~30MB，覆盖 2~3 分钟（够一次完整开关门操作）
     private static final java.util.concurrent.atomic.AtomicReferenceArray<String> RAW_RING =
             new java.util.concurrent.atomic.AtomicReferenceArray<>(RAW_RING_CAPACITY);
@@ -246,97 +186,7 @@ public class VehicleAutomationService extends Service {
         RAW_RING.set((int) (seq % RAW_RING_CAPACITY), line);
     }
 
-    /**
-     * 把环形缓冲流式写进文件（绝不拼成一个巨型 String，避免内存翻倍 OOM）。
-     * @return 实际写入行数
-     */
-    public static int dumpRawRingToFile(java.io.File dest) {
-        long head = RAW_RING_SEQ.get();
-        int n = (int) Math.min(head, RAW_RING_CAPACITY);
-        long start = head - n;
-        int wrote = 0;
-        java.io.BufferedWriter w = null;
-        try {
-            w = new java.io.BufferedWriter(new java.io.OutputStreamWriter(
-                    new java.io.FileOutputStream(dest), "UTF-8"), 1 << 16);
-            StringBuilder chunk = new StringBuilder(1 << 16);
-            for (long i = start; i < head; i++) {
-                String v = RAW_RING.get((int) (i % RAW_RING_CAPACITY));
-                if (v == null) continue;
-                chunk.append(v).append('\n');
-                wrote++;
-                if (chunk.length() >= (1 << 16)) {
-                    w.write(chunk.toString());
-                    chunk.setLength(0);
-                }
-            }
-            if (chunk.length() > 0) w.write(chunk.toString());
-        } catch (Throwable ignored) {
-        } finally {
-            if (w != null) { try { w.close(); } catch (Throwable ignored) {} }
-        }
-        return wrote;
-    }
 
-    /** 环形缓冲已攒了多少行（供抓包时判断够不够用）。 */
-    public static int rawRingSize() {
-        return (int) Math.min(RAW_RING_SEQ.get(), RAW_RING_CAPACITY);
-    }
-
-    /**
-     * 抓日志前的兜底准备（v1.8.36 起缓冲常开，这里通常什么都不用做）。
-     *
-     * 为什么历史上一度要「补建」：v1.8.33 为了省 CPU 把缓冲改成默认关闭、
-     * 抓包时才临时打开，于是打开之前发生的事只能靠 `logcat -d` 补一段进来。
-     * 但那次改动同时漏掉了读线程里的抄录调用，缓冲永远是空的，
-     * 结果「先补历史再打开」只剩补历史那几秒 —— 正是抓包只能拿到开机片段的成因。
-     *
-     * 现在缓冲常开、读线程逐行抄录，环形缓冲本身就是最近 2~3 分钟的连续历史，
-     * 不再需要也不应该再从 logcat 追补（追补会把旧行追加到新行之后，顺序会乱）。
-     * 保留本方法只为兼容既有调用点，无副作用。
-     */
-    public static void enableRawRingAndBackfill() {
-        rawRingEnabled = true;
-    }
-
-
-
-    /** 供诊断包摘要读取：Logcat 通道健康快照 */
-    public static String getLogcatHealthSnapshot() {
-        return "建立=" + sLogcatBuildCount + " 断开=" + sLogcatFailCount
-                + " 方控兜底=" + sLogcatFallbackCount + " 订阅=" + sLogcatBuf
-                + " 末次断因=" + sLogcatLastExit;
-    }
-
-    /**
-     * 【HAL 三通道体检 v1.8.33.20】写给 summary.json 的一行。
-     *
-     * 历史坑（443825）：诊断包里只知道「HAL 没生效」，但说不清是哪条通道、
-     * 为什么失败、失败在反射的哪一步 —— 只能靠人翻 all.log 里几千行去猜。
-     * 现在三条 HAL 通道（CarService 连接 / 方控按键 / 车门兜底）的状态、
-     * 失败原因代号、收到回调次数，全部压进这一行，发包即可判读。
-     */
-    public String getHalHealthSnapshot() {
-        StringBuilder sb = new StringBuilder();
-        try {
-            sb.append("CarService=")
-              .append(app.onepve.geely2022.hal.AndroidCarClient.getInstance().getConnectStage());
-        } catch (Throwable t) {
-            sb.append("CarService=读取异常");
-        }
-        try {
-            if (wheelHalPermanentlyUnavailable) {
-                sb.append(" | 方控：永久不可用（本车ROM无此API，已停止重试）");
-            } else if (wheelHalChannel != null) {
-                sb.append(" | 方控：").append(wheelHalChannel.getHealthSummary());
-            } else {
-                sb.append(" | 方控：未尝试注册");
-            }
-        } catch (Throwable t) {
-            sb.append(" | 方控：读取异常");
-        }
-        return sb.toString();
-    }
 
     private VehicleVoicePlayer voicePlayer;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -344,13 +194,10 @@ public class VehicleAutomationService extends Service {
     private BroadcastReceiver powerReceiver;
     private BroadcastReceiver ecarxKeyReceiver;
 
-    // ═══ 方控独立兜底通道 (v1.8.32-beta.3) ═══
-    // 历史故障：方控切歌时好时坏，根因是唯一的按键来源 logcat 通道被反复切断。
-    // 现在把 HW_KEY_INPUT 车规属性通道（米小江同款，免 logcat 子进程）从「只在学习界面临时开」
-    // 升级为「随 logcat 健康度自动接管的兜底通道」：
-    //   - logcat 健康时：完全不注册，零重复触发风险，基准链路一字不改；
-    //   - logcat 连续失败时：自动注册 CarProperty 回调接管方控，按键立即恢复；
-    //   - logcat 恢复稳定后：自动注销，回到唯一来源，杜绝双通道并发误触发。
+    // ═══ 方控 HAL 兜底通道（常开）═══
+    // 历史故障：方控切歌时好时坏，根因是 logcat 按键通道被反复切断。
+    // HW_KEY_INPUT 车规属性通道（米小江同款，免 logcat 子进程）在服务启动时即注册、随服务销毁注销；
+    // 三条按键来源最终都汇到 SteeringWheelKeyManager 的 260ms 同键码防抖去重，不会重复执行。
     private app.onepve.geely2022.hal.HwKeyInputChannel wheelHalChannel;
     private volatile boolean wheelHalFallbackActive = false;
     /**
@@ -391,7 +238,6 @@ public class VehicleAutomationService extends Service {
     // 用它保证快照与行程重置只在「刚挂入 P 挡」那一帧执行一次。
     private volatile boolean isParkedResetDone = false;
     // 服务启动时刻（SystemClock.elapsedRealtime 基准，用于车门帧静默判定不被系统改时间干扰）
-    private long serviceStartElapsedMs = 0L;
 
     // 转向灯联动 360 状态
     private boolean enableTurnSignal360 = false;
@@ -404,36 +250,8 @@ public class VehicleAutomationService extends Service {
         return svc != null && svc.isEngineRunning();
     }
 
-    /** 桥接辅助: 停稳 P 挡 + 新鲜零车速判定 (手动实测门槛) */
-    public static boolean isParkedStillForBridge() {
-        VehicleAutomationService svc = instance;
-        if (svc == null) return false;
-        return svc.gearStateMachine != null && svc.gearStateMachine.getGear() == 5
-                && VehicleAutomationService.currentSpeedKmH == 0;
-    }
-
     public static VehicleAutomationService getInstance() {
         return instance;
-    }
-
-    /**
-     * 静态入口：供 LogArchive 写 summary.json 时直接取 HAL 三通道体检行，
-     * 不用先拿 Service 实例（服务没起来时也不该崩，返回「未运行」即可）。
-     */
-    public static String getHalHealthSnapshotStatic() {
-        VehicleAutomationService s = instance;
-        if (s == null) {
-            return "助手服务未运行（HAL 通道未初始化）";
-        }
-        return s.getHalHealthSnapshot();
-    }
-
-    public DoorStateManager getDoorStateManager() {
-        return this.doorStateManager;
-    }
-
-    public TrunkStateManager getTrunkStateManager() {
-        return this.trunkStateManager;
     }
 
     private static volatile VehicleAutomationService instance;
@@ -702,7 +520,6 @@ public class VehicleAutomationService extends Service {
                             + " | 本行由服务自身写入，说明进程确实被拉起了");
         } catch (Throwable ignored) {}
         serviceBootTimestampMs = System.currentTimeMillis();
-        serviceStartElapsedMs = android.os.SystemClock.elapsedRealtime();
         isRunning = true;
         instance = this;
         voicePlayer = VehicleVoicePlayer.getInstance(this);
@@ -916,6 +733,7 @@ public class VehicleAutomationService extends Service {
                 if (lastBeat > 0L) {
                     long gap = nowMs - lastBeat;
                     if (gap > 800L) {
+                        AppLogger.summary("电源与系统", "主线程卡顿 | 启动后 40 秒内心跳间隔 " + gap + "ms");
                     }
                 }
                 lastBeat = nowMs;
@@ -1169,8 +987,6 @@ public class VehicleAutomationService extends Service {
     private static final Pattern P_VEHICLE_GEAR =
             Pattern.compile("VehId=Vehicle_Gear\\s+value=0[xX]([0-9a-fA-F]{1,4})");
 
-    private static final Pattern P_FUNVALUE =
-            Pattern.compile("funValue\\((?:0x)?([0-9a-fA-F]+)\\)");
     private static final Pattern P_IPK_TOTAL_ODO =
             Pattern.compile("(?:INFO_ID_IPKINFO_TOTAL_ODO|TotalOdo|total_odo|TOTAL_ODO).*?(?:(?:funValue|funcValue)\\((?:0x)?([0-9a-fA-F]+)\\)|[:=]\\s*([0-9.]+))", Pattern.CASE_INSENSITIVE);
     private static final Pattern P_REMAINING_OIL =
@@ -1261,11 +1077,6 @@ public class VehicleAutomationService extends Service {
                         ProcessBuilder pb = new ProcessBuilder("logcat", "-v", "time", "-b", "all");
                         pb.redirectErrorStream(true);
                         logcatProcess = pb.start();
-                        // 【v1.8.36 补回】通道建立计数。此前的「建立=0 断开=0」是死计数器
-                        // （只有声明与拼接，从无自增点），车友反馈读不到日志时会被这个恒 0 误导成
-                        // 「通道根本没建起来」。这里如实记账，订阅缓冲区与实际建立次数一并留证。
-                        sLogcatBuildCount++;
-                        sLogcatBuf = "all";
                         AppLogger.i("电源与系统", "Logcat 实时监听守护线程已建立就绪");
 
                         BufferedReader reader = new BufferedReader(new InputStreamReader(logcatProcess.getInputStream()), 1024);
@@ -1503,7 +1314,6 @@ public class VehicleAutomationService extends Service {
         // 本车 ROM 压根没有这套 Car API（已判死路），不再反复注册白烧 CPU
         if (wheelHalPermanentlyUnavailable) return;
         wheelHalFallbackActive = true;
-        sLogcatFallbackCount++;
         try {
             final app.onepve.geely2022.hal.AndroidCarClient carClient =
                     app.onepve.geely2022.hal.AndroidCarClient.getInstance();
@@ -2307,36 +2117,6 @@ public class VehicleAutomationService extends Service {
         }
     }
 
-    /** 是否已成功点火（发动机在转）。通电不等于点火。 */
-    public boolean isIgnited() {
-        return isEngineRunning();
-    }
-
-    /** 是否仅通电而未点火（车机/仪表屏亮，发动机没转）。 */
-    public boolean isPoweredOnly() {
-        return !isEngineRunning() && lastKeyState != 0;
-    }
-
-    /**
-     * 对外公开的车速信号注入入口（供 HAL 平台驱动或其它平台适配器调用）
-     */
-    public void handleSpeedSignal(final int speed) {
-        currentSpeedKmH = speed;
-        onSpeedUpdated(speed);
-        // 关键信号取证：车速按"整 5km/h 档位 + 0/非0 翻转"记录（车主决策 1 选 A）。
-        // 不原样记整数车速：跟车时 0→1→0 反复跳会把 260 条通道刷满，翻日志时反而找不到车门。
-        int bucket = (speed <= 0) ? 0 : ((speed + 4) / 5) * 5;
-        if (bucket != lastSpeedBucketForRecord) {
-            lastSpeedBucketForRecord = bucket;
-            app.onepve.geely2022.utils.KeySignalRecorder.record(
-                    app.onepve.geely2022.utils.KeySignalRecorder.CH_SPEED,
-                    bucket == 0 ? "车速=0(静止)" : ("车速≈" + bucket + "km/h"));
-        }
-    }
-
-    /** 车速取证分档的上一次档位（整 5km/h 一档，避免高频刷屏） */
-    private int lastSpeedBucketForRecord = -1;
-
     /**
      * 挡位中文名：直接复用 GearStateMachine 的既有编码口径（2/17/18=D、3/19=N、
      * 4/20=R、5/21=P、6/7/22=S），绝不另起一套映射，避免两处口径漂移。
@@ -2643,7 +2423,6 @@ public class VehicleAutomationService extends Service {
                 if (m.find()) {
                     int key = Integer.parseInt(m.group(1));
                     lastKeyRawByte = key;
-                    lastKeyRawFull = key;
                     // 0=OFF 1=ACC 2=ON；4=点火过渡（踩刹车启动瞬间），按 ON 处理但留痕
                     if (key == 0) return 0;
                     if (key == 1) return 1;
@@ -2954,10 +2733,6 @@ public class VehicleAutomationService extends Service {
     private volatile boolean speedCustomActionTriggeredInTrip = false; // 单次行程自定义动作锁
     private final List<Runnable> pendingMusicRetryRunnables = new ArrayList<>(); // 音乐起播阶梯重试队列 (30s/60s/90s)
     private boolean gearD360Armed = false; // D挡起步360单次跃变武装锁 (初始闭锁，必须离开D挡切入非D挡后才武装，杜绝启动首包误调起)
-    // 前门开启「单次跃变」闩锁：门开着期间 CAN 报文会持续高频重复上报 data=1，
-    // 必须只在 关 ➔ 开 物理跃变的那一刻执行一次门控暂停，杜绝反复下发暂停指令与日志刷屏。
-    private volatile boolean frontLeftDoorOpenLatched = false;
-    private volatile boolean frontRightDoorOpenLatched = false;
 
     private void onSpeedUpdated(int speed) {
         currentSpeedKmH = speed;
@@ -3518,9 +3293,7 @@ public class VehicleAutomationService extends Service {
         // 后台静默播歌触发链：冷拉活 + 定向广播 + 直接复用方向盘「下一曲」系统级链路唤醒起播
         if (pkg != null && !pkg.isEmpty()) {
             if (!"com.android.bluetooth".equals(pkg)) {
-                // 标记本地音源活动态 (严格严禁在此处调用 switchSourceTypeManually(6)，防止强切通道掐断 2 号蓝牙物理选通)
-                SteeringWheelKeyManager.setLastActiveAudioSource(SteeringWheelKeyManager.SOURCE_LOCAL);
-
+                // 此处严格严禁调用 switchSourceTypeManually(6)，防止强切通道掐断 2 号蓝牙物理选通。
                 // 核心安全兜底：若系统媒体音量当前处于 0 (静音)，自动恢复至适中音量，杜绝 DSP 硬件静音
                 try {
                     AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -3705,63 +3478,51 @@ public class VehicleAutomationService extends Service {
         }
     }
 
-    private boolean tryDirectMediaControllerSkipToNext(String targetPkg) {
-        if (targetPkg == null || targetPkg.isEmpty()) return false;
+    /** 找到指定包名当前活跃的 MediaController；没有就返回 null。 */
+    private MediaController findActiveController(String targetPkg) {
+        if (targetPkg == null || targetPkg.isEmpty()) return null;
         try {
             MediaSessionManager msm = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
             if (msm != null) {
                 List<MediaController> controllers = msm.getActiveSessions(null);
                 if (controllers != null) {
                     for (MediaController mc : controllers) {
-                        if (mc != null && targetPkg.equals(mc.getPackageName())) {
-                            mc.getTransportControls().skipToNext();
-                            mc.getTransportControls().play();
-                            AppLogger.i("车身联动", "通过 MediaController 成功向目标媒体下发 skipToNext() + play(): " + targetPkg);
-                            return true;
-                        }
+                        if (mc != null && targetPkg.equals(mc.getPackageName())) return mc;
                     }
                 }
             }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private boolean tryDirectMediaControllerSkipToNext(String targetPkg) {
+        MediaController mc = findActiveController(targetPkg);
+        if (mc == null) return false;
+        try {
+            mc.getTransportControls().skipToNext();
+            mc.getTransportControls().play();
+            AppLogger.i("车身联动", "通过 MediaController 成功向目标媒体下发 skipToNext() + play(): " + targetPkg);
+            return true;
         } catch (Throwable ignored) {}
         return false;
     }
 
     private boolean tryDirectMediaControllerPlay(String targetPkg) {
-        if (targetPkg == null || targetPkg.isEmpty()) return false;
+        MediaController mc = findActiveController(targetPkg);
+        if (mc == null) return false;
         try {
-            MediaSessionManager msm = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
-            if (msm != null) {
-                List<MediaController> controllers = msm.getActiveSessions(null);
-                if (controllers != null) {
-                    for (MediaController mc : controllers) {
-                        if (mc != null && targetPkg.equals(mc.getPackageName())) {
-                            mc.getTransportControls().play();
-                            AppLogger.i("车身联动", "通过 MediaController 成功向目标媒体下发 play(): " + targetPkg);
-                            return true;
-                        }
-                    }
-                }
-            }
+            mc.getTransportControls().play();
+            AppLogger.i("车身联动", "通过 MediaController 成功向目标媒体下发 play(): " + targetPkg);
+            return true;
         } catch (Throwable ignored) {}
         return false;
     }
 
     private boolean isTargetMediaPlaying(String targetPkg) {
-        if (targetPkg == null || targetPkg.isEmpty()) return false;
+        MediaController mc = findActiveController(targetPkg);
+        if (mc == null) return false;
         try {
-            MediaSessionManager msm = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
-            if (msm != null) {
-                List<MediaController> controllers = msm.getActiveSessions(null);
-                if (controllers != null) {
-                    for (MediaController mc : controllers) {
-                        if (mc != null && targetPkg.equals(mc.getPackageName())) {
-                            if (mc.getPlaybackState() != null && mc.getPlaybackState().getState() == PlaybackState.STATE_PLAYING) {
-                                return true;
-                            }
-                        }
-                    }
-                }
-            }
+            return mc.getPlaybackState() != null && mc.getPlaybackState().getState() == PlaybackState.STATE_PLAYING;
         } catch (Throwable ignored) {}
         return false;
     }
@@ -3790,82 +3551,6 @@ public class VehicleAutomationService extends Service {
         return false;
     }
 
-    public String getCurrentlyPlayingMediaPackage() {
-        try {
-            MediaSessionManager msm = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
-            if (msm != null) {
-                List<MediaController> controllers = msm.getActiveSessions(null);
-                if (controllers != null) {
-                    for (MediaController mc : controllers) {
-                        if (mc != null) {
-                            String pkg = mc.getPackageName();
-                            if ("com.android.bluetooth".equals(pkg) || "app.onepve.geely2022".equals(pkg)) {
-                                continue;
-                            }
-                            if (mc.getPlaybackState() != null && mc.getPlaybackState().getState() == PlaybackState.STATE_PLAYING) {
-                                return pkg;
-                            }
-                        }
-                    }
-                }
-            }
-        } catch (Throwable ignored) {}
-        return null;
-    }
-
-    public void resumeSpecificMediaPackage(String targetPkg) {
-        if (targetPkg == null || targetPkg.isEmpty()) return;
-        try {
-            AppLogger.i("音频与蓝牙", "正在定向恢复此前播放的媒体应用: " + targetPkg);
-            // 1. 尝试 MediaController.play()
-            try {
-                MediaSessionManager msm = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
-                if (msm != null) {
-                    List<MediaController> controllers = msm.getActiveSessions(null);
-                    if (controllers != null) {
-                        for (MediaController mc : controllers) {
-                            if (mc != null && targetPkg.equals(mc.getPackageName())) {
-                                mc.getTransportControls().play();
-                                AppLogger.i("音频与蓝牙", "已通过 MediaController 下发 play(): " + targetPkg);
-                                break;
-                            }
-                        }
-                    }
-                }
-            } catch (Throwable t) {
-                AppLogger.w("音频与蓝牙", "MediaController play 异常: " + t.getMessage());
-            }
-
-            // 2. 针对第三方播放器（如 QQ 音乐车机版）下发专属广播与 AIDL 直通起播，确保 100% 成功起播
-            if ("com.tencent.qqmusiccar".equals(targetPkg)) {
-                try {
-                    QQMusicCarController.getInstance(this).resumeMusic();
-                    AppLogger.i("音频与蓝牙", "已向 QQ 音乐发送 AIDL resumeMusic 直通播放指令");
-                } catch (Throwable t) {
-                    AppLogger.w("音频与蓝牙", "QQ 音乐 AIDL resumeMusic 异常: " + t.getMessage());
-                }
-                try {
-                    Intent playIntent = new Intent("com.tencent.qqmusiccar.action.PLAY");
-                    playIntent.setPackage("com.tencent.qqmusiccar");
-                    sendBroadcast(playIntent);
-                    AppLogger.i("音频与蓝牙", "已向 QQ 音乐发送 com.tencent.qqmusiccar.action.PLAY 专属播放广播");
-                } catch (Throwable t) {
-                    AppLogger.w("音频与蓝牙", "发送 QQ 音乐播放广播异常: " + t.getMessage());
-                }
-            }
-
-            // 3. 通用兜底：下发 KEYCODE_MEDIA_PLAY 播放按键
-            try {
-                new SteeringWheelKeyManager(this).sendMediaKeyEventPublic(KeyEvent.KEYCODE_MEDIA_PLAY);
-                AppLogger.i("音频与蓝牙", "已向系统下发 KEYCODE_MEDIA_PLAY 确认播放恢复");
-            } catch (Throwable t) {
-                AppLogger.w("音频与蓝牙", "下发 KEYCODE_MEDIA_PLAY 异常: " + t.getMessage());
-            }
-        } catch (Throwable t) {
-            AppLogger.w("音频与蓝牙", "定向恢复异常: " + t.getMessage());
-        }
-    }
-
     public void pauseMediaPlaybackForAudioInterruption() {
         try {
             new SteeringWheelKeyManager(this).sendMediaKeyEventPublic(KeyEvent.KEYCODE_MEDIA_PAUSE);
@@ -3873,34 +3558,6 @@ public class VehicleAutomationService extends Service {
         } catch (Throwable t) {
             AppLogger.w("音频与蓝牙", "pauseMediaPlaybackForAudioInterruption 异常: " + t.getMessage());
         }
-    }
-
-    public void resumeMediaPlaybackAfterAudioInterruption() {
-        AppLogger.i("音频与蓝牙", "微信语音结束，保持当前播放器既有状态，绝不强行起播");
-    }
-
-    public void warmUpTargetMediaService() {
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    // 若正处于通话（蓝牙电话/微信语音）或已下电，坚决禁止预热媒体服务抢占音频焦点
-                    if (VehicleVoicePlayer.isInPhoneCall(VehicleAutomationService.this) || !isEngineRunning()) {
-                        return;
-                    }
-                    // 若处于 P 挡驻车静止状态，不主动唤醒第三方媒体应用，避免截断车机蓝牙电话
-                    if (gearStateMachine != null && gearStateMachine.getGear() == 5 && currentSpeedKmH == 0) {
-                        return;
-                    }
-                    SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
-                    boolean autoplayEnabled = prefs.getBoolean("vehicle_speed_autoplay_enabled", true);
-                    if (!autoplayEnabled) return;
-                    String pkg = getDefaultAutoplayPkg();
-                    AppLogger.i("车身联动", "点火通电预热：按软件默认配置预热音源服务: " + pkg);
-                    wakeUpTargetMediaService(pkg);
-                } catch (Throwable ignored) {}
-            }
-        }).start();
     }
 
 

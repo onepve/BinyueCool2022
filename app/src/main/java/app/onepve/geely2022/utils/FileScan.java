@@ -1,36 +1,11 @@
 package app.onepve.geely2022.utils;
 
-import android.content.ComponentName;
-import android.content.Context;
-import android.content.Intent;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import android.net.Uri;
-import android.os.Environment;
-import android.os.StatFs;
-import android.provider.Settings;
 import android.util.Log;
 
-import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
-import java.io.InputStreamReader;
-import java.net.Inet4Address;
-import java.net.InetAddress;
-import java.net.NetworkInterface;
-import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Enumeration;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 纯文件与文本扫描工具。无业务状态，供各功能域共用，避免跨域循环依赖。
@@ -51,31 +26,6 @@ public class FileScan {
             }
         }
         return fileOrDirectory.delete();
-    }
-
-    /** 统计文件里命中任一关键词的行数（一行多词只计 1 次）。 */
-    public static int countKeywordLines(File file, String[] keywords) {
-        if (file == null || !file.exists() || keywords == null || keywords.length == 0) return 0;
-        int count = 0;
-        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(file))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                for (String k : keywords) {
-                    if (line.contains(k)) { count++; break; }
-                }
-            }
-        } catch (Exception ignored) {
-        }
-        return count;
-    }
-
-    public static int countLines(File file) {
-        if (file == null || !file.exists()) return 0;
-        int count = 0;
-        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(file))) {
-            while (reader.readLine() != null) count++;
-        } catch (Exception ignored) {}
-        return count;
     }
 
     public static int countMatches(File file, String... needles) {

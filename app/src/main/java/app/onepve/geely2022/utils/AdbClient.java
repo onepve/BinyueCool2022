@@ -102,7 +102,6 @@ public class AdbClient {
         public int magic;
         public byte[] data;
         /** 【2026-12-07 M6】payload 超过单包上限、已读完并丢弃（流保持同步，但内容丢失） */
-        public boolean oversize = false;
     }
 
     public static boolean isAdbPortOpen() {
@@ -156,18 +155,24 @@ public class AdbClient {
         }
     }
 
-    public static boolean isAdbPortOpen(Context context) {
-        if (context != null && !PrivilegedExec.isAdbMasterSwitchEnabled(context)) {
-            probeCachedResult = false;
-            probeCachedAt = 0L;
-            return false;
-        }
+    /** ADB 探测/连接候选地址：先本机回环，再车机自身 IP（不是 127.0.0.1 时）。 */
+    private static java.util.List<String> buildHostCandidates() {
         java.util.List<String> hosts = new java.util.ArrayList<>();
         hosts.add("127.0.0.1");
         String carIp = RuntimeEnv.getCarIpAddress();
         if (carIp != null && !carIp.trim().isEmpty() && !"127.0.0.1".equals(carIp.trim())) {
             hosts.add(carIp.trim());
         }
+        return hosts;
+    }
+
+    public static boolean isAdbPortOpen(Context context) {
+        if (context != null && !PrivilegedExec.isAdbMasterSwitchEnabled(context)) {
+            probeCachedResult = false;
+            probeCachedAt = 0L;
+            return false;
+        }
+        java.util.List<String> hosts = buildHostCandidates();
 
         for (String host : hosts) {
             try (Socket socket = new Socket()) {
@@ -278,12 +283,7 @@ public class AdbClient {
         }
 
         Socket socket = null;
-        java.util.List<String> hosts = new java.util.ArrayList<>();
-        hosts.add("127.0.0.1");
-        String carIp = RuntimeEnv.getCarIpAddress();
-        if (carIp != null && !carIp.trim().isEmpty() && !"127.0.0.1".equals(carIp.trim())) {
-            hosts.add(carIp.trim());
-        }
+        java.util.List<String> hosts = buildHostCandidates();
 
         Exception lastConnectEx = null;
         for (String host : hosts) {
@@ -553,12 +553,7 @@ public class AdbClient {
         }
         Socket socket = null;
         try {
-            java.util.List<String> hosts = new java.util.ArrayList<>();
-            hosts.add("127.0.0.1");
-            String carIp = RuntimeEnv.getCarIpAddress();
-            if (carIp != null && !carIp.trim().isEmpty() && !"127.0.0.1".equals(carIp.trim())) {
-                hosts.add(carIp.trim());
-            }
+            java.util.List<String> hosts = buildHostCandidates();
 
             Exception lastConnectEx = null;
             for (String host : hosts) {
@@ -820,7 +815,6 @@ public class AdbClient {
         // 超长 payload：必须把声明的字节数全部读走并丢弃，保持流同步，否则后续全部错位。
         discardExactly(in, msg.dataLength);
         msg.data = new byte[0];
-        msg.oversize = true;
         return msg;
     }
 

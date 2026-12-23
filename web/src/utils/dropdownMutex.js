@@ -24,8 +24,3 @@ export function releaseExclusive(closer) {
 }
 
 // 强制收起当前活跃下拉（切页/切 Tab 时用）
-export function closeActive() {
-  const c = activeCloser;
-  activeCloser = null;
-  if (c) { try { c(); } catch (e) {} }
-}

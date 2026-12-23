@@ -3,7 +3,6 @@
  * 100% 动态直连云端 R2 (dl.onepve.com/BinyueCool2022/oil-price.json)，严禁本地写死伪造兜底
  */
 
-export const DEFAULT_NEXT_ADJUSTMENT = null;
 
 export const PROVINCE_LIST = [
   '北京', '天津', '河北', '山西', '内蒙古',
@@ -14,7 +13,6 @@ export const PROVINCE_LIST = [
   '西藏', '陕西', '甘肃', '青海', '宁夏', '新疆'
 ];
 
-export const REGIONAL_PRICES = {};
 
 /**
  * 计算距离调价日期的剩余天数与小时

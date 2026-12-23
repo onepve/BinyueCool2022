@@ -3,8 +3,6 @@ package app.onepve.geely2022;
 import android.Manifest;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -30,7 +28,6 @@ import android.os.SystemClock;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
@@ -39,7 +36,6 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.ImageView;
 import android.widget.Toast;
 
 import app.onepve.geely2022.hal.AndroidCarClient;
@@ -72,15 +68,11 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
-import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import app.onepve.geely2022.utils.AppCatalog;
-import app.onepve.geely2022.utils.FileScan;
 import app.onepve.geely2022.utils.LogArchive;
 import app.onepve.geely2022.utils.PrivilegedExec;
 import app.onepve.geely2022.utils.RuntimeEnv;
@@ -291,6 +283,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             }
             String ref = "null";
             try { ref = String.valueOf(getReferrer()); } catch (Throwable ignored) {}
+            AppLogger.summary("电源与系统", "界面被拉起 | action=" + act + " extras=[" + extras + "] ref=" + ref);
         } catch (Throwable t) {
             AppLogger.summary("电源与系统", "界面被拉起 | 取启动来源失败: " + t.getMessage());
         }
@@ -932,6 +925,31 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
      * 加锁保证「采集 + 落日志」全局恰好一次：首次调用真实执行并记一条「屏幕采集」日志，
      * 之后所有调用方（pushDeviceInfoToWeb / getDeviceInfo）直接复用缓存，不再刷日志。
      */
+    /** 把车型平台信息（代号 / 名称 / 默认油箱容积）写入设备信息 JSON。 */
+    private void putPlatformInfo(org.json.JSONObject obj) {
+        try {
+            app.onepve.geely2022.hal.IVehiclePlatform currentPlat = VehiclePlatformFactory.getPlatform(MainActivity.this);
+            if (currentPlat != null) {
+                obj.put("platform_code", currentPlat.getPlatformCode());
+                obj.put("platform_name", currentPlat.getPlatformName());
+                obj.put("fuel_capacity", currentPlat.getDefaultFuelCapacityLiters());
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    /** 把已采集好的屏幕参数写入设备信息 JSON。 */
+    private static void putScreenInfo(org.json.JSONObject obj, org.json.JSONObject scr) {
+        if (scr == null) return;
+        try {
+            obj.put("screen_size", scr.optString("screen_size"));
+            obj.put("screen_real_size", scr.optString("screen_real_size"));
+            obj.put("screen_density", scr.optString("screen_density"));
+            obj.put("screen_density_dpi", scr.optInt("screen_density_dpi"));
+            obj.put("screen_app_bounds", scr.optString("screen_app_bounds"));
+            obj.put("screen_wm", scr.optString("screen_wm"));
+        } catch (Throwable ignored) {}
+    }
+
     private org.json.JSONObject ensureScreenInfoOnce(String ver) {
         synchronized (this) {
             if (screenInfoCache == null) {
@@ -1010,8 +1028,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     // 【2026-12-07 已删除】battery_volt 字段
                     //   原这里读 ACTION_BATTERY_CHANGED 的系统电池电压（车机主板电池，非整车 12V 蓄电池，
                     //   数值恒为假数据来源），且前端电瓶功能已整体移除，无人再读。
-                    boolean isMediaFrozen = (AppCatalog.getAppDetailedState(MainActivity.this, "com.ecarx.multimedia") == AppCatalog.APP_STATE_DISABLED) ||
-                                           (AppCatalog.getAppDetailedState(MainActivity.this, "com.ecarx.xcmedia") == AppCatalog.APP_STATE_DISABLED);
                     obj.put("rabbit", ThemePatcher.getRabbitDisguiseInfo(MainActivity.this));
                     obj.put("rabbitPostReboot", ThemePatcher.checkRabbitPostRebootStatus(MainActivity.this));
                     android.content.SharedPreferences prefs = getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE);
@@ -1023,28 +1039,14 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     obj.put("expert_rabbit_enabled", prefs.getBoolean("expert_rabbit_theme_enabled", false));
                     obj.put("has_system_settings", AppCatalog.isPackageInstalled(MainActivity.this, "com.android.settings"));
                     obj.put("is_car_device", isCarDevice(MainActivity.this));
-                    try {
-                        app.onepve.geely2022.hal.IVehiclePlatform currentPlat = VehiclePlatformFactory.getPlatform(MainActivity.this);
-                        if (currentPlat != null) {
-                            obj.put("platform_code", currentPlat.getPlatformCode());
-                            obj.put("platform_name", currentPlat.getPlatformName());
-                            obj.put("fuel_capacity", currentPlat.getDefaultFuelCapacityLiters());
-                        }
-                    } catch (Throwable ignored) {}
+                    putPlatformInfo(obj);
                     obj.put("trim_name", VehicleIdentity.getVehicleTrimName(MainActivity.this));
                     obj.put("custom_vehicle_trim", prefs.getString("custom_vehicle_trim", ""));
                     obj.put("fuel_percent", VehicleAutomationService.currentFuelPercent);
                     obj.put("fuel_liters", (double) VehicleAutomationService.currentFuelLiters);
                     // 真实屏幕参数：每次启动只采一次，之后复用缓存（修「屏幕采集」日志无限刷屏）
                     org.json.JSONObject scr = ensureScreenInfoOnce(currentVer);
-                    if (scr != null) {
-                        obj.put("screen_size", scr.optString("screen_size"));
-                        obj.put("screen_real_size", scr.optString("screen_real_size"));
-                        obj.put("screen_density", scr.optString("screen_density"));
-                        obj.put("screen_density_dpi", scr.optInt("screen_density_dpi"));
-                        obj.put("screen_app_bounds", scr.optString("screen_app_bounds"));
-                        obj.put("screen_wm", scr.optString("screen_wm"));
-                    }
+                    putScreenInfo(obj, scr);
                     script = "if(window.updateDeviceInfo){window.updateDeviceInfo('" + obj.toString() + "');}";
                 } catch (Exception e) {
                     deviceInfoPushing = false;
@@ -2148,26 +2150,12 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
                 } catch (Exception ignored) {}
                 obj.put("version", ver);
-                try {
-                    app.onepve.geely2022.hal.IVehiclePlatform currentPlat = VehiclePlatformFactory.getPlatform(MainActivity.this);
-                    if (currentPlat != null) {
-                        obj.put("platform_code", currentPlat.getPlatformCode());
-                        obj.put("platform_name", currentPlat.getPlatformName());
-                        obj.put("fuel_capacity", currentPlat.getDefaultFuelCapacityLiters());
-                    }
-                } catch (Throwable ignored) {}
+                putPlatformInfo(obj);
                 obj.put("trim_name", VehicleIdentity.getVehicleTrimName(MainActivity.this));
                 obj.put("custom_vehicle_trim", prefs.getString("custom_vehicle_trim", ""));
                 // 真实屏幕参数：每次启动只采一次，之后复用缓存（与 pushDeviceInfoToWeb 同步）
                 org.json.JSONObject scr = ensureScreenInfoOnce(ver);
-                if (scr != null) {
-                    obj.put("screen_size", scr.optString("screen_size"));
-                    obj.put("screen_real_size", scr.optString("screen_real_size"));
-                    obj.put("screen_density", scr.optString("screen_density"));
-                    obj.put("screen_density_dpi", scr.optInt("screen_density_dpi"));
-                    obj.put("screen_app_bounds", scr.optString("screen_app_bounds"));
-                    obj.put("screen_wm", scr.optString("screen_wm"));
-                }
+                putScreenInfo(obj, scr);
                 obj.put("autostart", prefs.getBoolean("autostart_enabled", true));
                 obj.put("floating_enabled", prefs.getBoolean("floating_enabled", false));
                 obj.put("adb_master_switch", prefs.getBoolean(PrivilegedExec.KEY_ADB_MASTER_SWITCH, true));
@@ -3423,7 +3411,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                                 if (isDown) {
                                     // 只认物理按下沿；与 logcat 通道互斥由单回调捕获即清空机制保证
                                     SteeringWheelKeyManager.stopKeyLearning();
-                                    hwKeyInputChannelLastCode = code;
                                     notifyWheelKeyLearned(code);
                                 }
                             }, true);
@@ -3550,7 +3537,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         // HW_KEY_INPUT 学习通道（仅按键学习录制期间存在，学习结束立即注销）
         private HwKeyInputChannel hwKeyInputChannel;
         // 仅供日志排查用的最近捕获键码
-        private volatile int hwKeyInputChannelLastCode = 0;
         public ToolboxBridge(Context context) {
             this.context = context;
         }

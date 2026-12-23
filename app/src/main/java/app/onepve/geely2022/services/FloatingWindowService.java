@@ -31,7 +31,7 @@ import app.onepve.geely2022.utils.RuntimeEnv;
  * 1. 真正的 Service 进程守护，切换桌面/导航/音乐永不丢失
  * 2. 自适应车机白天/黑夜模式动态变色
  * 3. 动态暗码随身显：点击动态码后浮窗秒变「🔑 暗码: #*MMDDhh」，25秒后自动恢复
- * 4. 支持单击秒回工具箱、双击快速隐藏、任意拖拽吸边
+ * 4. 单击胶囊：工具箱在前台就一键最小化，在后台就 0 延迟拉回前台；任意拖拽吸边
  */
 public class FloatingWindowService extends Service {
 
@@ -414,10 +414,10 @@ public class FloatingWindowService extends Service {
                     case MotionEvent.ACTION_UP:
                         if (!moved) {
                             if (MainActivity.isForeground) {
-                                // 🌟 工具箱当前在前台 ➔ 点击/双击胶囊 = 一键最小化退到后台（露出正在操作的文件管理器/任务管理器）！
+                                // 工具箱当前在前台 ➔ 点击胶囊 = 一键最小化退到后台（露出正在操作的文件管理器/任务管理器）
                                 MainActivity.minimizeCurrent();
                             } else {
-                                // 🌟 工具箱当前在后台 ➔ 点击/双击胶囊 = 0延迟秒将工具箱拉到前台！
+                                // 工具箱当前在后台 ➔ 点击胶囊 = 0延迟秒将工具箱拉到前台！
                                 try {
                                     Intent intent = new Intent(FloatingWindowService.this, MainActivity.class);
                                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);

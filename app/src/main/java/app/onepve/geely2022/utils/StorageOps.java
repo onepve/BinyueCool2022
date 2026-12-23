@@ -3,34 +3,14 @@ package app.onepve.geely2022.utils;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Environment;
 import android.os.StatFs;
-import android.provider.Settings;
 import android.util.Log;
 
-import org.json.JSONObject;
 
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
-import java.io.InputStreamReader;
-import java.net.Inet4Address;
-import java.net.InetAddress;
-import java.net.NetworkInterface;
-import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Enumeration;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
-import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 下载目录、文件大小、存储清理与 APK 校验。
@@ -41,11 +21,7 @@ public class StorageOps {
 
     private static final String TAG = "StorageOps";
 
-    /**
-     * 获取工具箱下载目录：/sdcard/Download/
-     * 保持系统原生 Download 目录，与 Android DocumentsUI 官方标准最稳契合，
-     * 根治深层子目录导致的各类定制车机文件管理闪退与找不到路径问题。
-     */
+    /** 文件大小转可读文本（B / KB / MB）。 */
     public static String formatFileSize(long bytes) {
         if (bytes <= 0) return "0 B";
         if (bytes < 1024) return bytes + " B";
@@ -149,54 +125,6 @@ public class StorageOps {
         return dir;
     }
 
-    public static void ensureAppDirectories(Context context) {
-        try {
-            File dir = getAppDownloadDir();
-            if (!dir.exists()) dir.mkdirs();
-            // 自动平滑迁移历史旧目录 00_车机应用/ 下的文件到 Download/，老版本无缝过渡（纯 Java 极速迁移，不触碰 ADB）
-            //
-            // 【2026-12-07 修复】原实现完全不检查 renameTo 返回值，迁移循环结束后
-            // 直接 FileScan.deleteRecursive(oldDedicatedDir)。renameTo 失败（跨分区、目标重名、
-            // 权限不足）时源文件仍在旧目录，随即被递归删除——一次迁移失败即永久丢失
-            // 车主 Download/00_车机应用/ 下的全量历史文件。
-            // 现改为：逐项校验返回值，任何一项失败即保留旧目录，绝不删除。
-            try {
-                File oldDedicatedDir = new File(Environment.getExternalStorageDirectory(), "Download/00_车机应用");
-                if (oldDedicatedDir.exists() && oldDedicatedDir.isDirectory()) {
-                    boolean allMoved = true;
-                    File[] oldFiles = oldDedicatedDir.listFiles();
-                    if (oldFiles != null) {
-                        for (File of : oldFiles) {
-                            File target = new File(dir, of.getName());
-                            if (target.exists()) {
-                                // 目标已存在：视为已迁移过，源文件不再重复搬运
-                                continue;
-                            }
-                            if (!of.renameTo(target)) {
-                                allMoved = false;
-                                AppLogger.w("屏保与主题", "迁移失败已保留源文件：" + of.getAbsolutePath());
-                            }
-                        }
-                    }
-                    // 全部搬空才允许删除旧目录
-                    if (allMoved) {
-                        FileScan.deleteRecursive(oldDedicatedDir);
-                    } else {
-                        AppLogger.w("屏保与主题", "存在未迁移文件，已保留旧目录，不执行删除");
-                    }
-                }
-            } catch (Exception e) {
-                AppLogger.w("屏保与主题", "迁移过程异常，已保留旧目录：" + e.getMessage());
-            }
-
-            if (context != null) {
-                android.media.MediaScannerConnection.scanFile(context, new String[]{
-                        dir.getAbsolutePath()
-                }, null, null);
-            }
-        } catch (Exception ignored) {}
-    }
-
     public static boolean openFileManager(Context context) {
         return openDocumentsUI(context);
     }
@@ -291,8 +219,6 @@ public class StorageOps {
 
         return false;
     }
-
-    private static final java.util.Map<String, String> sMd5Cache = new java.util.concurrent.ConcurrentHashMap<>();
 
     public static String calculateMD5(File file) {
         if (file == null || !file.exists() || !file.isFile() || file.length() == 0) {

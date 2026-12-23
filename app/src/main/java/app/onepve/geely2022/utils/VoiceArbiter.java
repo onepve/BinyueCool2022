@@ -116,10 +116,6 @@ final class VoiceArbiter {
         return state != State.IDLE;
     }
 
-    synchronized boolean isCurrent(Request r) {
-        return current != null && current.sameAs(r);
-    }
-
     synchronized int getCurrentPriority() {
         return current != null ? current.priority : Integer.MAX_VALUE;
     }

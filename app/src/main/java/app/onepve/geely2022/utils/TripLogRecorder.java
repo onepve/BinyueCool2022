@@ -28,7 +28,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.Deflater;
@@ -184,14 +183,6 @@ public final class TripLogRecorder {
             }
         }
         return root;
-    }
-
-    public static File currentDir() {
-        return tripDir;
-    }
-
-    public static boolean isFinalePhase() {
-        return finaleMode;
     }
 
     // ==========================================================================

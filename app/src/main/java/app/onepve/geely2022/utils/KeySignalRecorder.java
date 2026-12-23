@@ -51,7 +51,6 @@ public class KeySignalRecorder {
     public static final String CH_TRUNK = "尾门";
     public static final String CH_GEAR = "挡位";
     public static final String CH_FUEL = "油量";
-    public static final String CH_SPEED = "车速";
     public static final String CH_POWER = "电源";
     public static final String CH_WHEEL = "方控";
     public static final String CH_CHANNEL = "通道";
@@ -68,7 +67,7 @@ public class KeySignalRecorder {
     private static final LinkedList<String> RAW_FRAMES = new LinkedList<>();
     private static volatile long lastRawSampleAtMs = 0L;
 
-    // ── 通道健康统计（供 CH_CHANNEL 心跳与 summary.json 使用）──
+    // ── 通道读行统计（随 exportAll 导出文本一并回传）──
     private static volatile long linesRead = 0L;      // 从管道读到的总行数
     private static volatile long linesMatched = 0L;   // 命中白名单的行数
 
@@ -141,30 +140,11 @@ public class KeySignalRecorder {
         if (matched) linesMatched++;
     }
 
-    /**
-     * 【读端瘦身 v1.8.34】批量计数。
-     * 逐行调用在生产端是每行两次静态 int 递增 + 一次 volatile 判断，洪峰期（实测 1400 行/秒）
-     * 这些开销会直接拖慢读端，读端一慢 logd 就把本读者踢掉（686292 实测 7 次 unexpected EOF、
-     * 48 秒没有实时报文）。改成读端本地累加、每 64 行刷一次，语义不变但热路径几乎零成本。
-     */
-    public static void countLineReadBatch(int read, int matched) {
-        if (read > 0) linesRead += read;
-        if (matched > 0) linesMatched += matched;
-    }
-
     /** 距上次收到车门报文的毫秒数；-1 表示本次开机还没收到过 */
     public static long getDoorFrameSilenceMs() {
         long t = lastDoorFrameAtMs;
         if (t <= 0) return -1L;
         return System.currentTimeMillis() - t;
-    }
-
-    public static long getDoorFrameCount() {
-        return lastDoorFrameCount;
-    }
-
-    public static String getLastDoorFrameRaw() {
-        return lastDoorFrameRaw;
     }
 
     /** 通道事件（建立/断开/兜底接管/兜底收回/静默超时）统一从这里记 */
@@ -174,7 +154,7 @@ public class KeySignalRecorder {
     }
 
     /**
-     * 导出为可读文本（随诊断包 signals.log 一并带回）
+     * 导出为可读文本（随行程日志包 signals.log 一并带回）
      */
     public static String exportAll() {
         StringBuilder sb = new StringBuilder(16384);
@@ -234,46 +214,6 @@ public class KeySignalRecorder {
             }
         }
         return sb.toString();
-    }
-
-    /** 供 summary.json 用的一行健康摘要 */
-    public static String getHealthSnapshot() {
-        long silence = getDoorFrameSilenceMs();
-        String s;
-        if (silence < 0) {
-            s = "车门报文=本次开机未收到";
-        } else {
-            s = "车门报文=累计" + lastDoorFrameCount + "帧 最后距今" + (silence / 1000L) + "秒";
-            if (silence > 15000L) s += "(偏久,可能主通道读不到车况)";
-        }
-        s += " 读到" + linesRead + "行 命中" + linesMatched;
-        return s;
-    }
-
-    /**
-     * 供 summary.json 的 signal_stats 字段（一眼看出各功能采集了多少次变化）
-     */
-    public static org.json.JSONObject buildStatsJson() {
-        org.json.JSONObject obj = new org.json.JSONObject();
-        try {
-            long silence = getDoorFrameSilenceMs();
-            obj.put("door_frames", lastDoorFrameCount);
-            obj.put("door_silence_sec", silence < 0 ? -1 : silence / 1000L);
-            obj.put("lines_read", linesRead);
-            obj.put("lines_matched", linesMatched);
-            if (lastDoorFrameRaw != null && lastDoorFrameRaw.length() > 0) {
-                obj.put("last_door_frame", lastDoorFrameRaw);
-            }
-            org.json.JSONObject counts = new org.json.JSONObject();
-            synchronized (CHANNELS) {
-                for (Map.Entry<String, LinkedList<String>> e : CHANNELS.entrySet()) {
-                    LinkedList<String> buf = e.getValue();
-                    counts.put(e.getKey(), buf == null ? 0 : buf.size());
-                }
-            }
-            obj.put("channel_changes", counts);
-        } catch (Throwable ignored) {}
-        return obj;
     }
 
     /** 清空（换车主或排查完手动清理时用） */

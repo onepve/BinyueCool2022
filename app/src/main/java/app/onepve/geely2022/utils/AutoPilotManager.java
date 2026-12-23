@@ -1,24 +1,12 @@
 package app.onepve.geely2022.utils;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
 import app.onepve.geely2022.MainActivity;
-import android.graphics.Color;
-import android.graphics.PixelFormat;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.util.Log;
-import android.view.Gravity;
-import android.view.View;
 import android.view.WindowManager;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
@@ -39,7 +27,6 @@ public class AutoPilotManager {
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private WindowManager windowManager;
-    private View hudOverlayView;
 
     private Thread workerThread;
     private Runnable delayedCommitRunnable;

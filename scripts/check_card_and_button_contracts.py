@@ -61,13 +61,17 @@ CARD_BUTTON_CONTRACTS = [
         [],
         "25265004a664c88fae468a549da25f442e64105e218129f2663bdc93fd9345f9"
     ),
+    # 【2026-12-23 授权改动 · 全仓审计收口】车主批准清理「只写不读」的死字段，本方法内只删了一行
+    # SteeringWheelKeyManager.setLastActiveAudioSource(...)（该静态字段全仓零读取，删除后行为零变化），
+    # 并把上一行注释收窄为只保留「严禁调用 switchSourceTypeManually(6)」的警示。
+    # 冷拉活 / 定向广播 / 方向盘下一曲派发三条主链一行未动，哈希按本次授权重新基线。
     (
         "车身联动卡片", "音乐唤醒与方向盘下一曲派发完整实现硬哈希锁死 (triggerMusicAutoplay)",
         os.path.join(JAVA_BASE, "services/VehicleAutomationService.java"),
         "private void triggerMusicAutoplay",
         [r"sendMediaKeyEventPublic\(KeyEvent\.KEYCODE_MEDIA_NEXT\)", r"sendExplicitMediaButtonToPackage"],
         [],
-        "667d4d3a52c8376079af93bf719b7c9329e0f3069d0d81e35a45da162852c989",
+        "dbd61b1ac14f11d8395cadbeb4423276bf41efd8c4046ed6fa1dd402080d2c80",
     ),
     (
         "车身联动卡片", "主驾车门开关联动 (door_fl)",

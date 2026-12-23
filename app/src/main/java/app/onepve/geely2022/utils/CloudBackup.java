@@ -198,6 +198,23 @@ public class CloudBackup {
         return ret.toString();
     }
 
+    /** 车架号缺失时的统一失败回执。 */
+    private static void putNoVin(JSONObject ret) {
+        try {
+            ret.put("ok", false);
+            ret.put("code", "no_vin");
+            ret.put("msg", "这台车机读不到完整车架号，无法使用云备份");
+        } catch (Throwable ignored) {}
+    }
+
+    /** 口令不合格时的统一失败回执。 */
+    private static void putBadPass(JSONObject ret, String msg) {
+        try {
+            ret.put("ok", false);
+            ret.put("msg", msg);
+        } catch (Throwable ignored) {}
+    }
+
     /** 只查云端有没有备份（不泄露任何内容） */
     public static void check(Context ctx, Callback cb) {
         new Thread(() -> {
@@ -205,9 +222,7 @@ public class CloudBackup {
             try {
                 String h = vehicleHash(ctx);
                 if (h.isEmpty()) {
-                    ret.put("ok", false);
-                    ret.put("code", "no_vin");
-                    ret.put("msg", "这台车机读不到完整车架号，无法使用云备份");
+                    putNoVin(ret);
                 } else {
                     HttpURLConnection conn = open("/fuel/check?h=" + h, "GET");
                     int code = conn.getResponseCode();
@@ -243,15 +258,12 @@ public class CloudBackup {
             try {
                 String h = vehicleHash(ctx);
                 if (h.isEmpty()) {
-                    ret.put("ok", false);
-                    ret.put("code", "no_vin");
-                    ret.put("msg", "这台车机读不到完整车架号，无法使用云备份");
+                    putNoVin(ret);
                     cb.onResult(ret.toString());
                     return;
                 }
                 if (!passOk(pass)) {
-                    ret.put("ok", false);
-                    ret.put("msg", passErrMsg());
+                    putBadPass(ret, passErrMsg());
                     cb.onResult(ret.toString());
                     return;
                 }
@@ -325,9 +337,7 @@ public class CloudBackup {
                 String auth = prefs(ctx).getString("auth", "");
                 String h = vehicleHash(ctx);
                 if (h.isEmpty()) {
-                    ret.put("ok", false);
-                    ret.put("code", "no_vin");
-                    ret.put("msg", "这台车机读不到完整车架号，无法使用云备份");
+                    putNoVin(ret);
                     cb.onResult(ret.toString());
                     return;
                 }
@@ -382,15 +392,12 @@ public class CloudBackup {
             try {
                 String h = vehicleHash(ctx);
                 if (h.isEmpty()) {
-                    ret.put("ok", false);
-                    ret.put("code", "no_vin");
-                    ret.put("msg", "这台车机读不到完整车架号，无法使用云备份");
+                    putNoVin(ret);
                     cb.onResult(ret.toString());
                     return;
                 }
                 if (!passOk(pass)) {
-                    ret.put("ok", false);
-                    ret.put("msg", passErrMsg());
+                    putBadPass(ret, passErrMsg());
                     cb.onResult(ret.toString());
                     return;
                 }
@@ -479,15 +486,12 @@ public class CloudBackup {
             try {
                 String h = vehicleHash(ctx);
                 if (h.isEmpty()) {
-                    ret.put("ok", false);
-                    ret.put("code", "no_vin");
-                    ret.put("msg", "这台车机读不到完整车架号，无法使用云备份");
+                    putNoVin(ret);
                     cb.onResult(ret.toString());
                     return;
                 }
                 if (!passOk(newPass)) {
-                    ret.put("ok", false);
-                    ret.put("msg", passErrMsg());
+                    putBadPass(ret, passErrMsg());
                     cb.onResult(ret.toString());
                     return;
                 }
@@ -534,9 +538,7 @@ public class CloudBackup {
             try {
                 String h = vehicleHash(ctx);
                 if (h.isEmpty()) {
-                    ret.put("ok", false);
-                    ret.put("code", "no_vin");
-                    ret.put("msg", "这台车机读不到完整车架号");
+                    putNoVin(ret);
                     cb.onResult(ret.toString());
                     return;
                 }

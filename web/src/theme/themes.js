@@ -10,15 +10,6 @@ import { DAY_START, DAY_END, STORAGE_KEY, THEMES, DEFAULT_PALETTE, DEFAULT_MODE,
 // MODES / PALETTES 与默认档统一定义在 palette.js（构建期首帧引导脚本同源共用），此处只做转出。
 export { MODES, PALETTES, V2_PALETTES };
 export const MODE_LABELS = { auto: '跟随车机', day: '白天', night: '黑夜' };
-export const PALETTE_LABELS = {
-  sky_ocean: '蓝', aurora_cyber: '霓虹', amber_gold: '金', bamboo_emerald: '绿',
-  sakura_pink: '粉', taro_purple: '紫'
-};
-// 色卡小圆点取色（各配色主色，取自认可效果图）
-export const PALETTE_DOT = {
-  sky_ocean: '#2563eb', aurora_cyber: '#06b6d4', amber_gold: '#d97706', bamboo_emerald: '#16a34a',
-  sakura_pink: '#f43f5e', taro_purple: '#8b5cf6'
-};
 
 export const V2_THEME_INFO = {
   sky_ocean: {

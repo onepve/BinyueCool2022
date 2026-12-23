@@ -54,8 +54,6 @@ public class HoodStateManager {
     private static volatile boolean voiceMasterSwitch = false;
     /** 读语音开关偏好用；与 DoorStateManager 共用同一个 toolbox_settings */
     private static volatile SharedPreferences prefs;
-    private static volatile long frameCount = 0L;
-    private static volatile long lastStateRawAtMs = 0L;
 
     public static void setListener(HoodStateListener l) {
         listener = l;
@@ -77,11 +75,6 @@ public class HoodStateManager {
         return currentHood;
     }
 
-    /** 累计收到 91 02 01 帧数（用于判断通道是否还活着） */
-    public static long getFrameCount() {
-        return frameCount;
-    }
-
     /**
      * 由 VehicleAutomationService 在解析 91 02 01 时调用。
      *
@@ -90,8 +83,6 @@ public class HoodStateManager {
      */
     public static void updateFromB7(int b7, boolean voiceMaster) {
         voiceMasterSwitch = voiceMaster;
-        frameCount++;
-        lastStateRawAtMs = System.currentTimeMillis();
         // bit2: 1=闭合, 0=开启
         int hood = ((b7 >> 2) & 0x01) == 1 ? HOOD_CLOSED : HOOD_OPEN;
 
@@ -150,11 +141,4 @@ public class HoodStateManager {
         }
     }
 
-    /** 采集健康快照（写进 summary.json，一眼看出通道通不通） */
-    public static String getHealthSnapshot() {
-        long agoMs = lastStateRawAtMs == 0 ? -1 : (System.currentTimeMillis() - lastStateRawAtMs);
-        return "引擎盖通道=91 02 01 b7.bit2 累计" + frameCount + "帧"
-                + " 当前=" + (currentHood == HOOD_OPEN ? "开启" : "闭合")
-                + " 最后距今=" + (agoMs < 0 ? "无" : (agoMs / 1000 + "秒"));
-    }
 }

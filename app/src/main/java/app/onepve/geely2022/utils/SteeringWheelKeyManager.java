@@ -36,31 +36,24 @@ import app.onepve.geely2022.utils.AppCatalog;
  * 2. 兼容米小江方控 (CarMedia) 与 控制台独立接管模式
  * 3. 按键通道分级铁律：
  *    - 精确通道 (真实物理 Press/Release)：MCU SWC_TRIP、IMS reportKeyToAdaptApi、
- *      AdaptAPI handleMessage、ecarx_core_server cmd_data 状态位 —— 天然支持单击/双击/长按；
+ *      AdaptAPI handleMessage、ecarx_core_server cmd_data 状态位；
  *    - 合成兜底通道 (按下后 80ms 强制抬手)：HAL do nothing / shouldCallback / onAlreadyHome
- *      —— 结构上永远只能表达单击，仅在对应按键被证实没有精确通道时才启用。
- *    任一按键一旦被证实存在精确通道，其合成兜底通道即刻永久失效，彻底根治
- *    双击与长按被合成通道抢占吞成单击的问题。
- * 4. 支持按键手势化：单击 (Single)、双击 (Double)、长按 (Long Press)
+ *      —— 结构上只能表达按下这一瞬间，仅在对应按键被证实没有精确通道时才启用。
+ *    任一按键一旦被证实存在精确通道，其合成兜底通道即刻永久失效，避免合成通道抢在
+ *    精确通道之前把按键当成按下执行掉。
+ * 4. 手势只保留「单击」：双击 / 长按入口已下线，按键按下即执行单击动作。
  */
 public class SteeringWheelKeyManager {
 
     private static final String TAG = "SteeringWheelKey";
     private static final String PREFS_NAME = "toolbox_settings";
 
-    // 音频目标源常量与记忆态
+    // 音频目标源常量
     public static final int SOURCE_LOCAL = 1;
     public static final int SOURCE_BLUETOOTH = 2;
-    private static int sLastActiveAudioSource = SOURCE_LOCAL;
 
-    public static void setLastActiveAudioSource(int source) {
-        sLastActiveAudioSource = source;
-    }
-
-    // 手势常量
+    // 手势常量（仅保留单击，双击/长按入口已下线）
     public static final String GESTURE_SINGLE = "single";
-    public static final String GESTURE_LONG = "long";
-    public static final int LONG_PRESS_MS = 1500; // 长按判定门限明确锁定 1.5 秒 (远离 10 秒看门狗硬重启)
 
     // ═══════════════════════════════════════════════════════════════════════
     // 方控接管模式：本键只管「方向盘按键归谁」，绝不掺和蓝牙多媒体
@@ -769,25 +762,21 @@ public class SteeringWheelKeyManager {
                 // 只有当蓝牙真正处于推流活跃状态时，才确认为蓝牙音源；
                 // 若推流已停止，说明微信语音或瞬态播放已结束，绝不滞留独占蓝牙，应调度回本地音乐
                 if (EasMediaBridge.getInstance(context).isBluetoothChannelActive()) {
-                    sLastActiveAudioSource = SOURCE_BLUETOOTH;
                     return SOURCE_BLUETOOTH;
                 }
             }
             if (!focusPkg.isEmpty() && !"app.onepve.geely2022".equals(focusPkg) && !"com.android.bluetooth".equals(focusPkg)) {
                 // 本地应用（如 com.tencent.qqmusiccar、ecarx.xsf.mediacenter 等）明确持有焦点
-                sLastActiveAudioSource = SOURCE_LOCAL;
                 return SOURCE_LOCAL;
             }
 
             // 若 focus 为空或自身：通过底层推流与系统音乐状态辅助判定
             if (EasMediaBridge.getInstance(context).isBluetoothChannelActive()) {
-                sLastActiveAudioSource = SOURCE_BLUETOOTH;
                 return SOURCE_BLUETOOTH;
             }
 
             AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
             if (am != null && am.isMusicActive()) {
-                sLastActiveAudioSource = SOURCE_LOCAL;
                 return SOURCE_LOCAL;
             }
 
@@ -800,7 +789,6 @@ public class SteeringWheelKeyManager {
                 if (isBluetoothDeviceConnected()) {
                     if (primaryIsBt) {
                         // 车主首选音源即手机蓝牙：即使处于暂停(未推流)，按键也直接唤醒手机蓝牙播放！
-                        sLastActiveAudioSource = SOURCE_BLUETOOTH;
                         return SOURCE_BLUETOOTH;
                     }
                 }
@@ -817,11 +805,9 @@ public class SteeringWheelKeyManager {
         try {
             String focusPkg = getSystemAudioFocusPackage();
             if ("com.android.bluetooth".equals(focusPkg)) {
-                sLastActiveAudioSource = SOURCE_BLUETOOTH;
                 return EasMediaBridge.getInstance(context).isBluetoothChannelActive();
             }
             if (!focusPkg.isEmpty() && !"app.onepve.geely2022".equals(focusPkg)) {
-                sLastActiveAudioSource = SOURCE_LOCAL;
                 AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
                 if (am != null && am.isMusicActive()) {
                     return true;
@@ -829,13 +815,11 @@ public class SteeringWheelKeyManager {
             }
 
             if (EasMediaBridge.getInstance(context).isBluetoothChannelActive()) {
-                sLastActiveAudioSource = SOURCE_BLUETOOTH;
                 return true;
             }
 
             AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
             if (am != null && am.isMusicActive()) {
-                sLastActiveAudioSource = SOURCE_LOCAL;
                 return true;
             }
 
@@ -851,11 +835,6 @@ public class SteeringWheelKeyManager {
                         }
                         android.media.session.PlaybackState st = mc.getPlaybackState();
                         if (st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING) {
-                            if ("com.android.bluetooth".equals(pkg)) {
-                                sLastActiveAudioSource = SOURCE_BLUETOOTH;
-                            } else if (!"ecarx.xsf.mediacenter".equals(pkg) && !"com.ecarx.multimedia".equals(pkg)) {
-                                sLastActiveAudioSource = SOURCE_LOCAL;
-                            }
                             return true;
                         }
                     }
@@ -1160,7 +1139,6 @@ public class SteeringWheelKeyManager {
         Log.i(TAG, "Resolved target media package: " + (targetPkg.isEmpty() ? "NONE" : targetPkg) + " (code=" + keyCode + ")");
 
         boolean isPlaying = isAnyMediaPlaying();
-        boolean isTrackSkip = (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS);
         boolean dispatched = false;
 
         // 2. 第一级优先通道: MediaSessionManager 传输控制 (现代播放器标准，直接控制 TransportControls，精准且零串音)

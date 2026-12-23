@@ -317,7 +317,7 @@ import SubTabs from '../components/SubTabs.vue';
 import FeatureCard from '../components/FeatureCard.vue';
 import StatusDot from '../components/StatusDot.vue';
 import HelpDot from '../components/HelpDot.vue';
-import { store, bridge, openModal, showToast, setStartupNav, refreshOilPrices } from '../store';
+import { store, bridge, openModal, showToast, setStartupNav } from '../store';
 import { ref, computed } from 'vue';
 import FloatingView from './FloatingView.vue';
 import ThemeV2Panel from '../components/ThemeV2Panel.vue';
@@ -424,10 +424,6 @@ function getNavName(id) {
 
 function onSelectStartupNav(navId) {
   setStartupNav(navId);
-}
-
-function onRefreshOilPrice() {
-  refreshOilPrices(true);
 }
 
 /** 手动检查更新：与「关于助手」弹窗内按钮同一套桥接与提示，不另造逻辑 */

@@ -18,7 +18,6 @@ import java.util.Locale;
 public class AppLogger {
 
     private static final String TAG = "BinyueCool2022_Logger";
-    private static final int MAX_BACKUP_COUNT = 2; // 最多保留 2 个历史切片
     private static final long LOG_DEDUP_MILLIS = 1000L; // 相同模块相同消息 1s 内不重复写盘
     private static final int MAX_MEMORY_LOGS = 500; // 内存环形缓冲区上限（零磁盘写入保护闪存）
     private static final java.util.LinkedList<String> memoryLogs = new java.util.LinkedList<>();
@@ -50,11 +49,6 @@ public class AppLogger {
 
     public static void init(android.content.Context ctx) {
         if (ctx != null) appContext = ctx.getApplicationContext();
-    }
-
-    /** 是否已拿到上下文（服务先于界面启动时可能还没有） */
-    public static boolean isInitialized() {
-        return appContext != null;
     }
 
     /**

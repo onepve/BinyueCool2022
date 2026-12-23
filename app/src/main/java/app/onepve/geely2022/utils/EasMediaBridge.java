@@ -2,14 +2,12 @@ package app.onepve.geely2022.utils;
 
 import android.app.ActivityManager;
 import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
-import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.os.Build;
@@ -18,19 +16,13 @@ import android.content.ComponentName;
 import android.media.browse.MediaBrowser;
 import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.SystemClock;
-import android.view.KeyEvent;
 
-import app.onepve.geely2022.services.VehicleAutomationService;
 
 import com.ecarx.eas.sdk.ECarXApiClient;
 import com.ecarx.eas.sdk.mediacenter.MediaCenterAPI;
 import com.ecarx.eas.sdk.mediacenter.MusicClient;
-import com.ecarx.eas.sdk.mediacenter.MusicPlaybackInfo;
 
-import java.lang.reflect.Method;
 import java.util.List;
 import app.onepve.geely2022.utils.AppCatalog;
 
@@ -52,7 +44,6 @@ import app.onepve.geely2022.utils.AppCatalog;
  */
 public class EasMediaBridge {
     private static final String TAG = "EasMediaBridge";
-    public static final String PKG_BLUETOOTH = "com.android.bluetooth";
     // 经吉利官方 EAS SDK (SourceType.java) 源码级确证：SOURCE_TYPE_BT = 2，SOURCE_TYPE_ONLINE = 6
     public static final int SOURCE_TYPE_BLUETOOTH = 2;
     public static final int SOURCE_TYPE_LOCAL = 6;

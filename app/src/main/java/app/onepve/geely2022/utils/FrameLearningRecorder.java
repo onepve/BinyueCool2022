@@ -1,6 +1,5 @@
 package app.onepve.geely2022.utils;
 
-import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 

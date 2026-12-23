@@ -111,15 +111,6 @@ public class OilPriceHelper {
     }
 
     /**
-     * 获取缓存的最新油价摘要 (格式: "92# 7.82元 (-0.12)")
-     */
-    public static String getCachedOilSummary(Context context) {
-        if (context == null) return "今日油价关注中";
-        SharedPreferences sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        return sp.getString(KEY_OIL_SUMMARY, "92# 油价同步中");
-    }
-
-    /**
      * 异步拉取最新油价并更新本地缓存
      */
     public static void fetchOilPricesAsync(final Context context, final OnOilPriceSyncedListener listener) {

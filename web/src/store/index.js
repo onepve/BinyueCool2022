@@ -633,15 +633,6 @@ export function getInstalledMusicAppsCached(forceRefresh = false) {
   return store._cachedMusicApps || [];
 }
 
-export function updateInstalledMusicAppsCache(list) {
-  if (Array.isArray(list)) {
-    store._cachedMusicApps = list;
-    try {
-      localStorage.setItem('geely_cached_media_apps_list', JSON.stringify(list));
-    } catch (e) {}
-  }
-}
-
 // ──────────────────────────────────────────────────────────────────────────
 // 车载网络与外设连接策略中枢控制与同步
 // ──────────────────────────────────────────────────────────────────────────

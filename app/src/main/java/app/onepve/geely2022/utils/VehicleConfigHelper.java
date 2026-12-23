@@ -1,7 +1,6 @@
 package app.onepve.geely2022.utils;
 
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import org.json.JSONObject;
 
@@ -13,33 +12,8 @@ import java.util.Map;
 public final class VehicleConfigHelper {
 
     public static final String PREF_NAME = "toolbox_settings";
-    public static final String ACTION_SETTINGS_CHANGED = "app.onepve.geely2022.SETTINGS_CHANGED";
 
     private VehicleConfigHelper() {}
-
-    /**
-     * 写入单一配置项并即时广播通知后台常驻服务生效
-     */
-    public static void putAndSync(Context context, String key, Object value) {
-        if (context == null || key == null) return;
-        SharedPreferences prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-        SharedPreferences.Editor editor = prefs.edit();
-        if (value instanceof Boolean) {
-            editor.putBoolean(key, (Boolean) value);
-        } else if (value instanceof Integer) {
-            editor.putInt(key, (Integer) value);
-        } else if (value instanceof Long) {
-            editor.putLong(key, (Long) value);
-        } else if (value instanceof Float) {
-            editor.putFloat(key, (Float) value);
-        } else if (value != null) {
-            editor.putString(key, value.toString());
-        }
-        editor.apply();
-
-        Intent intent = new Intent(ACTION_SETTINGS_CHANGED);
-        context.sendBroadcast(intent);
-    }
 
     /**
      * 读取全量车身联动、语音播报与方控映射参数并打包为前端响应式 JSON
@@ -170,13 +144,11 @@ public final class VehicleConfigHelper {
             obj.put("vehicle_speed_autoplay_threshold", prefs.getInt("vehicle_speed_autoplay_threshold", 20));
             obj.put("vehicle_speed_autoplay_pkg", prefs.getString("vehicle_speed_autoplay_pkg", defaultSpeedAutoplayPkg));
             obj.put("vehicle_speed_autoplay_fullscreen", prefs.getBoolean("vehicle_speed_autoplay_fullscreen", false));
-//            obj.put("vehicle_door_pause_music_enabled", prefs.getBoolean("vehicle_door_pause_music_enabled", false));
-            obj.put("vehicle_rear_door_alert_enabled", prefs.getBoolean("vehicle_rear_door_alert_enabled", false));
             obj.put("preferred_navi_pkg", prefs.getString("preferred_navi_pkg", "com.autonavi.amapauto"));
 
-            // 方控多手势映射 (单击/双击/长按)
+            // 方控按键动作映射（双击/长按手势已下线，实际只有单击 single）
             String[] gestureKeys = {"ok", "mute", "mode", "next", "prev", "back", "call", "voice", "home", "custom"};
-            String[] gestures = {"single", "double", "long"};
+            String[] gestures = {"single"};
             for (String k : gestureKeys) {
                 for (String g : gestures) {
                     String pKey = "wheel_action_" + k + "_" + g;
@@ -188,25 +160,6 @@ public final class VehicleConfigHelper {
                     obj.put(pKey, prefs.getString(pKey, prefs.getString("wheel_action_" + k, def)));
                 }
             }
-
-            // 兼容历史老 Key 别名 (默认均开启)
-            obj.put("voice_door_fl", prefs.getBoolean("voice_enable_door_fl", true));
-            obj.put("voice_door_fl_close", prefs.getBoolean("voice_enable_door_fl_close", true));
-            obj.put("voice_door_fr", prefs.getBoolean("voice_enable_door_fr", true));
-            obj.put("voice_door_fr_close", prefs.getBoolean("voice_enable_door_fr_close", true));
-            obj.put("voice_door_rl", prefs.getBoolean("voice_enable_door_rl", true));
-            obj.put("voice_door_rl_close", prefs.getBoolean("voice_enable_door_rl_close", true));
-            obj.put("voice_door_rr", prefs.getBoolean("voice_enable_door_rr", true));
-            obj.put("voice_door_rr_close", prefs.getBoolean("voice_enable_door_rr_close", true));
-            obj.put("voice_door_rear", prefs.getBoolean("voice_enable_door_rear", true));
-            obj.put("voice_trunk_open", prefs.getBoolean("voice_enable_trunk_open", true));
-            obj.put("voice_trunk_close", prefs.getBoolean("voice_enable_trunk_close", true));
-            obj.put("voice_hood_open", prefs.getBoolean("voice_enable_hood_open", true));
-            obj.put("voice_hood_close", prefs.getBoolean("voice_enable_hood_close", true));
-            obj.put("voice_gear_d", prefs.getBoolean("voice_enable_gear_d", true));
-            obj.put("voice_gear_r", prefs.getBoolean("voice_enable_gear_r", true));
-
-            obj.put("wheel_long_press_ms", prefs.getInt("wheel_long_press_ms", 1500));
 
             // 每声效独立输出通道动态导出（有覆盖才导出 channel_<key>；未覆盖=前端跟随全局语音通道）
             for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {

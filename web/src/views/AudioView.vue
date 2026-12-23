@@ -170,19 +170,8 @@ import HelpDot from '../components/HelpDot.vue';
 import { store, bridge, openModal, showToast } from '../store';
 import { BLUETOOTH_PKG, isSystemShellPkg, readHiddenList, readManualList } from '../utils/musicSources';
 
-function showBluetoothCoexistHelp() {
-  openModal('confirm', {
-    title: '【使用说明】车载音乐与手机蓝牙语音共存机制',
-    desc: '1. 为什么播完微信语音后，车机自带音乐不会自动继续唱？\n・设备声音独立：车机自带音乐（如车机 QQ音乐/网易云）与手机微信分别运行在车机和手机两个不同设备上。\n・手机微信播放语音时，手机蓝牙声音会接入车机喇叭，车机自带音乐会被系统自动暂停；但微信播完后，手机并不会通知车机已结束，车机无法得知何时恢复播放。\n\n2. 为什么语音播完后突然唱起了手机里的歌？\n・手机系统优先机制：如果您的手机后台驻留了音乐软件（哪怕处于暂停状态），手机微信放完语音后，手机系统会自动判定优先唤醒手机自带的音乐继续播放，并通过蓝牙传给车机播放，而绝不会自动切回车机之前放的歌。\n・若您当前只想听车机自带音乐，建议将手机后台的音乐 App 彻底划掉关闭。\n\n3. 听完手机语音后，如何继续听车机自带音乐？\n・听完微信/导航语音后，若想继续听车机自带音乐，只需随手按一下方向盘上的切歌/播放键，或在车机屏幕上轻触一下播放即可继续。\n\n4. 如何获得「语音播完自动无缝续播」的体验？\n・推荐使用手机蓝牙播放音乐：直接在手机上听歌 + 听微信语音，手机系统即可原生实现语音播完秒级恢复音乐。',
-    tip: '听完手机语音想继续听车机音乐，随手按一下方向盘切歌键即可继续播放。',
-    showCancel: false,
-    confirmText: '我知道了'
-  });
-}
-
 // ================= 多媒体音源管理与优先级调度 =================
 const showReorderModal = ref(false);
-const isReordering = ref(false);
 const mediaScanning = ref(false);
 
 // 模块级极速缓存：切页时 0 毫秒瞬间恢复，彻底告别白屏与卡顿等待
@@ -376,13 +365,6 @@ function loadMediaApps(force = false) {
     mediaAppsList.value = [{ name: '手机蓝牙', pkg: BLUETOOTH_PKG, isBluetooth: true, source: 'auto' }];
   } finally {
     mediaScanning.value = false;
-  }
-}
-
-function toggleReordering() {
-  isReordering.value = !isReordering.value;
-  if (!isReordering.value) {
-    showToast('多媒体音源优先级已保存生效');
   }
 }
 

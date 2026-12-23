@@ -1,13 +1,9 @@
 package app.onepve.geely2022.utils;
 
 import android.content.Context;
-import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
-import org.json.JSONArray;
-import org.json.JSONObject;
 
-import java.util.List;
 
 /**
  * 车载应用分类、安全过滤与导航包识别通用工具模块
@@ -101,30 +97,4 @@ public final class AppFilterUtils {
                 || (p.startsWith("com.ecarx.") && !p.contains("appstore") && !p.contains("xcmedia") && !p.contains("multimedia") && !p.contains("carmedia") && !p.contains("upgrade"));
     }
 
-    /**
-     * 获取系统中已安装的全部车载导航应用列表（JSON 格式）
-     */
-    public static String getInstalledNavigationApps(Context context) {
-        JSONArray arr = new JSONArray();
-        if (context == null) return arr.toString();
-        try {
-            PackageManager pm = context.getPackageManager();
-            List<PackageInfo> installed = pm.getInstalledPackages(0);
-            for (PackageInfo pi : installed) {
-                if (pi.packageName == null) continue;
-                String pkg = pi.packageName.toLowerCase();
-                if (isNavigationApp(pkg, null) || pkg.equals("com.autonavi.amapauto")) {
-                    JSONObject item = new JSONObject();
-                    item.put("pkg", pi.packageName);
-                    String label = pi.applicationInfo != null ? pm.getApplicationLabel(pi.applicationInfo).toString() : pi.packageName;
-                    item.put("name", label);
-                    item.put("version", pi.versionName != null ? pi.versionName : "");
-                    boolean isSys = (pi.applicationInfo != null && (pi.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0);
-                    item.put("isSystem", isSys);
-                    arr.put(item);
-                }
-            }
-        } catch (Exception ignored) {}
-        return arr.toString();
-    }
 }

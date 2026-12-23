@@ -275,21 +275,6 @@ public class WebServer {
     }
 
     /**
-     * 【2026-12-07】实测端口是否真的在监听。
-     * 界面此前只显示网卡 IP，车机连上热点但服务未绑定时车主拿到一个连不上的地址，
-     * 表现为手机访问 ERR_CONNECTION_REFUSED 却无从判断原因。现改为真实探测本机回环。
-     */
-    public boolean isPortReallyListening() {
-        if (boundIp == null) return false;
-        try (Socket probe = new Socket()) {
-            probe.connect(new java.net.InetSocketAddress(boundIp, PORT), 600);
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    /**
      * 【2026-12-07】网络变化时自动重绑。
      * 车机从家里 Wi-Fi 切到手机热点后，旧 IP 失效，必须重新挑 IP 重建监听，
      * 否则手机访问不到助手。
@@ -534,13 +519,7 @@ public class WebServer {
         String json = String.format("{\"platform_code\":\"%s\",\"platform_name\":\"%s\",\"status\":\"ok\"}",
                 pCode, pName);
 
-        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-        String header = "HTTP/1.1 200 OK\r\n" +
-                "Content-Type: application/json; charset=UTF-8\r\n" +
-                "Content-Length: " + bytes.length + "\r\n" +
-                "Connection: close\r\n\r\n";
-        out.write(header.getBytes(StandardCharsets.UTF_8));
-        out.write(bytes);
+        sendJsonResponse(out, json);
     }
 
     private void handleApiListDownloads(OutputStream out) throws IOException {
@@ -603,13 +582,7 @@ public class WebServer {
         } catch (Exception ignored) {
         }
 
-        byte[] bytes = root.toString().getBytes(StandardCharsets.UTF_8);
-        String header = "HTTP/1.1 200 OK\r\n" +
-                "Content-Type: application/json; charset=UTF-8\r\n" +
-                "Content-Length: " + bytes.length + "\r\n" +
-                "Connection: close\r\n\r\n";
-        out.write(header.getBytes(StandardCharsets.UTF_8));
-        out.write(bytes);
+        sendJsonResponse(out, root.toString());
     }
 
     private void handleApiDownloadFile(String queryString, OutputStream out) throws IOException {

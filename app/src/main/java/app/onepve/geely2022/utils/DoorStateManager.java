@@ -2,8 +2,6 @@ package app.onepve.geely2022.utils;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.Handler;
-import android.os.Looper;
 
 import java.util.Map;
 import java.util.HashMap;
@@ -309,7 +307,4 @@ public class DoorStateManager {
 
     public int getCurrentRL() { return currentRL; }
     public int getCurrentRR() { return currentRR; }
-    public boolean isAnyDoorOpen() {
-        return currentFL == 1 || currentFR == 1 || currentRL == 1 || currentRR == 1;
-    }
 }

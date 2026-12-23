@@ -43,7 +43,6 @@ public class GearStateMachine {
 
     private int lastGearPos = -1;
     private int isGearVoiceArmed = 0; // 0=P挡静默休眠态, 1=车主激活态。【L4 更正】本字段目前只做诊断留痕，不参与播报判定，见类注释
-    private long bootInitTimeMs = System.currentTimeMillis(); // 开机/重置时间戳，用于冷启动自检毛刺吸收
     private Runnable pendingGearTask = null;
     private int pendingTargetGear = -1; // 防抖期目标挡位：同目标心跳不重置计时器
     // 换挡稳定收敛窗口：物理挡位必须连续稳定满 120ms 才算「确认跃变」并播报。
@@ -120,7 +119,6 @@ public class GearStateMachine {
         boolean changed = (lastGearPos != -1 || isGearVoiceArmed != 0);
         lastGearPos = -1;
         isGearVoiceArmed = 0;
-        bootInitTimeMs = System.currentTimeMillis();
         if (changed) {
             AppLogger.i("挡位与模式", "熄火休眠: 换挡状态机重置归零 (armed=0, lastGear=-1)");
         }

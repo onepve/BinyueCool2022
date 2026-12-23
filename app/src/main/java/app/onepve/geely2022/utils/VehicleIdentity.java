@@ -1,34 +1,13 @@
 package app.onepve.geely2022.utils;
 
-import android.content.ComponentName;
 import android.content.Context;
-import android.content.Intent;
-import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
-import android.net.Uri;
-import android.os.Environment;
-import android.os.StatFs;
-import android.provider.Settings;
-import android.util.Log;
 
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
 import java.io.InputStreamReader;
-import java.net.Inet4Address;
-import java.net.InetAddress;
-import java.net.NetworkInterface;
-import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Enumeration;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -108,18 +87,7 @@ public class VehicleIdentity {
 
     /** 读取车机自报的原始型号（为空就返回空，绝不填充本车默认值） */
     private static String readRawDeviceModel() {
-        try {
-            Class<?> sp = Class.forName("android.os.SystemProperties");
-            java.lang.reflect.Method m = sp.getMethod("get", String.class, String.class);
-            String model = (String) m.invoke(null, "ro.product.model", "");
-            if (model == null || model.trim().isEmpty()) {
-                model = PrivilegedExec.executeShell("getprop ro.product.model");
-            }
-            if (model == null) return "";
-            return model.trim().replaceAll("[^a-zA-Z0-9_-]", "");
-        } catch (Throwable ignored) {
-            return "";
-        }
+        return getSystemProp("ro.product.model", "").replaceAll("[^a-zA-Z0-9_-]", "");
     }
 
     /**
@@ -322,34 +290,12 @@ public class VehicleIdentity {
 
     /** 车机是否真的自报了设备型号（区分「实测」与「默认兜底」） */
     private static boolean hasSelfReportedModel() {
-        try {
-            Class<?> sp = Class.forName("android.os.SystemProperties");
-            java.lang.reflect.Method m = sp.getMethod("get", String.class, String.class);
-            String model = (String) m.invoke(null, "ro.product.model", "");
-            if (model == null || model.trim().isEmpty()) {
-                model = PrivilegedExec.executeShell("getprop ro.product.model");
-            }
-            return model != null && !model.trim().replaceAll("[^a-zA-Z0-9_-]", "").isEmpty();
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return !readRawDeviceModel().isEmpty();
     }
 
     public static String getCleanDeviceModel() {
-        try {
-            Class<?> sp = Class.forName("android.os.SystemProperties");
-            java.lang.reflect.Method m = sp.getMethod("get", String.class, String.class);
-            String model = (String) m.invoke(null, "ro.product.model", "");
-            if (model == null || model.trim().isEmpty()) {
-                model = PrivilegedExec.executeShell("getprop ro.product.model");
-            }
-            if (model != null) {
-                model = model.trim().replaceAll("[^a-zA-Z0-9_-]", "");
-            }
-            if (model != null && !model.isEmpty()) {
-                return model;
-            }
-        } catch (Throwable ignored) {}
+        String model = readRawDeviceModel();
+        if (!model.isEmpty()) return model;
         // 兜底：本软件专为缤越 COOL 开发，车机连型号都读不到时按本车处理，
         // 保证日志包命名、上传归档路径、诊断包都能正常生成。
         // 注意：这里只兜「一个字都读不到」的空值；车机报了什么就原样返回什么，
