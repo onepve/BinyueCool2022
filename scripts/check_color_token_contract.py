@@ -112,6 +112,33 @@ for f in sorted(SRC.rglob("*.vue")):
                 fail("%s 用了 bg-car-solid 但没配 text-white —— 实底按钮必须是白字（白天正文是深色字，压在蓝底上看不清）。" % where)
         if "text-white" in seg and BRIGHT_BG.search(seg):
             fail("%s 亮色底（200~500 档）配了 text-white —— 白字压亮底看不清也晃眼；改 bg-car-solid 或 600 以上深色档。" % where)
+        if SOLID_TOKEN.search(seg) and "h-[50px]" in seg and "px-4" in seg:
+            fail("%s 行内小按钮（h-50px + px-4）用了实心 bg-car-solid —— 列表/行里的小操作按钮一律素底"
+                 "（bg-car-item + border-car-border + 强调色文字），不许单独搞实心异形。" % where)
+
+# 2b. 同一排同款按钮里，不许单独冒出一个实心异形
+#     判据：按钮尺寸签名一致（高度/内边距/圆角相同）就算同一排；
+#     一排里只要既有素底 bg-car-item 又有实心 bg-car-solid，实心那个就是异形。
+BUTTON_BLOCK = re.compile(r"<button\b(.*?)</button>", re.S)
+SIZE_TOKEN = re.compile(r"(?:h-\[[^\]]+\]|w-full|px-\d+|rounded-[a-z0-9]+)")
+for f in sorted(SRC.rglob("*.vue")):
+    text = blank_comments(read(f))
+    groups = {}
+    for m in BUTTON_BLOCK.finditer(text):
+        block = m.group(1)
+        seg = " ".join(re.findall(r':?class="([^"]*)"', block))
+        sig = tuple(SIZE_TOKEN.findall(seg))
+        if len(sig) < 2:
+            continue
+        line = text.count("\n", 0, m.start()) + 1
+        groups.setdefault(sig, []).append((line, seg))
+    for sig, items in groups.items():
+        solids = [it for it in items if SOLID_TOKEN.search(it[1])]
+        ghosts = [it for it in items if "bg-car-item" in it[1]]
+        if solids and ghosts:
+            fail("%s:%d 一排同款按钮里单独一个用了实心 bg-car-solid（旁边还有 %d 个素底 bg-car-item）—— "
+                 "不许搞独立异形的实心按钮，改成和旁边一样的 bg-car-item + border-car-border + 强调色文字。"
+                 % (f.relative_to(ROOT), solids[0][0], len(ghosts)))
 
 # 实时日志字色（--text-log）必须真的被用上：一旦有人把日志区改回 text-car-text，
 # 夜间就又变回一整屏刺白 —— 这里同时卡「token 有没有人用」和「日志容器用的是不是它」。

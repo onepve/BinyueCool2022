@@ -155,7 +155,7 @@
                   class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
                   :class="(zip.active || up.phase === 'uploading')
                     ? 'bg-car-item border-car-border text-car-sub opacity-50 cursor-not-allowed'
-                    : 'bg-car-solid border-transparent text-white cursor-pointer'"
+                    : 'bg-car-item border-car-border text-car-accent cursor-pointer'"
                 >打包并上传</button>
                 <button
                   v-if="!row.t.zipped"

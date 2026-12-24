@@ -57,6 +57,13 @@ case("实底丢白字",
      "bg-car-solid font-black text-[16px]",
      "没配 text-white")
 
+# 4b) 一排素底按钮里单独冒出一个实心异形（「打包并上传」那种）
+case("行内实心异形复活",
+     LOG_MODAL,
+     "bg-car-item border-car-border text-car-accent cursor-pointer",
+     "bg-car-solid border-transparent text-white cursor-pointer",
+     "实心")
+
 # 5) 亮色底配白字（白字压亮黄看不清也晃眼）
 case("亮底白字复活",
      RABBIT,
