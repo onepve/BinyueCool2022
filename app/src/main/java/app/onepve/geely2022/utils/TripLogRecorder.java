@@ -2149,19 +2149,6 @@ public final class TripLogRecorder {
         return m + " 分钟";
     }
 
-    /** 打包进度（界面轮询用）。 */
-    public static String progressJson() {
-        JSONObject o = new JSONObject();
-        try {
-            o.put("zipping", zipping);
-            o.put("name", zipDirName == null ? "" : zipDirName);
-            o.put("percent", zipPercent);
-            o.put("message", zipMessage == null ? "" : zipMessage);
-        } catch (Throwable ignored) {
-        }
-        return o.toString();
-    }
-
     /** 中断正在进行的打包（界面上的「中断打包」）。 */
     public static void cancelZip() {
         zipCancelled = true;

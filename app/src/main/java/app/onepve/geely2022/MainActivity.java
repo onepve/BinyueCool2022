@@ -1767,10 +1767,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             return safeCall("[]", () -> TripLogRecorder.listAsJson());
         }
         @JavascriptInterface
-        public String getTripZipProgress() {
-            return safeCall("{\"zipping\":false}", () -> TripLogRecorder.progressJson());
-        }
-        @JavascriptInterface
         public String zipTripLog(final String dirName) {
             return safeCall("{\"started\":false,\"message\":\"打包没启动起来\"}", () -> TripLogRecorder.startZip(dirName, new TripLogRecorder.ZipListener() {
                 @Override
