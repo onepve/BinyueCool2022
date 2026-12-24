@@ -94,18 +94,6 @@
         >刷新</button>
       </template>
       <template v-else-if="page === 'list' && tab === 'wake'">
-        <div class="h-[52px] flex items-center rounded-xl border-2 border-car-border bg-car-item overflow-hidden shadow-sm">
-          <button
-            @click="setWakeDays(3)"
-            class="h-full px-4 font-black text-[15px] cursor-pointer whitespace-nowrap"
-            :class="wakeDays === 3 ? 'bg-car-accent-bg text-car-accent' : 'text-car-sub hover:text-car-text'"
-          >3 天</button>
-          <button
-            @click="setWakeDays(7)"
-            class="h-full px-4 font-black text-[15px] cursor-pointer whitespace-nowrap"
-            :class="wakeDays === 7 ? 'bg-car-accent-bg text-car-accent' : 'text-car-sub hover:text-car-text'"
-          >7 天</button>
-        </div>
         <button
           @click="askClearWakes"
           :disabled="loadingWakes || !wakes.length || zip.active || up.phase === 'uploading'"
@@ -275,7 +263,7 @@
             >打包并上传</button>
           </div>
           <div class="text-right text-[13px] text-car-sub font-bold leading-snug shrink-0">
-            <div>共 {{ wakes.length }} 次唤醒 · 留最近 {{ wakeDays }} 天，到期自动清掉最老的</div>
+            <div>共 {{ wakes.length }} 次唤醒 · 留最近 7 天，到期自动清掉最老的</div>
             <div>表格只记时间与结果，日志内容在实时日志里</div>
           </div>
         </div>
@@ -786,7 +774,8 @@ function askClearAll() {
 /* ================= 唤醒日志（钥匙叫醒的每一次） ================= */
 const wakes = ref([]);
 const loadingWakes = ref(false);
-const wakeDays = ref(7);
+/** 唤醒表固定看最近 7 天，不做天数切换（列表可以上下拖） */
+const WAKE_DAYS = 7;
 
 /** 最近一次「没上车」的唤醒：打包并上传就拍它 */
 const lastWake = computed(() => (wakes.value || []).find((w) => w.result === 0) || null);
@@ -795,7 +784,7 @@ function refreshWakes() {
   loadingWakes.value = true;
   loadTripState();
   try {
-    const res = parse(bridge.call('listWakeLogs', wakeDays.value), {});
+    const res = parse(bridge.call('listWakeLogs', WAKE_DAYS), {});
     wakes.value = Array.isArray(res.items) ? res.items : [];
   } catch (e) {
     wakes.value = [];
@@ -803,12 +792,6 @@ function refreshWakes() {
   } finally {
     loadingWakes.value = false;
   }
-}
-
-function setWakeDays(d) {
-  if (wakeDays.value === d) return;
-  wakeDays.value = d;
-  refreshWakes();
 }
 
 /** 结束时刻只取「时:分:秒」：月日跟开始时间在同一行已经有了，不重复写 */
