@@ -321,8 +321,6 @@ import { store, bridge, openModal, showToast, setStartupNav } from '../store';
 import { ref, computed } from 'vue';
 import FloatingView from './FloatingView.vue';
 import ThemeV2Panel from '../components/ThemeV2Panel.vue';
-import { getDaysToAdjustment } from '../utils/oilPriceData';
-import { fmtOilPrice } from '../utils/priceFormat.js';
 
 const activeTab = ref('desktop');
 const systemTabs = [
@@ -377,23 +375,6 @@ function toggleAutostart() {
   bridge.call('setAutostartEnabled', next);
   showToast(next ? '已开启车辆启动自动运行' : '已关闭车辆启动自动运行');
 }
-
-// 油价概览卡片状态
-const currentProvinceName = computed(() => store.oilPrice.selectedProvince || '北京');
-const currentOilData = computed(() => {
-  const p = currentProvinceName.value;
-  return store.oilPrice.regionalPrices[p] || store.oilPrice.regionalPrices['北京'];
-});
-const currentOilP92 = computed(() => currentOilData.value?.p92 ? fmtOilPrice(currentOilData.value.p92) : '--');
-const currentOilP95 = computed(() => currentOilData.value?.p95 ? fmtOilPrice(currentOilData.value.p95) : '--');
-const oilDaysText = computed(() => {
-  if (!store.oilPrice.nextAdjustment?.date) return '同步中';
-  const res = getDaysToAdjustment(store.oilPrice.nextAdjustment.date);
-  if (res.isPassed) return '今日调价';
-  if (res.days > 0) return `距调价仅剩 ${res.days} 天`;
-  if (res.hours > 0) return `距调价仅剩 ${res.hours} 小时`;
-  return '今晚调价';
-});
 
 // 启动首屏默认视图配置 (5 黄金大类 + 智能跟随)
 const STARTUP_NAV_ITEMS = [
