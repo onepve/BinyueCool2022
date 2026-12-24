@@ -1,7 +1,5 @@
 package app.onepve.geely2022.utils;
 
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * 点火判定死锁回归测试 (纯 Java，直跑 JVM，零 Android 依赖)。

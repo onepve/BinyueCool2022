@@ -116,6 +116,11 @@ final class VoiceArbiter {
         return state != State.IDLE;
     }
 
+    /** 当前正在播/占位的优先级：主源码不用，是两个 JVM 回归测试的判断入口，不能删 */
+    synchronized int getCurrentPriority() {
+        return current != null ? current.priority : Integer.MAX_VALUE;
+    }
+
     synchronized int queueSize() {
         return p2Queue.size();
     }
