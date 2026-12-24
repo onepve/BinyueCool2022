@@ -59,9 +59,6 @@ public class DriveModeManager {
         this.voicePlayer = voicePlayer;
     }
 
-    // 预留接口：当前全库零调用，保留供未来车型适配时外部查询当前驾驶模式使用
-    public int getDriveMode() { return lastDriveMode; }
-
     /**
      * 车辆熄火/断电/休眠复位：驾驶模式状态机重置归位为出厂默认【智能模式】
      * ⚠️ 幂等静默：仅在状态真正发生变化时才写日志，严禁被 MCU 心跳无限刷屏。

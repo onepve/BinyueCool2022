@@ -9,7 +9,6 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Process;
-import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Log;
 
@@ -176,23 +175,6 @@ public final class ForegroundAppDetector {
             Log.w(TAG, "usage stats probe failed: " + e.getMessage());
         }
         return false;
-    }
-
-    /** 跳转系统「使用情况访问」授权页，供车主手动勾选本应用 */
-    public static void openUsageAccessSettings(Context ctx) {
-        if (ctx == null) return;
-        try {
-            Intent i = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(i);
-        } catch (Throwable e) {
-            try {
-                Intent i2 = new Intent(Settings.ACTION_SETTINGS);
-                i2.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                ctx.startActivity(i2);
-            } catch (Throwable ignored) {
-            }
-        }
     }
 
     // ------------------------------------------------------------------

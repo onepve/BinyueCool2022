@@ -5,12 +5,9 @@ import android.content.Intent;
 import android.net.Uri;
 import android.util.Log;
 
-
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * ADB 授权通道总开关与特权命令执行。ADB 总开关关闭时一律 fail-closed，绝不回落普通 shell。
@@ -142,81 +139,6 @@ public class PrivilegedExec {
             AppLogger.w("电源与系统", "ADB 执行异常: " + e.getMessage());
         }
         return null;
-    }
-
-    /**
-     * 带硬超时的进程执行（返回 null 表示超时 / 失败，绝不阻塞调用线程超过 timeoutMs）
-     */
-    public static String execProcess(String arg0, String arg1, String arg2, long timeoutMs) {
-        final java.util.concurrent.atomic.AtomicReference<String> out = new java.util.concurrent.atomic.AtomicReference<>(null);
-        Thread t = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                Process p = null;
-                try {
-                    java.util.List<String> cmdList = new java.util.ArrayList<>();
-                    if (arg0 != null) cmdList.add(arg0);
-                    if (arg1 != null) cmdList.add(arg1);
-                    if (arg2 != null) cmdList.add(arg2);
-                    p = Runtime.getRuntime().exec(cmdList.toArray(new String[0]));
-                    final Process proc = p;
-
-                    // 【2026-12-07 M4 修复】原实现完全不读 stderr：子进程把 64KB 管道缓冲写满后
-                    //   就会阻塞，而主线程正卡在 stdout 的 readLine() 上，于是永久死锁。
-                    //   现在另开一个守护线程把 stderr 抽干。
-                    Thread drain = new Thread(new Runnable() {
-                        @Override
-                        public void run() {
-                            try (BufferedReader err = new BufferedReader(new InputStreamReader(proc.getErrorStream()), 1024)) {
-                                while (err.readLine() != null) {
-                                    // 只消费不保存，避免内存增长
-                                }
-                            } catch (Throwable ignored) {
-                            }
-                        }
-                    }, "SysExecStderrDrain");
-                    drain.setDaemon(true);
-                    drain.start();
-
-                    StringBuilder sb = new StringBuilder();
-                    // 【2026-12-07 M4 修复】原实现 reader 从不 close，只能等线程结束被 GC 回收。
-                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()), 1024)) {
-                        String line;
-                        while ((line = reader.readLine()) != null) {
-                            sb.append(line).append("\n");
-                            if (sb.length() > 65536) break;
-                        }
-                    }
-                    if (!p.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-                        // 【2026-12-07 M4 修复】原实现只 destroy()，进程可能不响应；
-                        //   且不 waitFor 会留下僵尸进程。
-                        p.destroyForcibly();
-                        p.waitFor(500, java.util.concurrent.TimeUnit.MILLISECONDS);
-                        return;
-                    }
-                    // 【2026-12-07 M4 修复】原判定是 exitValue()==0 || sb.length()>0，
-                    //   退出码非 0 只要有任意 stdout 就当成功，调用方无法区分失败。
-                    if (p.exitValue() == 0) {
-                        out.set(sb.toString());
-                    }
-                } catch (Throwable ignored) {
-                } finally {
-                    if (p != null) {
-                        try {
-                            p.destroyForcibly();
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                }
-            }
-        }, "SysExecTimeout");
-        t.setDaemon(true);
-        t.start();
-        try {
-            t.join(timeoutMs + 200L);
-        } catch (InterruptedException ignored) {
-        }
-        return out.get();
     }
 
     /**

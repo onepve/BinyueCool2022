@@ -711,23 +711,6 @@ public class MediaCenterAPI {
         return this.isInitialized && this.mediaCenterSvc != null;
     }
 
-    public boolean isServiceAlive() {
-        IMediaCenterSvc iMediaCenterSvc = this.mediaCenterSvc;
-        if (iMediaCenterSvc == null) {
-            return false;
-        }
-        try {
-            IBinder asBinder = iMediaCenterSvc.asBinder();
-            if (asBinder != null && asBinder.isBinderAlive()) {
-                if (asBinder.pingBinder()) {
-                    return true;
-                }
-            }
-        } catch (Exception e) {
-        }
-        return false;
-    }
-
     public String queryCurrentFocusClient(Object obj) {
         IMediaCenterSvc iMediaCenterSvc = this.mediaCenterSvc;
         if (iMediaCenterSvc != null && obj != null) {

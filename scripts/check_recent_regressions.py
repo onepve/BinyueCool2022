@@ -113,9 +113,9 @@ CONTRACTS = [
   [r'WHITELIST_TTL_MS',r'refreshWhitelistAsync\(\)'], [r'executeShell\(']),
  ('adb-cached', JAVA+'utils/PrivilegedExec.java', 'public static String executePrivileged',
   [r'isAdbPortOpenCached\(\)', r'executeShell\(cmd\)'], [r'execProcess\("su"', r'\bsu\b']),
- ('process-timeout', JAVA+'utils/PrivilegedExec.java', 'public static String execProcess',
-  [r'waitFor\(timeoutMs,',r't.join\(timeoutMs \+ 200L\)'], [r'\.waitFor\(\)']),
- ('foreground-breaker', JAVA+'utils/ForegroundAppDetector.java', 'private static String queryByDumpsys',
+  # 【2026-12-24 车主授权清理】execProcess 全仓零调用，已整段删除，超时契约随之作废；
+# 现存进程执行只走 executeShell / executePrivileged，超时保护在 Runtime.waitFor(timeout) 上。
+('foreground-breaker', JAVA+'utils/ForegroundAppDetector.java', 'private static String queryByDumpsys',
   [r'System.currentTimeMillis\(\) < dumpsysPausedUntil',r'dumpsysFailStreak >= 3',r'executeWithTimeout\('], []),
  ('device-info-worker', JAVA+'MainActivity.java', 'public void pushDeviceInfoToWeb()',
   [r'DEVICE_INFO_EXECUTOR.execute\(',r'if\s*\(deviceInfoPushing\) return',r'mainHandler.post\('], []),

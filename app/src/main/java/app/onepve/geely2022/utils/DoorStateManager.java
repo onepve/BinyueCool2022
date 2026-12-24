@@ -304,7 +304,4 @@ public class DoorStateManager {
             }
         }
     }
-
-    public int getCurrentRL() { return currentRL; }
-    public int getCurrentRR() { return currentRR; }
 }

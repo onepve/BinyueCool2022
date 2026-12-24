@@ -42,11 +42,6 @@ public class AndroidCarClient {
     /** 连接所处阶段，供上层取证日志回答「卡在哪一步」 */
     private volatile String mConnectStage = "未开始";
 
-    public String getConnectStage() {
-        if (mConnected) return "已连上";
-        return mConnectStage;
-    }
-
     public interface OnCarConnectListener {
         void onCarConnected();
         void onCarDisconnected();

@@ -2065,21 +2065,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 return false;
             }
         }
-        /** 跳转系统「使用情况访问」授权页（主页面判定所需，授权一次永久有效） */
-        @JavascriptInterface
-        public void openUsageAccessSettings() {
-            mainHandler.post(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        ForegroundAppDetector.openUsageAccessSettings(context);
-                        AppLogger.action("电源与系统", "跳转使用情况访问授权页", true, "ACTION_USAGE_ACCESS_SETTINGS");
-                    } catch (Throwable e) {
-                        AppLogger.action("电源与系统", "跳转使用情况访问授权页失败", false, String.valueOf(e.getMessage()));
-                    }
-                }
-            });
-        }
         @JavascriptInterface
         public boolean isNightMode() {
             try {
