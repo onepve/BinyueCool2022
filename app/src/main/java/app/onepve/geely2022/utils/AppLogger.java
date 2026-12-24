@@ -277,6 +277,41 @@ public class AppLogger {
     }
 
     /**
+     * 【2026-12-24 车主定】界面展示专用：去掉行首的 T+ 开机相对耗时，只留可读的日期时间。
+     *
+     * T+ 是排查用的可信时间轴主键（冷启动 RTC 未校时时墙钟会从 2010 跳变），
+     * 内存环形缓冲区与导出/落盘一律保留原格式，只在这里做展示层剥离，
+     * 不删 formatUptime、不改 writeLog 拼接，避免破坏取证口径。
+     * 一行 `[T+00:12:33.456 | 2026-12-24 10:00:00.123] [INFO] [模块] 消息`
+     * 展示为 `[2026-12-24 10:00:00.123] [INFO] [模块] 消息`。
+     */
+    static String stripUptimeForDisplay(String logs) {
+        if (logs == null || logs.isEmpty()) return logs;
+        StringBuilder out = new StringBuilder(logs.length());
+        int from = 0;
+        while (from < logs.length()) {
+            int nl = logs.indexOf('\n', from);
+            if (nl < 0) nl = logs.length();
+            String line = logs.substring(from, nl);
+            if (line.startsWith("[T+")) {
+                int sep = line.indexOf(" | ", 3);
+                if (sep > 0 && sep < 40) {
+                    line = "[" + line.substring(sep + 3);
+                }
+            }
+            out.append(line);
+            if (nl < logs.length()) out.append('\n');
+            from = nl + 1;
+        }
+        return out.toString();
+    }
+
+    /** 界面展示用：原始日志去掉 T+ 前缀后返回（数据层仍保留 T+）。 */
+    public static String readRecentLogsForDisplay(int maxLines) {
+        return stripUptimeForDisplay(readRecentLogs(maxLines));
+    }
+
+    /**
      * 读取最近的 N 行守护日志（直接从纯内存环形缓冲区读取，0 磁盘 I/O 损耗）
      */
     public static String readRecentLogs(int maxLines) {

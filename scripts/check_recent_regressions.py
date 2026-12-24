@@ -466,6 +466,17 @@ def evaluate(files):
         failures.append('logmodal-realtime-clear-should-be-removed')
     if not re.search(r'askClearAll', logmodal) or not re.search(r'clearTripLogs', logmodal):
         failures.append('logmodal-missing:clearTripLogs')
+    # 【2026-12-24 车主定】实时日志是给人看的，界面不许出现 T+（车主不懂）；
+    # 但代码层必须原样保留 T+ 取证时间轴（冷启动墙钟从 2010 跳变，只有它是可信主键）。
+    # 所以锁两条：核心 formatUptime 与原始拼接仍在；展示路径必须走剥离方法。
+    al_src = files.get(JAVA+'utils/AppLogger.java', '')
+    ma_src = files.get(JAVA+'MainActivity.java', '')
+    if 'formatUptime' not in al_src or '"T+%02d:%02d:%02d.%03d"' not in al_src:
+        failures.append('log-uptime-core-should-be-kept')
+    if 'stripUptimeForDisplay' not in al_src or 'readRecentLogsForDisplay' not in al_src:
+        failures.append('log-display-strip-missing:AppLogger')
+    if 'return AppLogger.readRecentLogsForDisplay(' not in ma_src:
+        failures.append('log-display-strip-not-wired:MainActivity')
     for pat in (r"renameCurrentStartStamp", r"KEEP_TRIPS\b", r"pruneOldTrips"):
         if re.search(pat, trip_src):
             failures.append('triplog-dead-ref:' + pat)

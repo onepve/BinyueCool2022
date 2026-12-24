@@ -1700,7 +1700,9 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
 
         @JavascriptInterface
         public String getRecentLogs(int lines) {
-            return AppLogger.readRecentLogs(lines <= 0 ? 300 : lines);
+            // 【2026-12-24 车主定】界面只看可读的日期时间：展示层去掉 T+ 前缀，
+            // 原始日志（内存环 / 落盘 / 导出）仍由 AppLogger 保留 T+ 取证时间轴。
+            return AppLogger.readRecentLogsForDisplay(lines <= 0 ? 300 : lines);
         }
         @JavascriptInterface
         public String uploadDiagnosticLog(final String filePath) {
