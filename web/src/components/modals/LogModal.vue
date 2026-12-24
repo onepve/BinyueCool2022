@@ -13,21 +13,21 @@
       <div v-if="page === 'list'" class="flex items-center space-x-2">
         <button
           @click="switchTab('realtime')"
-          class="h-[52px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm whitespace-nowrap shrink-0"
+          class="h-[52px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm whitespace-nowrap"
           :class="tab === 'realtime'
             ? 'bg-car-accent-bg border-transparent text-car-accent'
             : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
         >实时日志</button>
         <button
           @click="switchTab('trips')"
-          class="h-[52px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm whitespace-nowrap shrink-0"
+          class="h-[52px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm whitespace-nowrap"
           :class="tab === 'trips'
             ? 'bg-car-accent-bg border-transparent text-car-accent'
             : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
         >行车日志</button>
         <button
           @click="switchTab('wake')"
-          class="h-[52px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm whitespace-nowrap shrink-0"
+          class="h-[52px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm whitespace-nowrap"
           :class="tab === 'wake'
             ? 'bg-car-accent-bg border-transparent text-car-accent'
             : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
@@ -90,6 +90,31 @@
         <button
           @click="refreshTrips"
           :disabled="loadingTrips || zip.active || up.phase === 'uploading'"
+          class="h-[52px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+        >刷新</button>
+      </template>
+      <template v-else-if="page === 'list' && tab === 'wake'">
+        <div class="h-[52px] flex items-center rounded-xl border-2 border-car-border bg-car-item overflow-hidden shadow-sm">
+          <button
+            @click="setWakeDays(3)"
+            class="h-full px-4 font-black text-[15px] cursor-pointer whitespace-nowrap"
+            :class="wakeDays === 3 ? 'bg-car-accent-bg text-car-accent' : 'text-car-sub hover:text-car-text'"
+          >3 天</button>
+          <button
+            @click="setWakeDays(7)"
+            class="h-full px-4 font-black text-[15px] cursor-pointer whitespace-nowrap"
+            :class="wakeDays === 7 ? 'bg-car-accent-bg text-car-accent' : 'text-car-sub hover:text-car-text'"
+          >7 天</button>
+        </div>
+        <button
+          @click="askClearWakes"
+          :disabled="loadingWakes || !wakes.length || zip.active || up.phase === 'uploading'"
+          class="h-[52px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:text-rose-400 hover:border-rose-500 font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+          title="只清这张唤醒表，日志目录不动"
+        >一键清空</button>
+        <button
+          @click="refreshWakes"
+          :disabled="loadingWakes || zip.active || up.phase === 'uploading'"
           class="h-[52px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
         >刷新</button>
       </template>
@@ -213,34 +238,6 @@
 
     <!-- ========== 页签 3：唤醒日志（车钥匙叫醒的每一次：时间 / 持续 / 结果） ========== -->
     <div v-else-if="tab === 'wake' && page === 'list'" class="flex flex-col flex-1 min-h-0">
-    <!-- 唤醒页自己的工具条：日期范围 + 清空 + 刷新，不跟页签挤一行 -->
-      <div v-if="page === 'list' && tab === 'wake'" class="shrink-0 mb-3 flex items-center justify-between">
-        <div class="h-[50px] flex items-center rounded-xl border-2 border-car-border bg-car-item overflow-hidden shadow-sm">
-          <button
-            @click="setWakeDays(3)"
-            class="h-full px-5 font-black text-[15px] cursor-pointer whitespace-nowrap"
-            :class="wakeDays === 3 ? 'bg-car-accent-bg text-car-accent' : 'text-car-sub hover:text-car-text'"
-          >3 天</button>
-          <button
-            @click="setWakeDays(7)"
-            class="h-full px-5 font-black text-[15px] cursor-pointer whitespace-nowrap"
-            :class="wakeDays === 7 ? 'bg-car-accent-bg text-car-accent' : 'text-car-sub hover:text-car-text'"
-          >7 天</button>
-        </div>
-        <div class="flex items-center space-x-3">
-          <button
-            @click="askClearWakes"
-            :disabled="loadingWakes || !wakes.length || zip.active || up.phase === 'uploading'"
-            class="h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:text-rose-400 hover:border-rose-500 font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
-          >一键清空</button>
-          <button
-            @click="refreshWakes"
-            :disabled="loadingWakes || zip.active || up.phase === 'uploading'"
-            class="h-[50px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
-          >刷新</button>
-        </div>
-      </div>
-
       <div v-if="loadingWakes" class="py-8 text-center text-[16.5px] font-black text-car-sub">正在读取唤醒记录…</div>
 
       <div v-else-if="wakes.length === 0" class="py-8 text-center text-[16.5px] font-black text-car-sub">
@@ -267,23 +264,19 @@
 
         <!-- 底部一整条横排：左边打包最近一次迎宾，右边两行说明，中间不留空 -->
         <div class="shrink-0 mt-3 flex items-center justify-between space-x-4">
-          <div class="flex items-center space-x-4 rounded-xl border-2 border-car-border bg-car-item px-4 py-2.5 min-w-0">
-            <div class="min-w-0">
-              <div class="text-[13.5px] font-black text-car-accent whitespace-nowrap">最近一次迎宾</div>
-              <div v-if="lastWake" class="text-[13.5px] font-bold text-car-text whitespace-nowrap mt-0.5">
-                {{ lastWake.startTime }}<span class="text-car-sub font-bold mx-1">→</span>{{ endShort(lastWake) }} · {{ durText(lastWake.durationMs) }}
-              </div>
-              <div v-else class="text-[13.5px] font-bold text-car-sub whitespace-nowrap mt-0.5">这几天没有</div>
-            </div>
+          <div class="flex items-center space-x-3 rounded-xl border-2 border-car-border bg-car-item px-4 py-2 min-w-0">
+            <span class="text-[14px] font-black text-car-accent whitespace-nowrap">最近一次迎宾</span>
+            <span v-if="lastWake" class="text-[13.5px] font-bold text-car-text truncate">{{ lastWake.startTime }}<span class="text-car-sub font-bold mx-1">→</span>{{ endShort(lastWake) }} · {{ durText(lastWake.durationMs) }}</span>
+            <span v-else class="text-[13.5px] font-bold text-car-sub whitespace-nowrap">这几天没有</span>
             <button
               @click="packLastWake"
               :disabled="!lastWake || zip.active || up.phase === 'uploading'"
-              class="h-[50px] px-5 rounded-lg border-2 font-black text-[14px] whitespace-nowrap bg-car-item border-car-border text-car-accent cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+              class="h-[50px] px-5 rounded-lg border-2 font-black text-[14px] whitespace-nowrap bg-car-item border-car-border text-car-accent cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >打包并上传</button>
           </div>
           <div class="text-right text-[13px] text-car-sub font-bold leading-snug shrink-0">
-            <div>共 {{ wakes.length }} 次唤醒 · 留最近 {{ wakeDays }} 天</div>
-            <div>表格只记起止时刻与结果，正文在实时日志里</div>
+            <div>共 {{ wakes.length }} 次唤醒 · 留最近 {{ wakeDays }} 天，到期自动清掉最老的</div>
+            <div>表格只记时间与结果，日志内容在实时日志里</div>
           </div>
         </div>
       </div>
@@ -845,7 +838,7 @@ function wakeColor(result) {
 function wakeText(result) {
   if (result === 2) return '上车 · 已点火出发';
   if (result === 1) return '上车 · 用车机（未点火）';
-  return '没上车（疑似被钥匙唤醒后无其他操作）';
+  return '没上车（无人操作）';
 }
 
 /** 只清这张表，日志目录一个都不动 */
