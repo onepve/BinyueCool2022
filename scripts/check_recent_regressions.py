@@ -378,10 +378,25 @@ def evaluate(files):
         failures.append('theme-switch-no-transition-css-missing')
     # 启动分段打点：旧日志只有「界面启动完成」一个总耗时，无法定位卡在哪一段
     main_act = files.get(JAVA+'MainActivity.java', '')
-    for seg in ('段1', '段2', '段3', '段4'):
+    for seg in ('启动第 1 步', '启动第 2 步', '启动第 3 步', '启动第 4 步'):
         if seg not in main_act:
             failures.append('boot-segment-timing-missing:' + seg)
             break
+    # 2026-12-24 日志 297449：手机卡号 / T-Box 串号原来裸奔，JSON 里带 \\" 转义的 ihuId/xdsn 也没抹掉
+    log_archive = files.get(JAVA+'utils/LogArchive.java', '')
+    for token in ('PATTERN_IMSI', 'PATTERN_ICCID', 'PATTERN_TBOX', '[REDACTED_IMSI]', '[REDACTED_ICCID]'):
+        if token not in log_archive:
+            failures.append('privacy-imsi-iccid-redact-missing:' + token)
+    if '\\\\?[\\"\']?' not in log_archive:
+        failures.append('privacy-json-escaped-key-redact-missing')
+    # 297449 实测：ADB 命令没拿到退出标记时直接返回失败，导致「放行系统安装校验」误报；
+    # 必须作废连接后重跑一次，且报错文案不能再咬定「授权通道没连上」
+    adb = files.get(JAVA+'utils/AdbClient.java', '')
+    if '未取得命令退出码' not in adb or 'firstError = new Exception(first.error)' not in adb:
+        failures.append('adb-missing-exit-marker-retry-missing')
+    sysguard = files.get(JAVA+'utils/SystemGuard.java', '')
+    if 'ADB 授权通道没连上' in sysguard:
+        failures.append('sysguard-adb-wrong-message-back')
 
     logger = clean(files.get(JAVA+'utils/AppLogger.java', ''))
     if not re.search(r'if\s*\(lastLogTime\.size\(\) > 500\)\s*\{\s*lastLogTime\.clear\(\);', logger):

@@ -59,6 +59,14 @@ public class LogArchive {
     //    "uid.string":"B0928A74...|0" 全部裸奔。这两项能直接定位到具体一台车，比 VIN 还敏感。
     private static final java.util.regex.Pattern PATTERN_IMEI = java.util.regex.Pattern.compile("\\b86[0-9]{13}\\b");
 
+    // ⑥ 手机卡与 T-Box 串号（2026-12-24 实车 297449 实测漏网）：IMSI（4600 开头 15 位）、
+    //    ICCID（8986 开头 20 位）、tboxId 全是明文；且 JSON 里写成 \"ihuId\":\"…\" 带反斜杠转义，
+    //    原 IHUID / XDSN 正则要求冒号紧跟键名，被这个反斜杠挡住，deviceServiceID_Json 整行全漏。
+    private static final java.util.regex.Pattern PATTERN_IMSI = java.util.regex.Pattern.compile("\\b4600[0-9]{11}\\b");
+    private static final java.util.regex.Pattern PATTERN_ICCID = java.util.regex.Pattern.compile("\\b8986[0-9]{15,18}\\b");
+    private static final java.util.regex.Pattern PATTERN_TBOX = java.util.regex.Pattern.compile(
+            "(?i)(tbox_?id\\s*[:=]\\s*\\\\?[\"']?)([A-Za-z0-9_\\\\-]{8,})");
+
     private static final char QUOTE = (char) 34;   // 双引号，避开 Java 源码里 \" 的转义地狱
 
     private static final java.util.regex.Pattern PATTERN_TRACK_UID = java.util.regex.Pattern.compile(
@@ -94,13 +102,13 @@ public class LogArchive {
     private static final java.util.regex.Pattern PATTERN_DETAIL_ADDR = java.util.regex.Pattern.compile(
             "(?i)(\"detail\"\\s*:\\s*\")([^\"]*[\\u4e00-\\u9fff][^\"]*)(\")");
 
-    private static final java.util.regex.Pattern PATTERN_XDSN = java.util.regex.Pattern.compile("(?i)(getXDSN|deviceID|XDSN)\\s*[:=]\\s*([A-Za-z0-9_]{4})[A-Za-z0-9_]{4,}([A-Za-z0-9_]{4})");
+    private static final java.util.regex.Pattern PATTERN_XDSN = java.util.regex.Pattern.compile("(?i)(getXDSN|deviceID|XDSN)\\\\?[\"']?\\s*[:=]\\s*\\\\?[\"']?([A-Za-z0-9_]{4})[A-Za-z0-9_]{4,}([A-Za-z0-9_]{4})");
 
     // ⑤ 亿咖通硬件唯一码 IHUID（2026-12-10 本车日志实测 57 处裸奔：getIHUID: … 50 处 / ihuId=… 2 处 /
     //    MQTT 广播名与 X-CLIENT-ID 里的裸值 5 处），能直接定位到具体一台车机，与 VIN 同级敏感；
     //    旧版脱敏只覆盖 VIN 与埋点设备号，完全没管它。注意不能加 \b 锚点：getIHUID 前接字母会被吃掉
     private static final java.util.regex.Pattern PATTERN_IHUID = java.util.regex.Pattern.compile(
-            "(?i)(ihu_?id\\s*[:=]\\s*['\"]?)([A-Za-z0-9_\\-]{8,})");
+            "(?i)(ihu_?id\\s*\\\\?[\"']?\\s*[:=]\\s*\\\\?[\"']?)([A-Za-z0-9_\\-]{8,})");
 
     // IHUID 真实值惰性缓存：裸值没有任何关键字可抓，只能按值全文抹除
     private static volatile String CACHED_IHUID;
@@ -339,6 +347,16 @@ public class LogArchive {
         }
         if (clean.contains("uid.string")) {
             clean = PATTERN_TRACK_UID.matcher(clean).replaceAll("$1[REDACTED_DEVICE_ID]");
+        }
+        // 手机卡 / T-Box 串号兜底（不依赖键名）：4600 开头 15 位按 IMSI、8986 开头按 ICCID 抹
+        if (clean.contains("4600")) {
+            clean = PATTERN_IMSI.matcher(clean).replaceAll("[REDACTED_IMSI]");
+        }
+        if (clean.contains("8986")) {
+            clean = PATTERN_ICCID.matcher(clean).replaceAll("[REDACTED_ICCID]");
+        }
+        if (clean.contains("tbox") || clean.contains("TBOX") || clean.contains("TBox")) {
+            clean = PATTERN_TBOX.matcher(clean).replaceAll("$1[REDACTED_TBOX]");
         }
         return clean;
     }

@@ -374,7 +374,19 @@ public class AdbClient {
         Exception firstError;
         synchronized (sConnLock) {
             try {
-                return executeInternal(context, command);
+                AdbResult first = executeInternal(context, command);
+                // 【2026-12-24 实车 297449】命令没拿到退出标记（error 带「未取得命令退出码」）时，
+                //   说明这条复用连接上混进了上一条超时命令的残包，再拿它发命令只会一直错。
+                //   以前这种失败不抛异常、直接返回失败 → 「放行系统安装校验」明明授权正常却报失败。
+                //   这里按异常同路处理：作废连接、退避后重连再跑一次。
+                if (first.success || !first.error.contains("未取得命令退出码")) {
+                    return first;
+                }
+                firstError = new Exception(first.error);
+                if (sConnectionHolder != null) {
+                    sConnectionHolder.close();
+                    sConnectionHolder = null;
+                }
             } catch (Exception e) {
                 firstError = e;
                 // 如果当前复用通道因超时或休眠断开，标记作废，等下重连

@@ -141,7 +141,7 @@ public class WindowStateManager {
 
         // 到达端点（0 或 100）：只有本次动作见过中间开度才播；否则只当基线更新（解锁自检）
         if (!armed[idx]) {
-            AppLogger.diag("车窗播报", "baseline " + POS[idx] + "=" + val + " 无中间开度，不播");
+            AppLogger.diag("车窗播报", "初始状态 " + NAMES[idx] + "=" + val + "，没有中间状态，不播");
             return;
         }
         armed[idx] = false;
@@ -176,14 +176,14 @@ public class WindowStateManager {
         int target = open ? 100 : 0;
         if (lastAnnounceTarget[idx] == target && now - lastAnnounceAt[idx] < DUP_GUARD_MS) return;
         if (!itemEnabled(idx, open)) {
-            AppLogger.diag("车窗播报", "skip " + POS[idx] + (open ? "_open" : "_close") + " 开关关闭");
+            AppLogger.diag("车窗播报", "跳过 " + NAMES[idx] + (open ? "已打开" : "已关好") + "（开关关着）");
             return;
         }
         lastAnnounceAt[idx] = now;
         lastAnnounceTarget[idx] = target;
 
         pending.add(new Ev(idx, open, now));
-        AppLogger.diag("车窗播报", "reached " + POS[idx] + (open ? "_open" : "_close"));
+        AppLogger.diag("车窗播报", NAMES[idx] + (open ? "已打开" : "已关好") + "，准备播报");
         if (!flushScheduled) {
             flushScheduled = true;
             pendingFirstAt = now;
@@ -260,7 +260,7 @@ public class WindowStateManager {
         // 过期作废
         for (int i = queue.size() - 1; i >= 0; i--) {
             if (now - queue.get(i).ts > QUEUE_TTL_MS) {
-                AppLogger.diag("车窗播报", "expired " + label(queue.get(i)));
+                AppLogger.diag("车窗播报", "排太久作废：" + label(queue.get(i)));
                 queue.remove(i);
             }
         }
@@ -297,7 +297,7 @@ public class WindowStateManager {
             file = "window_" + POS[e.idx] + (e.open ? "_open" : "_close") + ".mp3";
             text = NAMES[e.idx] + (e.open ? "已打开" : "已关好");
         }
-        AppLogger.diag("车窗播报", "play " + file);
+        AppLogger.diag("车窗播报", "开始播报 " + text + "（" + file + "）");
         player.play(file, text, VoiceArbiter.PRIORITY_P2_DOOR);
     }
 

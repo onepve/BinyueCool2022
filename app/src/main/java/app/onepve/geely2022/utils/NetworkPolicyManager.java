@@ -176,7 +176,7 @@ public class NetworkPolicyManager {
             PrivilegedExec.executeWithTimeout(ctx, "service call bluetooth_manager " + (enable ? "6" : "8"), 600);
         }
         boolean actual = isBluetoothEnabled();
-        AppLogger.i("电源与系统", "主动切换蓝牙 -> " + enable + "，实际状态=" + actual);
+        AppLogger.i("电源与系统", "尝试" + (enable ? "打开" : "关闭") + "蓝牙，实际状态=" + (actual ? "已打开" : "未打开"));
         return actual == enable;
     }
 

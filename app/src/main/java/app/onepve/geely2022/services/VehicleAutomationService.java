@@ -425,9 +425,9 @@ public class VehicleAutomationService extends Service {
 
                 if ((uptimeOk && playerIdle && carInUse) || forced) {
                     idleVoiceSynced = true;
-                    AppLogger.i("电源与系统", "语音资产空闲核对 | 已等 " + (elapsed / 1000)
-                            + "s | 车速=" + currentSpeedKmH + " | 电源=" + lastPowerMode
-                            + " | 挡位=" + lastGearPos + (forced ? " | 超时强制" : ""));
+                    AppLogger.i("电源与系统", "播报资源已空出（等了 " + (elapsed / 1000)
+                            + " 秒，车速 " + currentSpeedKmH + "，电源 " + lastPowerMode
+                            + "，挡位 " + lastGearPos + (forced ? "，等超时了直接放行" : "") + "）");
                     if (voicePlayer != null) voicePlayer.onIdleSyncVoice();
                     return;
                 }
@@ -1184,7 +1184,7 @@ public class VehicleAutomationService extends Service {
                             // 【2026-12-15 日志 807315 降噪】阈值 300→1000ms：300ms 档 10 分钟记了 18 条，都是常规波动；
                             // 只留真正离谱的滞后（>1 秒）做告警。
                             if (frameLagMs > 1000) {
-                                AppLogger.i("挡位与模式", "挡位帧到手滞后 " + frameLagMs + "ms（车机日志时间 vs 本机时间），已按最新帧立即处理");
+                                AppLogger.i("挡位与模式", "挡位消息晚了 " + frameLagMs + " 毫秒才收到（车机时间与本机不同步），已按最新挡位处理");
                             }
                             parseLogLine(line);
                         }
@@ -1280,8 +1280,8 @@ public class VehicleAutomationService extends Service {
                 return false;
             }
             if (stampMs < gearLastAcceptedStampMs) {
-                AppLogger.i("挡位与模式", "挡位旧帧晚到已丢弃：帧时间比已处理帧早 "
-                        + (gearLastAcceptedStampMs - stampMs) + "ms，不回退挡位");
+                AppLogger.i("挡位与模式", "收到一条更早的旧挡位消息（早 "
+                        + (gearLastAcceptedStampMs - stampMs) + " 毫秒），已忽略，挡位不回退");
                 return true;
             }
             gearLastAcceptedStampMs = stampMs;
@@ -1719,9 +1719,9 @@ public class VehicleAutomationService extends Service {
                                 if (firstSeen) gearHighNibbleLogged.set(rawHex & 0xFF);
                             }
                             if (firstSeen) {
-                                AppLogger.i("挡位与模式", "换挡报文高位非零(原始值=" + hexStr + "，高位=0x"
-                                        + Integer.toHexString((rawHex >> 4) & 0x0F) + ")：按低 4 位识别为【"
-                                        + (gearVal > 0 ? String.valueOf(gearVal) : "无效") + "】，高位语义未知仅留痕不拦截"
+                                AppLogger.i("挡位与模式", "挡位原始报文带未识别位（原始值=" + hexStr + "，高位=0x"
+                                        + Integer.toHexString((rawHex >> 4) & 0x0F) + "）：按低 4 位当【"
+                                        + (gearVal > 0 ? String.valueOf(gearVal) : "无效") + "】挡处理，高位含义未知只记不拦"
                                         + "（本次开机同一原始值只记这一条）");
                             }
                         }

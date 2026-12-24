@@ -270,8 +270,8 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         try {
             long procStart = android.os.Process.getStartElapsedRealtime();
             // 【保留】有诊断价值：区分「进程加载慢」与「onCreate 慢」
-            AppLogger.summary("电源与系统", "界面进程已就绪 | 进程启动到 onCreate 耗时 "
-                    + (SystemClock.elapsedRealtime() - procStart) + "ms");
+            AppLogger.summary("电源与系统", "界面已打开 | 服务从启动到现在过了 "
+                    + (SystemClock.elapsedRealtime() - procStart) + " 毫秒");
         } catch (Throwable t) {
             AppLogger.summary("电源与系统", "界面进程已就绪 | 取进程启动时间失败: " + t.getMessage());
         }
@@ -285,7 +285,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             }
             String ref = "null";
             try { ref = String.valueOf(getReferrer()); } catch (Throwable ignored) {}
-            AppLogger.summary("电源与系统", "界面被拉起 | action=" + act + " extras=[" + extras + "] ref=" + ref);
+            AppLogger.summary("电源与系统", "界面被拉起 | 动作=" + act + " 参数=[" + extras + "] 来源=" + ref);
         } catch (Throwable t) {
             AppLogger.summary("电源与系统", "界面被拉起 | 取启动来源失败: " + t.getMessage());
         }
@@ -297,17 +297,17 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         hideSystemUI();
         setContentView(R.layout.activity_main);
         splashView = findViewById(R.id.splash_view);
-        AppLogger.i("电源与系统", "段1 布局与启动层就绪: " + (SystemClock.elapsedRealtime() - bootT0) + "ms");
+        AppLogger.i("电源与系统", "启动第 1 步（界面框架）: " + (SystemClock.elapsedRealtime() - bootT0) + " 毫秒");
 
         long tSplash = SystemClock.elapsedRealtime();
         if (splashView != null) splashView.setVisibility(android.view.View.VISIBLE);
-        AppLogger.i("电源与系统", "段2 启动画面与主题应用: " + (SystemClock.elapsedRealtime() - tSplash) + "ms（累计 "
-                + (SystemClock.elapsedRealtime() - bootT0) + "ms）");
+        AppLogger.i("电源与系统", "启动第 2 步（启动画面与主题）: " + (SystemClock.elapsedRealtime() - tSplash) + " 毫秒（累计 "
+                + (SystemClock.elapsedRealtime() - bootT0) + " 毫秒）");
 
         long t2 = SystemClock.elapsedRealtime();
         initWebView();
-        AppLogger.i("电源与系统", "段3 WebView 初始化与首屏装载: " + (SystemClock.elapsedRealtime() - t2) + "ms（累计 "
-                + (SystemClock.elapsedRealtime() - bootT0) + "ms）");
+        AppLogger.i("电源与系统", "启动第 3 步（网页界面加载）: " + (SystemClock.elapsedRealtime() - t2) + " 毫秒（累计 "
+                + (SystemClock.elapsedRealtime() - bootT0) + " 毫秒）");
 
         long t3 = SystemClock.elapsedRealtime();
         checkAndRequestStoragePermission();
@@ -335,8 +335,8 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             pkgFilter.addDataScheme("package");
             registerReceiver(packageChangeReceiver, pkgFilter);
         } catch (Exception ignored) {}
-        AppLogger.i("电源与系统", "段4 权限与广播注册: " + (SystemClock.elapsedRealtime() - t3) + "ms（累计 "
-                + (SystemClock.elapsedRealtime() - bootT0) + "ms）");
+        AppLogger.i("电源与系统", "启动第 4 步（权限与广播登记）: " + (SystemClock.elapsedRealtime() - t3) + " 毫秒（累计 "
+                + (SystemClock.elapsedRealtime() - bootT0) + " 毫秒）");
 
         // 【v1.8.33】界面被打开 = 用户在车机前面，不会同时换挡/听迎宾播报，
         // 所以这里可以直接同步语音资产，不必等空闲。（后台冷启动那条路才等空闲）
@@ -597,8 +597,8 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         // 【2026-12-07 C 步】改走 eventOnce：实测同一事件被记 4 次占 4 行零新信息，
         // 现在 60 秒内只写一次，重复只更新计数。
         try {
-            AppLogger.eventOnce("电源与系统", "界面onResume可见", "启动取证 | 界面 onResume 可见 | 进程已运行 "
-                    + (SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()) + "ms");
+            AppLogger.eventOnce("电源与系统", "界面onResume可见", "界面回到前台 | 服务已运行 "
+                    + (SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()) + " 毫秒");
         } catch (Throwable ignored) {}
         isForeground = true;
         FloatingWindowService.isMainActivityInForeground = true;
@@ -974,11 +974,11 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                 if (fresh != null) {
                     screenInfoCache = fresh;
                     try {
-                        AppLogger.i("电源与系统", "启动首次采集 wm: " + fresh.optString("screen_wm")
-                            + " | 实测: " + fresh.optString("screen_real_size")
-                            + " | density: " + fresh.optString("screen_density")
-                            + " | appBounds: " + fresh.optString("screen_app_bounds")
-                            + " | version: " + ver);
+                        AppLogger.i("电源与系统", "屏幕参数：系统报告 " + fresh.optString("screen_wm")
+                            + " | 实测 " + fresh.optString("screen_real_size")
+                            + " | 密度 " + fresh.optString("screen_density")
+                            + " | 可用区域 " + fresh.optString("screen_app_bounds")
+                            + " | 版本 " + ver);
                     } catch (Exception ignored) {}
                 }
             }

@@ -137,17 +137,17 @@ final class VoiceArbiter {
      */
     synchronized boolean submit(Request req) {
         if (req == null) return false;
-        emit("submit p" + req.priority + " " + safeName(req));
+        emit("收到播报 p" + req.priority + " " + safeName(req));
 
         // 0. 外部通话避让：通话中一律闭嘴，不抢通话路由 (原「仅 P0 可穿透」分支随 P0 一并拔除)
         if (environment.isExternalAudioActive()) {
-            emit("drop-external p" + req.priority + " " + safeName(req));
+            emit("不播（正在通话）p" + req.priority + " " + safeName(req));
             return false;
         }
 
         // 1. 去重：完全相同的请求正在播 (ACTIVE) 或准备 (PREPARING) —— 不重启 (含同内容心跳重报)
         if (current != null && current.sameAs(req) && current.priority == req.priority) {
-            emit("dedupe-same " + safeName(req));
+            emit("同一条正在播，跳过 " + safeName(req));
             return true;
         }
 
@@ -163,7 +163,7 @@ final class VoiceArbiter {
         if (req.priority < current.priority) {
             // 高优先级抢占
             p2Queue.clear(); // 被打断的旧会话相关排队项全部作废
-            emit("preempt p" + req.priority + " over p" + current.priority + " " + safeName(req));
+            emit("打断重播 p" + req.priority + " 顶掉 p" + current.priority + " " + safeName(req));
             stopCurrentLocked("preempt");
             beginLocked(req);
             return true;
@@ -172,7 +172,7 @@ final class VoiceArbiter {
         if (req.priority == current.priority) {
             if (req.priority == PRIORITY_P1_ACTION) {
                 // P1 同级最新：覆盖
-                emit("p1-latest " + safeName(req));
+                emit("只播最新一条 " + safeName(req));
                 stopCurrentLocked("p1-latest");
                 beginLocked(req);
                 return true;
@@ -181,11 +181,11 @@ final class VoiceArbiter {
                 // P2 单条浅队列：只保留最新一条
                 p2Queue.clear();
                 p2Queue.addLast(req);
-                emit("p2-enqueue " + safeName(req));
+                emit("排队等播 " + safeName(req));
                 return true;
             }
             // P3 同级遇忙即丢
-            emit("drop-busy p3 " + safeName(req));
+            emit("通道忙，丢掉 p3 " + safeName(req));
             return false;
         }
 
@@ -193,36 +193,36 @@ final class VoiceArbiter {
         if (req.priority == PRIORITY_P2_DOOR && current.priority == PRIORITY_P1_ACTION) {
             p2Queue.clear();
             p2Queue.addLast(req);
-            emit("p2-enqueue " + safeName(req));
+            emit("排队等播 " + safeName(req));
             return true;
         }
         // 其余低优先级遇忙即丢 (如 P3 撞上 P1/P2)
-        emit("drop-busy p" + req.priority + " " + safeName(req));
+        emit("通道忙，丢掉 p" + req.priority + " " + safeName(req));
         return false;
     }
 
     /** 底层真正开始发声 (MediaPlayer start) 回调 */
     synchronized void onEngineStarted(long gen) {
         if (gen != generation) {
-            emit("stale-start gen=" + gen);
+            emit("过期的开始回调，忽略（第" + gen + "次）");
             return;
         }
         state = State.ACTIVE;
         active = current;
-        emit("engine-started " + safeName(current));
+        emit("开始播报 " + safeName(current));
     }
 
     /** 当前播放自然完成 / 出错 / 被引擎终止 —— 尝试出队衔接 */
     synchronized void onEngineFinished(long gen) {
         if (gen != generation) {
-            emit("stale-finish gen=" + gen);
+            emit("过期的结束回调，忽略（第" + gen + "次）");
             return;
         }
         Request done = current;
         state = State.IDLE;
         active = null;
         current = null;
-        emit("engine-finished " + safeName(done));
+        emit("播报结束 " + safeName(done));
         tryDequeue();
     }
 
@@ -232,14 +232,14 @@ final class VoiceArbiter {
         if (next == null) return;
         long age = clock.now() - next.enqueueAt;
         if (age > P2_TTL_MS) {
-            emit("queue-expired " + safeName(next) + " age=" + age);
+            emit("排队太久，不播了 " + safeName(next) + "（等了 " + age + " 毫秒）");
             return;
         }
         if (environment.isExternalAudioActive()) {
-            emit("queue-drop-external " + safeName(next));
+            emit("排队期间来了通话，不播了 " + safeName(next));
             return;
         }
-        emit("dequeue " + safeName(next));
+        emit("轮到下一条 " + safeName(next));
         beginLocked(next);
     }
 
@@ -252,7 +252,7 @@ final class VoiceArbiter {
             stopCurrentLocked(reason);
             // 【2026-12-18 降噪·车主定】只有真的掐断了正在播的语音才记 stop-all；
             // 空闲时反复空停不再写（601984 实测 79 秒里 12 条连续空停刷屏）。只动日志，状态机不变。
-            emit("stop-all " + reason);
+            emit("全部停掉（" + reason + "）");
         } else {
             generation++; // 空闲时也推进代数，作废在途回调
         }
@@ -273,7 +273,7 @@ final class VoiceArbiter {
         generation++;
         current = req;
         state = State.PREPARING;
-        emit("begin p" + req.priority + " " + safeName(req));
+        emit("准备播放 p" + req.priority + " " + safeName(req));
         // 【2026-12-07 修复永久失声】原实现直接调 enginePlay：
         //   ① 同步抛异常 → 状态永远卡在 PREPARING，且异常向上冒泡打断调用链；
         //   ② 引擎受理了但迟迟不回调 onEngineStarted/onEngineFinished（回调丢失）→ 同样永久卡死。
@@ -283,7 +283,7 @@ final class VoiceArbiter {
         try {
             engine.enginePlay(req.voiceFileName, req.fallbackText);
         } catch (Throwable t) {
-            emit("engine-play-failed " + safeName(req) + " " + t);
+            emit("播放失败 " + safeName(req) + " " + t);
             state = State.IDLE;
             active = null;
             current = null;
@@ -316,7 +316,7 @@ final class VoiceArbiter {
     /** 看门狗到点：仅当仍是同一代数且仍在 PREPARING 时才强制释放 */
     private synchronized void onPrepareTimeout(long gen, Request req) {
         if (gen != generation || state != State.PREPARING) return; // 已正常开始/结束/被新请求顶替
-        emit("prepare-timeout " + safeName(req));
+        emit("准备超时，放弃 " + safeName(req));
         try {
             engine.engineStop();
         } catch (Throwable ignored) {

@@ -219,8 +219,10 @@ public class SystemGuard {
             String r = PrivilegedExec.executePrivilegedStrict(ctx,
                     "setprop sys.jsbd.apk_verify 1 && setprop persist.sys.jsbd.apk_verify 1 && setprop sys.geely.apk_verify 1 && setprop persist.sys.geely.apk_verify 1");
             if (r == null) {
+                // 【2026-12-24 实车 297449】原来一律说「通道没连上」，实测授权正常、
+                //   只是这一条命令没拿到回执（连接被占用/串包）。改成如实说明，并提示会自动再试。
                 AppLogger.action("电源与系统", "放行系统安装校验", false,
-                        "ADB 授权通道没连上，已拒绝执行（请到车机：应用生态 → 特权安装通道 → ADB 授权通道）");
+                        "命令没拿到回执（通道正忙），本次没放行，下次开机会自动再试");
                 return false;
             }
             // 【2026-12-07 M13 修复】原实现 clearWhitelistCache() 后立刻读回属性验证，

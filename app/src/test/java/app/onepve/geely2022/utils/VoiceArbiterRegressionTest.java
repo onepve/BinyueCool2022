@@ -132,7 +132,7 @@ public class VoiceArbiterRegressionTest {
         // 被抢占请求的迟到 started 回调 (旧代) 必须被丢弃
         long staleGen = a.currentGeneration() - 1;
         a.onEngineStarted(staleGen);
-        check(!l.contains("engine-started") || l.count("stale-start") >= 1,
+        check(!l.contains("开始播报") || l.count("过期的开始回调") >= 1,
                 "prepare-occupy: stale started dropped");
     }
 
@@ -393,7 +393,7 @@ public class VoiceArbiterRegressionTest {
         a.onEngineFinished(gen);
 
         check(engine.plays.size() == 1, "p2-ttl: expired queued p2 dropped, not played");
-        check(l.contains("queue-expired"), "p2-ttl: expiry event emitted");
+        check(l.contains("排队太久"), "p2-ttl: expiry event emitted");
     }
 
     static void test_monotonic_clock_drives_ttl() {
@@ -544,7 +544,7 @@ public class VoiceArbiterRegressionTest {
         a.onEngineFinished(gen);
 
         check(engine.plays.size() == 1, "dequeue-recheck: queued voice dropped when call started");
-        check(l.contains("queue-drop-external"), "dequeue-recheck: drop event emitted");
+        check(l.contains("排队期间来了通话"), "dequeue-recheck: drop event emitted");
         check(!a.isBusy(), "dequeue-recheck: channel stays idle");
     }
 }

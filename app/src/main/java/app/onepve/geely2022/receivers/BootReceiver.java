@@ -166,10 +166,10 @@ public class BootReceiver extends BroadcastReceiver {
         // 引导阶段取证：锁定引导（Direct Boot）期读到的偏好可能与解锁后不是同一份存储，
         // 一旦这里读到 false 就永久不自启，车主会觉得「必须手点一次才有用」。
         // 所以把「哪份存储、读到什么」一并记进守护日志，下次冷启动失败可一眼定位。
-        AppLogger.i("电源与系统", "自启判定 | 存储=" + (bootPrefs == null ? "读取失败" : "已读到")
-                + " | autostart_enabled=" + autostartEnabled
-                + " | temp_autostart_for_rabbit=" + tempAutostartForRabbit
-                + " | 用户已解锁=" + isUserUnlocked(context));
+        AppLogger.i("电源与系统", "开机自启检查：设置=" + (bootPrefs == null ? "读取失败" : "已读到")
+                + "，自启开关=" + autostartEnabled
+                + "，临时自启=" + tempAutostartForRabbit
+                + "，存储已解锁=" + isUserUnlocked(context));
         if (!autostartEnabled && !tempAutostartForRabbit) {
             // 只有在用户存储已解锁、确实读到车主自己关闭时才放行不自启；
             // 锁屏引导阶段读到的 false 属于「还没解锁、读不到真实偏好」，不能当成车主主动关闭，

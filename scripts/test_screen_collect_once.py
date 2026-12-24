@@ -32,12 +32,12 @@ assert n_wm_d == 1, \
     f'executeShell("wm density") must appear exactly once, found {n_wm_d}'
 
 # 3. 落日志只在首次采集助手内：屏幕采集日志恰好 1 处，且在缓存未命中分支
-#    锚点用日志正文「启动首次采集 wm:」，与分类名解耦，分类名变更不影响本契约
-n_log = source.count('"启动首次采集 wm: "')
+#    锚点用日志正文「屏幕参数：系统报告」，与分类名解耦，分类名变更不影响本契约
+n_log = source.count('"屏幕参数：系统报告 "')
 assert n_log == 1, \
     f'screen-collect log must appear exactly once (first-launch only), found {n_log}'
 idx_cache = source.index('screenInfoCache = fresh;')
-idx_log = source.index('"启动首次采集 wm: "')
+idx_log = source.index('"屏幕参数：系统报告 "')
 assert 0 < idx_cache < idx_log and idx_log - idx_cache < 600, \
     'screen-collect log must be inside the cache-miss branch right after caching'
 

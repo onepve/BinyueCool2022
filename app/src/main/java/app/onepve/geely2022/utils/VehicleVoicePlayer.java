@@ -261,8 +261,8 @@ public class VehicleVoicePlayer {
                             // p1-latest（被更新播报顶替）、preempt / drop-* / dedupe-same /
                             // stale-* / queue-* / engine-play-failed / prepare-timeout（全部异常）。
                             // 只影响打不打日志，仲裁逻辑一字未改。
-                            if (event.startsWith("submit ") || event.startsWith("begin ")
-                                    || event.startsWith("dequeue ") || event.startsWith("p2-enqueue ")) {
+                            if (event.startsWith("收到播报 ") || event.startsWith("准备播放 ")
+                                    || event.startsWith("轮到下一条 ") || event.startsWith("排队等播 ")) {
                                 return;
                             }
                             AppLogger.diag("语音仲裁", event);
@@ -615,21 +615,21 @@ public class VehicleVoicePlayer {
         // 却查不到任何「提交过播报」的痕迹，只能靠播放器侧反推。实测「换挡/模式无声」时
         // 仲裁记录也是 0 条（诊断被领域开关过滤），两端都黑，彻底无法定位。
         // 现在入口必留一条：用 diag() 不受领域开关过滤，只进系统 logcat（all.log 天然包含）。
-        AppLogger.diag("语音仲裁", "play-enter " + voiceFileName + " p" + priority);
+        AppLogger.diag("语音仲裁", "收到播报请求 " + voiceFileName + " p" + priority);
 
         // 核心优先判定：座舱车身语音播报总开关 (voice_master_switch)
         try {
             SharedPreferences prefs = PrefUtils.getAppPreferences(context);
             boolean masterSwitch = prefs.getBoolean("voice_master_switch", true);
             if (!masterSwitch) {
-                AppLogger.diag("语音仲裁", "play-drop-master-off " + voiceFileName);
+                AppLogger.diag("语音仲裁", "总开关关着，不播 " + voiceFileName);
                 Log.i(TAG, "Voice master switch is OFF, dropping audio: " + voiceFileName);
                 return;
             }
         } catch (Exception e) {
             // 【修正】原来 catch (Exception ignored) 把异常整个吞掉：读偏好失败时既不播也不留痕，
             // 表现就是「确认切换了却一声不响」。现在至少留一条。
-            AppLogger.diag("语音仲裁", "play-prefs-error " + voiceFileName + " " + e);
+            AppLogger.diag("语音仲裁", "读设置出错，不播 " + voiceFileName + " " + e);
         }
 
         final VoiceArbiter a = getArbiter();
@@ -660,7 +660,7 @@ public class VehicleVoicePlayer {
         File localAssetFile = getLocalAssetFile(voiceFileName);
         if (localAssetFile != null && localAssetFile.exists() && localAssetFile.length() > 0) {
             Log.i(TAG, "Playing local asset audio: " + localAssetFile.getAbsolutePath());
-            AppLogger.i("专车语音", "触发播放[官方原声]: " + voiceFileName + " (" + fallbackText + ")");
+            AppLogger.i("专车语音", "开始播报 " + fallbackText + "（" + voiceFileName + "）");
             playAudioFile(localAssetFile, voiceFileName);
             return;
         }
@@ -813,7 +813,7 @@ public class VehicleVoicePlayer {
                     }
                     mp.start();
                     notifyArbiterStarted(arbiterGen);
-                    AppLogger.i("专车语音", "真实音频起播 | 文件=" + file.getName());
+                    AppLogger.i("专车语音", "声音已播出（" + file.getName() + "）");
                     Log.i(TAG, "MediaPlayer started successfully for " + file.getName());
                 } catch (Exception e) {
                     Log.e(TAG, "playAudioFile failed: " + e.getMessage(), e);

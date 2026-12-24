@@ -879,8 +879,11 @@ public final class TripLogRecorder {
         }
         userActiveMs = System.currentTimeMillis();
         writeSummary();
-        AppLogger.diag(MODULE, "行程日志：这一趟有人用了车机（" + (reason == null ? "点屏幕" : reason)
-                + "），按「上车 · 用车机」记，不算纯唤醒");
+        // 【2026-12-24 实车 297449】原话不分场景一律说「按『上车 · 用车机』记」，
+        //   可这趟是点了火开出去的，结果本来就是「已点火出发」——会误导看日志的人。
+        boolean drive = ignited || ignitionMs > 0L || engineOffMs > 0L;
+        AppLogger.diag(MODULE, "行程日志：这一趟有人用了车机（" + (reason == null ? "点屏幕" : reason) + "）"
+                + (drive ? "，已点火出发，结果不变" : "，按「上车 · 用车机」记，不算纯唤醒"));
     }
 
     public static synchronized void markEngineOff(String reason) {
