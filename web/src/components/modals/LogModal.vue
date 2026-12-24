@@ -24,7 +24,14 @@
           :class="tab === 'trips'
             ? 'bg-car-accent-bg border-transparent text-car-accent'
             : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
-        >行程日志</button>
+        >行车日志</button>
+        <button
+          @click="switchTab('wake')"
+          class="h-[52px] px-5 rounded-xl border-2 font-black text-[15.5px] cursor-pointer shadow-sm whitespace-nowrap"
+          :class="tab === 'wake'
+            ? 'bg-car-accent-bg border-transparent text-car-accent'
+            : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
+        >唤醒日志</button>
       </div>
       <button
         v-else
@@ -83,6 +90,31 @@
         <button
           @click="refreshTrips"
           :disabled="loadingTrips || zip.active || up.phase === 'uploading'"
+          class="h-[52px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+        >刷新</button>
+      </template>
+      <template v-else-if="page === 'list' && tab === 'wake'">
+        <div class="h-[52px] flex items-center rounded-xl border-2 border-car-border bg-car-item overflow-hidden shadow-sm">
+          <button
+            @click="setWakeDays(3)"
+            class="h-full px-4 font-black text-[15px] cursor-pointer whitespace-nowrap"
+            :class="wakeDays === 3 ? 'bg-car-accent-bg text-car-accent' : 'text-car-sub hover:text-car-text'"
+          >3 天</button>
+          <button
+            @click="setWakeDays(7)"
+            class="h-full px-4 font-black text-[15px] cursor-pointer whitespace-nowrap"
+            :class="wakeDays === 7 ? 'bg-car-accent-bg text-car-accent' : 'text-car-sub hover:text-car-text'"
+          >7 天</button>
+        </div>
+        <button
+          @click="askClearWakes"
+          :disabled="loadingWakes || !wakes.length || zip.active || up.phase === 'uploading'"
+          class="h-[52px] px-4 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:text-rose-400 hover:border-rose-500 font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+          title="只清这张唤醒表，日志目录不动"
+        >一键清空</button>
+        <button
+          @click="refreshWakes"
+          :disabled="loadingWakes || zip.active || up.phase === 'uploading'"
           class="h-[52px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
         >刷新</button>
       </template>
@@ -201,6 +233,52 @@
           <div>车机最多存 10 趟，存满会自动删掉最旧的一趟（打包过或上传过的先删）。「打包并上传」：抹掉隐私信息后压缩上传，给一个识别码，云端存 30 天；「只打包」：只存到车机的 Download 文件夹，不上传。</div>
         </div>
         <span class="ml-4 shrink-0 whitespace-nowrap text-car-text">剩余空间 {{ freeText || '读取中' }}</span>
+      </div>
+    </div>
+
+    <!-- ========== 页签 3：唤醒日志（车钥匙叫醒的每一次：时间 / 持续 / 结果） ========== -->
+    <div v-else-if="tab === 'wake' && page === 'list'" class="flex flex-col flex-1 min-h-0">
+      <div v-if="loadingWakes" class="py-8 text-center text-[16.5px] font-black text-car-sub">正在读取唤醒记录…</div>
+
+      <div v-else-if="wakes.length === 0" class="py-8 text-center text-[16.5px] font-black text-car-sub">
+        {{ enabled ? '这几天还没有唤醒记录。' : '现在是关着的，所以没有记录。' }}
+      </div>
+
+      <div v-else class="flex-1 min-h-0 flex flex-col">
+        <div class="flex-1 min-h-0 overflow-y-auto rounded-2xl border-2 border-car-border bg-car-card">
+          <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.9fr)] sticky top-0 z-10 bg-car-item border-b-2 border-car-border">
+            <div class="px-5 py-2.5 text-[13.5px] font-black text-car-sub">时间</div>
+            <div class="px-5 py-2.5 text-[13.5px] font-black text-car-sub">持续</div>
+            <div class="px-5 py-2.5 text-[13.5px] font-black text-car-sub">结果</div>
+          </div>
+          <div
+            v-for="w in wakes"
+            :key="w.startMs"
+            class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.9fr)] items-center border-b border-car-border last:border-b-0"
+          >
+            <div class="px-5 py-2.5 text-[15.5px] font-black text-car-text whitespace-nowrap">{{ w.startTime }}</div>
+            <div class="px-5 py-2.5 text-[15px] font-bold text-car-sub whitespace-nowrap">{{ durText(w.durationMs) }}</div>
+            <div class="px-5 py-2.5 text-[15px] font-black" :style="{ color: wakeColor(w.result) }">{{ wakeText(w.result) }}</div>
+          </div>
+        </div>
+
+        <!-- 底部一整条横排：左边打包最近一次迎宾，右边两行说明，中间不留空 -->
+        <div class="shrink-0 mt-3 flex items-center justify-between space-x-4">
+          <div class="flex items-center space-x-3 rounded-xl border-2 border-car-border bg-car-item px-4 py-2 min-w-0">
+            <span class="text-[14px] font-black text-car-accent whitespace-nowrap">最近一次迎宾</span>
+            <span v-if="lastWake" class="text-[13.5px] font-bold text-car-text truncate">{{ lastWake.startTime }} · {{ durText(lastWake.durationMs) }} · 没上车</span>
+            <span v-else class="text-[13.5px] font-bold text-car-sub whitespace-nowrap">这几天没有</span>
+            <button
+              @click="packLastWake"
+              :disabled="!lastWake || zip.active || up.phase === 'uploading'"
+              class="h-[50px] px-5 rounded-lg border-2 font-black text-[14px] whitespace-nowrap bg-car-item border-car-border text-car-accent cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >打包并上传</button>
+          </div>
+          <div class="text-right text-[13px] text-car-sub font-bold leading-snug shrink-0">
+            <div>共 {{ wakes.length }} 次唤醒 · 留最近 {{ wakeDays }} 天，到期自动清掉最老的</div>
+            <div>表格只记时间与结果，日志内容在实时日志里</div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -413,6 +491,9 @@ function switchTab(next) {
   tab.value = next;
   if (next === 'realtime') {
     startPolling();
+  } else if (next === 'wake') {
+    stopPolling();
+    refreshWakes();
   } else {
     stopPolling();
     refreshTrips();
@@ -702,6 +783,115 @@ function askClearAll() {
   });
 }
 
+/* ================= 唤醒日志（钥匙叫醒的每一次） ================= */
+const wakes = ref([]);
+const loadingWakes = ref(false);
+const wakeDays = ref(7);
+
+/** 最近一次「没上车」的唤醒：打包并上传就拍它 */
+const lastWake = computed(() => (wakes.value || []).find((w) => w.result === 0) || null);
+
+function refreshWakes() {
+  loadingWakes.value = true;
+  loadTripState();
+  try {
+    const res = parse(bridge.call('listWakeLogs', wakeDays.value), {});
+    wakes.value = Array.isArray(res.items) ? res.items : [];
+  } catch (e) {
+    wakes.value = [];
+    showToast('没读到唤醒记录，再试一次', 'error');
+  } finally {
+    loadingWakes.value = false;
+  }
+}
+
+function setWakeDays(d) {
+  if (wakeDays.value === d) return;
+  wakeDays.value = d;
+  refreshWakes();
+}
+
+/** 「1 分 48 秒」这种口语写法，8 秒以下直接给秒数 */
+function durText(ms) {
+  const total = Math.max(0, Math.round((ms || 0) / 1000));
+  if (total < 60) return `${total} 秒`;
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  if (m < 60) return s ? `${m} 分 ${s} 秒` : `${m} 分`;
+  const h = Math.floor(m / 60);
+  return `${h} 小时 ${m % 60} 分`;
+}
+
+/** 三种结果用主题自带的状态色（白天变深、夜里变亮），一处都不写死 */
+function wakeColor(result) {
+  if (result === 2) return 'var(--status-ok-fg)';
+  if (result === 1) return 'var(--status-warn-fg)';
+  return 'var(--text-sub)';
+}
+
+function wakeText(result) {
+  if (result === 2) return '上车 · 已点火出发';
+  if (result === 1) return '上车 · 用车机（未点火）';
+  return '没上车（疑似被钥匙唤醒后无其他操作）';
+}
+
+/** 只清这张表，日志目录一个都不动 */
+const clearingWakes = ref(false);
+function askClearWakes() {
+  if (clearingWakes.value) return;
+  if (!wakes.value.length) {
+    showToast('这张表本来就是空的');
+    return;
+  }
+  openModal('confirm', {
+    title: '一键清空唤醒记录',
+    desc: `会把这张表里的 ${wakes.value.length} 条唤醒记录清掉，日志目录不动，删了找不回来。`,
+    tip: '行程日志与已打包的压缩包都不受影响。',
+    isDanger: true,
+    confirmText: '确认清空',
+    onConfirm: () => {
+      clearingWakes.value = true;
+      let res = { success: false, message: '没清掉' };
+      try {
+        res = parse(bridge.call('clearWakeLogs'), { success: false, message: '没清掉' });
+      } catch (e) {}
+      clearingWakes.value = false;
+      showToast(res.success ? ('✓ ' + (res.message || '已经清空')) : ('❌ ' + (res.message || '没清掉')));
+      refreshWakes();
+    }
+  });
+}
+
+/** 打包并上传最近一次迎宾（纯唤醒）那一趟：打完自动接着上传 */
+function packLastWake() {
+  const w = lastWake.value;
+  if (!w) {
+    showToast('这几天没有纯唤醒的记录，没东西可打包');
+    return;
+  }
+  pendingAutoUpload.value = true;
+  zip.value = {
+    active: true, percent: 0,
+    msg: '马上开始打包，打完自动上传',
+    targetName: w.dir || '', targetStart: w.startTime || '', targetRunning: false, result: null
+  };
+  page.value = 'zip';
+  try {
+    const res = parse(bridge.call('zipLastWake'), {});
+    if (res && res.started === false) {
+      pendingAutoUpload.value = false;
+      zip.value.active = false;
+      zip.value.result = { success: false, message: res.message || '打包没启动起来' };
+      showToast('❌ ' + (res.message || '打包没启动起来'), 'error');
+    }
+  } catch (e) {
+    pendingAutoUpload.value = false;
+    zip.value.active = false;
+    zip.value.result = { success: false, message: '打包没起来：' + e };
+    showToast('打包没起来', 'error');
+  }
+}
+
 /* ================= 打包 ================= */
 const zip = ref({ active: false, percent: 0, msg: '', targetName: '', targetStart: '', targetRunning: false, result: null });
 const zipTitle = computed(() => {
@@ -757,6 +947,7 @@ window.onTripZipFinished = (res) => {
     return;
   }
   refreshTrips();
+  refreshWakes();
   if (auto) {
     // 打完直接进上传，不再问第二遍
     startUpload({ path: zip.value.result.file, name: zip.value.result.fileName, sizeText: zip.value.result.sizeText || '' }, `${zip.value.targetStart} 这一趟`);
@@ -900,12 +1091,14 @@ watch(() => store.modals.log, (v) => {
     stopCloseCountdown();
     return;
   }
-  tab.value = v === 'trips' ? 'trips' : 'realtime';
+  tab.value = v === 'trips' ? 'trips' : (v === 'wake' ? 'wake' : 'realtime');
   page.value = 'list';
   zip.value.result = null;
   up.value.phase = '';
   if (tab.value === 'realtime') {
     startPolling();
+  } else if (tab.value === 'wake') {
+    refreshWakes();
   } else {
     refreshTrips();
   }

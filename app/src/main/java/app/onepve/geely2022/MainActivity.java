@@ -17,6 +17,7 @@ import android.net.wifi.WifiManager;
 import android.net.wifi.WifiInfo;
 import app.onepve.geely2022.utils.FrameLearningRecorder;
 import app.onepve.geely2022.utils.TripLogRecorder;
+import app.onepve.geely2022.utils.WakeLogStore;
 import app.onepve.geely2022.utils.EasMediaBridge;
 import app.onepve.geely2022.utils.NetworkPolicyManager;
 import android.content.pm.ResolveInfo;
@@ -29,6 +30,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -461,6 +463,16 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         webView.setBackgroundColor(0xFF0A0D14);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        // 真有人用手指点了车机屏幕：这一趟就从「纯唤醒」升格成「上车 · 用车机」（只记第一次，不拦事件）
+        webView.setOnTouchListener((v, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                try {
+                    TripLogRecorder.markUserActivity("点屏幕");
+                } catch (Throwable ignored) {
+                }
+            }
+            return false;
+        });
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -1826,6 +1838,30 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         @JavascriptInterface
         public String clearTripLogs() {
             return safeCall("{\"success\":false,\"message\":\"没清掉\"}", () -> TripLogRecorder.clearAllTripLogs());
+        }
+        // ---- 【2026-12-24 唤醒记录】只读这张表：时间 / 持续 / 结果 ----
+        @JavascriptInterface
+        public String listWakeLogs(int days) {
+            return safeCall("{\"days\":7,\"total\":0,\"items\":[],\"lastWake\":null}",
+                    () -> WakeLogStore.listJson(days));
+        }
+        @JavascriptInterface
+        public String clearWakeLogs() {
+            return safeCall("{\"success\":false,\"message\":\"没清掉\"}", () -> WakeLogStore.clear());
+        }
+        /** 打包最近一次纯唤醒的日志：目录被滚动清掉了就如实说。 */
+        @JavascriptInterface
+        public String zipLastWake() {
+            try {
+                String dir = WakeLogStore.lastWakeDir();
+                if (dir == null || dir.isEmpty()) {
+                    return "{\"started\":false,\"message\":\"最近一次唤醒的日志已经清掉了\"}";
+                }
+                TripLogRecorder.markUserActivity("打包唤醒日志");
+                return zipTripLog(dir);
+            } catch (Throwable t) {
+                return "{\"started\":false,\"message\":\"打包没启动起来\"}";
+            }
         }
         @JavascriptInterface
         public void cancelTripZip() {

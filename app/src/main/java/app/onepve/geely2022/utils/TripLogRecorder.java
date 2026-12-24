@@ -90,15 +90,11 @@ public final class TripLogRecorder {
     /** 开新一趟前可写空间低于这个值：不管旧槽有没有打包，直接回收最旧的一槽，绝不把车机写满。 */
     private static final long MIN_FREE_BYTES = 2L * 1024 * 1024 * 1024;
     /**
-     * 迎宾趟单独限额：车钥匙在范围内反复把车叫醒（迎宾），每次只有一两分钟、全程没点火，
-     * 这种趟最多留最近 3 条，超了自己滚动清自己最旧的，**永远不挤占正式行程的槽位**。
+     * 纯唤醒单独限额：车钥匙在范围内反复把车叫醒，每次只有一两分钟、全程没点火也没人动车机，
+     * 这种趟只留最近 3 条目录用来打包，超了自己滚动清自己最旧的，**永远不挤占正式行程的槽位**。
+     * 唤醒记录本身（时间 / 持续 / 结果）另存在「唤醒记录.json」里，留 7 天，不受这 3 条限制。
      */
     private static final int WELCOME_KEEP = 3;
-    /**
-     * 未点火但通电超过 15 分钟（停车听歌、充电、坐着等人）就不算迎宾趟，按正式行程对待，
-     * 免得被迎宾滚动顺手带走。
-     */
-    private static final long WELCOME_MAX_MS = 15L * 60_000L;
 
     private static final SimpleDateFormat ZIP_FMT = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.US);
     private static final SimpleDateFormat HUMAN_FMT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
@@ -142,6 +138,11 @@ public final class TripLogRecorder {
     private static long engineOffMs;
     private static long doorOpenMs;
     private static long pendingDoorOpenMs;  // 先开门、后熄火的顺序：暂存开门时刻，熄火后 2 分钟内直接补判完成
+    /**
+     * 这一趟里第一次「有人真动了车机」的时刻（点屏幕 / 拍打包）；0 = 全程没人动。
+     * 纯钥匙唤醒（门没开、屏没点、没点火、没打包）不进行程列表，只进唤醒记录。
+     */
+    private static long userActiveMs;
 
     private static HandlerThread tickThread;
     private static Handler tickHandler;
@@ -357,6 +358,7 @@ public final class TripLogRecorder {
             engineOffMs = 0;
             doorOpenMs = 0;
             pendingDoorOpenMs = 0;
+            userActiveMs = 0L;
             finaleMode = false;
             writeFailed = false;
             closed = false;
@@ -452,7 +454,8 @@ public final class TripLogRecorder {
     }
 
     /**
-     * 这一趟是不是「迎宾趟」：全程没点火，且从开始到断电不超过 15 分钟。
+     * 这一趟是不是「纯唤醒」（钥匙把车叫醒，人没上车）：全程没点火，门没开、屏没点、也没拍过打包。
+     * 只看有没有人真用车机，不看时长 —— 坐进去点了两下屏就算上车，站车外听 20 分钟歌只要没动过车机就算纯唤醒。
      * 老版本时间命名的目录一律不算（它们是最早那批真实行程）。
      */
     private static boolean isWelcomeTrip(File dir, JSONObject sum) {
@@ -464,20 +467,23 @@ public final class TripLogRecorder {
         }
         long start = sum.optLong("startMs", 0L);
         // 读不到 summary（断电正好撞上写盘）或没有开始时间：一律当正式行程保护起来。
-        // 宁可多占一个槽位，也绝不把一条真行程误判成迎宾趟删掉。
+        // 宁可多占一个槽位，也绝不把一条真行程误判成纯唤醒删掉。
         if (start <= 0L) {
             return false;
         }
+        // 收尾时已经判过结果的，直接按结果算（0 = 没上车 = 纯唤醒）
+        int result = sum.optInt("result", -1);
+        if (result >= 0) {
+            return result == WakeLogStore.RESULT_NONE;
+        }
+        // 还没收尾的老目录：没有点火，且没人动过车机，才算纯唤醒
         if (sum.optBoolean("ignited", false) || sum.optLong("ignitionMs", 0L) > 0L
                 || sum.optLong("engineOffMs", 0L) > 0L) {
             return false;
         }
-        long end = sum.optLong("doorOpenMs", 0L);
-        if (end <= 0L) {
-            end = dirLastModified(dir);
-        }
-        long span = (end > start) ? (end - start) : 0L;
-        return span < WELCOME_MAX_MS;
+        return sum.optLong("userActiveMs", 0L) <= 0L
+                && sum.optLong("doorOpenMs", 0L) <= 0L
+                && !sum.optBoolean("packed", false);
     }
 
     /** 把迎宾趟压到 WELCOME_KEEP-1 条（给新的一趟腾位置）：只删迎宾趟自己，正式行程一个都不碰。返回删掉几条。 */
@@ -743,6 +749,7 @@ public final class TripLogRecorder {
             writeSummary();
         }
         doorOpenMs = sum.optLong("doorOpenMs", 0);
+        userActiveMs = sum.optLong("userActiveMs", 0L);
         ignited = sum.optBoolean("ignited", ignitionMs > 0);
         finaleMode = false;      // 有开门记录的不会走到这里（已在 settle 里收尾）
         pendingDoorOpenMs = 0;
@@ -852,6 +859,23 @@ public final class TripLogRecorder {
     }
 
     /** 熄火：只记时刻，日志继续写。 */
+    /**
+     * 车主真动了车机（点屏幕、拍打包）：这一趟立刻从「纯唤醒」升格成「上车 · 用车机」。
+     * 只记第一次，后面的重复直接返回，避免每点一下都写一次盘。
+     */
+    public static synchronized void markUserActivity(String reason) {
+        if (tripDir == null || closed) {
+            return;
+        }
+        if (userActiveMs > 0L) {
+            return;
+        }
+        userActiveMs = System.currentTimeMillis();
+        writeSummary();
+        AppLogger.diag(MODULE, "行程日志：这一趟有人用了车机（" + (reason == null ? "点屏幕" : reason)
+                + "），按「上车 · 用车机」记，不算纯唤醒");
+    }
+
     public static synchronized void markEngineOff(String reason) {
         if (tripDir == null || closed) {
             return;
@@ -1023,6 +1047,7 @@ public final class TripLogRecorder {
         try {
             compressAllLogsInDir(dir);   // 上次没压完的明文分段，收尾时一并补压
             JSONObject sum = readSummary(dir);
+            long startMs = sum.optLong("startMs", 0L);
             long endMs = sum.optLong("doorOpenMs", 0);
             if (endMs <= 0) {
                 endMs = sum.optLong("engineOffMs", 0);
@@ -1033,6 +1058,8 @@ public final class TripLogRecorder {
             if (endMs <= 0) {
                 endMs = System.currentTimeMillis();
             }
+            // 结果必须在下面「补开门时刻」之前判：补写会把 doorOpenMs 填成结束时刻，判完就不准了
+            int result = resultOf(sum);
             if (!hasMarker(dir)) {
                 JSONObject mk = new JSONObject();
                 mk.put("done", true);
@@ -1047,13 +1074,33 @@ public final class TripLogRecorder {
             }
             sum.put("state", "未点火".equals(finalizedBy) ? "未点火" : "已结束");
             sum.put("finalizedBy", finalizedBy);
+            sum.put("result", result);
             if (sum.optLong("doorOpenMs", 0) <= 0) {
                 sum.put("doorOpenMs", endMs);
                 sum.put("doorOpenTime", fmtHuman(endMs));
             }
             writeJson(new File(dir, "summary.json"), sum);
+            // 每一趟都进唤醒记录（表格显示的就是这些），纯唤醒不进行程列表
+            WakeLogStore.record(startMs > 0L ? startMs : endMs, endMs, result, dir.getName());
+            WakeLogStore.pruneExpired();
         } catch (Throwable ignored) {
         }
+    }
+
+    /**
+     * 这一趟的结果：点火（或熄火过）= 上车出发；开过门 / 点过屏幕 / 拍过打包 = 上车用车机；
+     * 一件都没有 = 纯钥匙唤醒（人没上车）。
+     */
+    private static int resultOf(JSONObject sum) {
+        if (sum.optBoolean("ignited", false) || sum.optLong("ignitionMs", 0L) > 0L
+                || sum.optLong("engineOffMs", 0L) > 0L) {
+            return WakeLogStore.RESULT_DRIVE;
+        }
+        if (sum.optLong("doorOpenMs", 0L) > 0L || sum.optLong("userActiveMs", 0L) > 0L
+                || sum.optBoolean("packed", false)) {
+            return WakeLogStore.RESULT_TEST;
+        }
+        return WakeLogStore.RESULT_NONE;
     }
 
     // ==========================================================================
@@ -1717,6 +1764,8 @@ public final class TripLogRecorder {
             o.put("engineOffTime", engineOffMs > 0 ? fmtHuman(engineOffMs) : "");
             o.put("doorOpenMs", doorOpenMs);
             o.put("doorOpenTime", doorOpenMs > 0 ? fmtHuman(doorOpenMs) : "");
+            o.put("userActiveMs", userActiveMs);
+            o.put("userActiveTime", userActiveMs > 0 ? fmtHuman(userActiveMs) : "");
             o.put("ignited", ignited);
             o.put("done", hasMarker(tripDir));
             o.put("state", stateText());
@@ -2000,16 +2049,15 @@ public final class TripLogRecorder {
             o.put("sizeBytes", size);
             o.put("sizeText", StorageOps.formatFileSize(size));
             o.put("parts", parts);
-            // 迎宾趟：钥匙靠近把车叫醒、全程没点火、只记了一两分钟，跟真实行程分开标出来
-            boolean welcome = !running && isWelcomeTrip(d, sum);
-            o.put("welcome", welcome);
+            // 纯唤醒（钥匙叫醒、人没上车）不进这张行程表：它只出现在唤醒日志里
+            if (!running && isWelcomeTrip(d, sum)) {
+                continue;
+            }
             String state;
             if (running) {
                 state = stateText();
             } else if (zipping && name.equals(zipDirName)) {
                 state = "打包中";
-            } else if (welcome) {
-                state = "迎宾";
             } else {
                 state = sum.optString("state", "已结束");
                 if ("预行程".equals(state) || "行程中".equals(state) || "收尾中".equals(state) || "已记完".equals(state)) {
