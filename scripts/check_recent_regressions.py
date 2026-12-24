@@ -482,6 +482,16 @@ def evaluate(files):
         failures.append('wake-text-ignited-missing')
     if '已点火出发' in logmodal or '已点火出发' in files.get('app/src/main/assets/toolbox_ui.html', ''):
         failures.append('wake-text-ignited-chufa-should-be-removed')
+    # 【2026-12-24 车主定】纯唤醒判结果必须赶在把 doorOpenMs 补成结束时刻之前，
+    # 否则补完再判会把纯唤醒一律判成「用车机」，纯唤醒又混回行程列表（1.0.131 漏的根因）。
+    _trip_close = trip_src.find('resultDecided = resultOf(snap)')
+    _trip_pad = trip_src.find('doorOpenMs = endMs')
+    if 'resultDecided' not in trip_src or _trip_close < 0:
+        failures.append('triplog-result-decided-missing')
+    elif _trip_pad >= 0 and _trip_close > _trip_pad:
+        failures.append('triplog-result-decided-after-pad')
+    if 'int result = sum.optInt("result", -1)' not in trip_src:
+        failures.append('triplog-finalize-keeps-decided-result')
     for pat in (r"renameCurrentStartStamp", r"KEEP_TRIPS\b", r"pruneOldTrips"):
         if re.search(pat, trip_src):
             failures.append('triplog-dead-ref:' + pat)

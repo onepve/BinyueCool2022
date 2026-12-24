@@ -137,6 +137,11 @@ public final class TripLogRecorder {
     private static long ignitionMs;
     private static long engineOffMs;
     private static long doorOpenMs;
+    /**
+     * 这一趟收尾时判定的结果（0/1/2）；收尾时必须赶在把 doorOpenMs 补成结束时刻之前判，
+     * 否则补完再判会把纯唤醒一律判成「上车 · 用车机」，纯唤醒就又混回行程列表了。
+     */
+    private static int resultDecided = -1;
     private static long pendingDoorOpenMs;  // 先开门、后熄火的顺序：暂存开门时刻，熄火后 2 分钟内直接补判完成
     /**
      * 这一趟里第一次「有人真动了车机」的时刻（点屏幕 / 拍打包）；0 = 全程没人动。
@@ -357,6 +362,7 @@ public final class TripLogRecorder {
             ignitionMs = ignitedNow ? tripStartMs : 0;
             engineOffMs = 0;
             doorOpenMs = 0;
+            resultDecided = -1;
             pendingDoorOpenMs = 0;
             userActiveMs = 0L;
             finaleMode = false;
@@ -753,6 +759,7 @@ public final class TripLogRecorder {
         ignited = sum.optBoolean("ignited", ignitionMs > 0);
         finaleMode = false;      // 有开门记录的不会走到这里（已在 settle 里收尾）
         pendingDoorOpenMs = 0;
+        resultDecided = -1;
         writeFailed = false;
         closed = false;
         backfillAccepted = false;   // 续写允许补回断档：由下面算出的时间栅栏控制，不会重复灌入
@@ -986,6 +993,17 @@ public final class TripLogRecorder {
         syncClockIfNeeded();
         File dir = tripDir;
         long endMs = doorOpenMs > 0 ? doorOpenMs : System.currentTimeMillis();
+        // 【2026-12-24】结果必须先判、再补 doorOpenMs：补完再判会把没开过门的纯唤醒
+        // 一律判成「上车 · 用车机」，纯唤醒就又混回行程列表了（见 resultDecided 注释）。
+        if (resultDecided < 0) {
+            JSONObject snap = readSummary(dir);
+            snap.put("ignited", ignited);
+            snap.put("ignitionMs", ignitionMs);
+            snap.put("engineOffMs", engineOffMs);
+            snap.put("doorOpenMs", doorOpenMs);
+            snap.put("userActiveMs", userActiveMs);
+            resultDecided = resultOf(snap);
+        }
         if (doorOpenMs <= 0) {
             doorOpenMs = endMs;
         }
@@ -1059,7 +1077,11 @@ public final class TripLogRecorder {
                 endMs = System.currentTimeMillis();
             }
             // 结果必须在下面「补开门时刻」之前判：补写会把 doorOpenMs 填成结束时刻，判完就不准了
-            int result = resultOf(sum);
+            // 收尾时已经判过的（summary 里带 result）直接沿用，不再按补过的 doorOpenMs 重算
+            int result = sum.optInt("result", -1);
+            if (result < 0) {
+                result = resultOf(sum);
+            }
             if (!hasMarker(dir)) {
                 JSONObject mk = new JSONObject();
                 mk.put("done", true);
@@ -1769,6 +1791,9 @@ public final class TripLogRecorder {
             o.put("ignited", ignited);
             o.put("done", hasMarker(tripDir));
             o.put("state", stateText());
+            if (resultDecided >= 0) {
+                o.put("result", resultDecided);
+            }
             o.put("parts", partIndex);
             o.put("filteredLines", filteredBase + (noise == null ? 0 : noise.droppedLines()));
             o.put("keptLines", keptBase + (noise == null ? 0 : noise.writtenLines()));
