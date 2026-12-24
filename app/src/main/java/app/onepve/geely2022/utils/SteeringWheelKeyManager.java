@@ -83,8 +83,8 @@ public class SteeringWheelKeyManager {
     public static final String ACTION_DEFAULT = "default";
 
     // ═══ 方控按键学习录制 (借鉴米小江 CarMedia 1.6.8 KeyMonitor.startRecording/stopRecording) ═══
-    // 静态单回调：服务端 logcat 通道与 UI 发起的 HW_KEY_INPUT 注册通道共用同一录制入口，
-    // 谁先捕获第一个按键谁消费，捕获即自动结束（互斥不双写）。
+    // 静态单回调：方控学习只走服务端 logcat 通道（本车 ROM 无 HW_KEY_INPUT 回调类，HAL 学习通道已删），
+    // 捕获第一个按键即自动结束。
     public interface KeyLearningCapture {
         void onKeyCaptured(int keyCode);
     }

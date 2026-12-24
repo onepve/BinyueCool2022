@@ -41,7 +41,6 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 import app.onepve.geely2022.hal.AndroidCarClient;
-import app.onepve.geely2022.hal.HwKeyInputChannel;
 import app.onepve.geely2022.hal.IVehiclePlatform;
 import app.onepve.geely2022.hal.VehiclePlatformFactory;
 import app.onepve.geely2022.server.WebServer;
@@ -3411,7 +3410,7 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         @JavascriptInterface
         public boolean startWheelKeyLearning() {
             try {
-                // 1. 先武装服务端 logcat 通道的录制回调（缤越 COOL 已实证该通道稳定可用）
+                // 武装服务端 logcat 通道的录制回调（本车方控学习只走这一条通道）
                 boolean svcOk = SteeringWheelKeyManager.startKeyLearning(keyCode -> {
                     notifyWheelKeyLearned(keyCode);
                     return;
@@ -3421,31 +3420,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                     return false;
                 }
 
-                // 2. HW_KEY_INPUT 车规属性通道（米小江同款）：CarService 直推键码，
-                //    免 logcat 子进程。注册失败自动静默回退纯 logcat 通道，不打扰用户。
-                try {
-                    AndroidCarClient carClient = AndroidCarClient.getInstance();
-                    Object cpm = carClient.getCarPropertyManagerRef();
-                    if (cpm != null) {
-                        if (hwKeyInputChannel == null) {
-                            hwKeyInputChannel = new HwKeyInputChannel();
-                        }
-                        if (hwKeyInputChannel.register(cpm, MainActivity.this)) {
-                            hwKeyInputChannel.setListener((code, isDown) -> {
-                                if (isDown) {
-                                    // 只认物理按下沿；与 logcat 通道互斥由单回调捕获即清空机制保证
-                                    SteeringWheelKeyManager.stopKeyLearning();
-                                    notifyWheelKeyLearned(code);
-                                }
-                            }, true);
-                            AppLogger.i("方控按键", "HW_KEY_INPUT 车规属性通道注册成功");
-                        } else {
-                            AppLogger.i("方控按键", "HW_KEY_INPUT 通道不可用，回退纯 logcat 抓取");
-                        }
-                    }
-                } catch (Throwable t) {
-                    AppLogger.w("方控按键", "HW_KEY_INPUT 注册异常(不影响学习): " + t.getMessage());
-                }
                 return true;
             } catch (Throwable t) {
                 AppLogger.e("方控按键", "开启学习失败: " + t.getMessage());
@@ -3456,7 +3430,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         public boolean stopWheelKeyLearning() {
             try {
                 SteeringWheelKeyManager.stopKeyLearning();
-                releaseHwKeyInputChannel();
             } catch (Throwable ignored) {}
             return true;
         }
@@ -3558,8 +3531,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         }
 
         private final Context context;
-        // HW_KEY_INPUT 学习通道（仅按键学习录制期间存在，学习结束立即注销）
-        private HwKeyInputChannel hwKeyInputChannel;
         // 仅供日志排查用的最近捕获键码
         public ToolboxBridge(Context context) {
             this.context = context;
@@ -3776,8 +3747,8 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         //   这两个 @JavascriptInterface 前端与 Java 内部均无人调用（纯死接口），
         //   且与 isPackageInstalled 功能重叠。SystemUtils 侧实现保留，供内部使用。
         // ═══ 方控按键学习 (借鉴米小江 CarMedia 1.6.8 按键录制) ═══
-        // JS 调 startWheelKeyLearning() 开启录制弹窗流程；原生双通道 (logcat 服务线程 + HW_KEY_INPUT
-        // 车规属性回调) 同时待命，谁先捕获第一个物理按键谁消费。捕获后通过 window.onWheelKeyLearned
+        // JS 调 startWheelKeyLearning() 开启录制弹窗流程；走服务端 logcat 线程的录制回调，
+        // 捕获第一个物理按键即结束。捕获后通过 window.onWheelKeyLearned
         // 回调 JS 展示识别结果，并写入 wheel_learned_key_code 配置供车型适配参考。
         // ═══ HAL / CAN 报文学习观察 (v1.8.32.13) ═══
         // 与方控学习的本质区别：方控是「按一下 → 得一个键码」的一次性捕获；
@@ -3787,8 +3758,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
         // 数据来源是车辆服务里解析 91 02 01 的那段代码，打开开关后才会往这里推，
         // 关掉立刻停，不占 CPU、不吃内存。
         private void notifyWheelKeyLearned(final int keyCode) {
-            // 学习结束第一时间释放 HW_KEY_INPUT 注册（RAII：录制态短生命周期，用毕即注销）
-            releaseHwKeyInputChannel();
             // 记录学习到的键码，供前端展示与后续新车型适配参考
             try {
                 getSharedPreferences("toolbox_settings", Context.MODE_PRIVATE)
@@ -3809,14 +3778,6 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
                         } catch (Throwable ignored) {}
                     }
                 });
-            } catch (Throwable ignored) {}
-        }
-        private void releaseHwKeyInputChannel() {
-            try {
-                if (hwKeyInputChannel != null) {
-                    hwKeyInputChannel.unregister();
-                    hwKeyInputChannel = null;
-                }
             } catch (Throwable ignored) {}
         }
     }

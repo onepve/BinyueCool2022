@@ -394,6 +394,11 @@ def evaluate(files):
     adb = files.get(JAVA+'utils/AdbClient.java', '')
     if '未取得命令退出码' not in adb or 'firstError = new Exception(first.error)' not in adb:
         failures.append('adb-missing-exit-marker-retry-missing')
+    # 2026-12-24 车主定案：本车 ROM 没有 android.car 方控回调类，HAL 兜底/学习通道整段删除，不许复活
+    for fname, ftext in files.items():
+        if 'HwKeyInputChannel' in ftext or 'activateWheelHalFallback' in ftext or 'HW_KEY_INPUT 车规属性通道' in ftext:
+            failures.append('wheel-hal-channel-resurrected:' + fname)
+            break
     sysguard = files.get(JAVA+'utils/SystemGuard.java', '')
     if 'ADB 授权通道没连上' in sysguard:
         failures.append('sysguard-adb-wrong-message-back')

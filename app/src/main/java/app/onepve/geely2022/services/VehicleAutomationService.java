@@ -195,18 +195,6 @@ public class VehicleAutomationService extends Service {
     private BroadcastReceiver powerReceiver;
     private BroadcastReceiver ecarxKeyReceiver;
 
-    // ═══ 方控 HAL 兜底通道（常开）═══
-    // 历史故障：方控切歌时好时坏，根因是 logcat 按键通道被反复切断。
-    // HW_KEY_INPUT 车规属性通道（米小江同款，免 logcat 子进程）在服务启动时即注册、随服务销毁注销；
-    // 三条按键来源最终都汇到 SteeringWheelKeyManager 的 260ms 同键码防抖去重，不会重复执行。
-    private app.onepve.geely2022.hal.HwKeyInputChannel wheelHalChannel;
-    private volatile boolean wheelHalFallbackActive = false;
-    /**
-     * 【永久不可用标记 v1.8.33.20】当前车机 ROM 根本不提供 android.car 方控回调类，
-     * 这种失败是确定性的死路（重试一万次结果一样），标上之后不再反复注册，
-     * 免得每次断流都白烧一次反射 + 一条误导性的「属性不可用」日志。
-     */
-    private volatile boolean wheelHalPermanentlyUnavailable = false;
 
 
     // 四大独立解耦状态管理器
@@ -655,13 +643,6 @@ public class VehicleAutomationService extends Service {
 
         registerEcarxKeyReceiver();
 
-        // 【方控 HAL 常开铁律 v1.8.32.10】服务一启动就让 HAL 通道就位，不再等 logcat 失败才接管。
-        // 三个诊断包实证：吉利 logd 把方控按键报文分流进 crash 缓冲区，旧订阅（main,system,events）
-        // 根本读不到，而 logcat 又「建了又断、每次都算建立成功」，永远到不了兜底触发条件，
-        // 导致按键监听大段时间是关着的（775645：按 84 次只响 6 次，且那 6 次都是本通道接的）。
-        // 现在常开，与日志管道互为冗余；多源重复由 SteeringWheelKeyManager 的 260ms 防抖统一合并。
-        // CarService 未就绪时自动复位标志，由后续连接回调与看门狗继续重试，绝不永久卡死。
-        activateWheelHalFallback();
         EasMediaBridge.getInstance(this); // 确保蓝牙 A2DP 连接/推流监听与原车音频通道常驻就绪
 
         // 开机点火防洪峰：重开销的包缓存预热延后 20 秒异步错峰执行，彻底避开车机开机与用户上车初期的 CPU/IO 争抢
@@ -1291,139 +1272,6 @@ public class VehicleAutomationService extends Service {
         }
     }
 
-    /**
-     * 方控 HAL 常开通道（v1.8.32.10 起改为常开，不再只在主通道失败时接管）。
-     *
-     * 【为什么必须常开】实车铁证（诊断包 775645 / 11:48~12:00）：
-     * 车主开高德导航期间按了 84 次切歌，助手只响应了 6 次，而那 6 次全部来自本通道。
-     * 主 logcat 通道一次都没读到 —— 因为 logd 把按键报文分流进了 crash 缓冲区，
-     * 而旧订阅只有 main,system,events。旧设计里本通道是「logcat 连续失败 2 次才接管」，
-     * 可高德场景下 logcat 是「建了又断、每次都觉得建立成功」，永远到不了触发条件，
-     * 于是助手的按键监听大部分时间是关着的 → 表现为「一会能换、一会不能换」。
-     *
-     * 【为什么常开不会双触发】三条来源（日志管道 / ECARX广播 / HAL兜底）最终都汇到
-     * SteeringWheelKeyManager.handleKeyDown → handleKeyDownInternal，那里有 260ms
-     * 同键码防抖（门禁锁定的正式版契约）。同一物理按下多源上报的到达时间差实测 10~40ms，
-     * 260ms 窗口天然只放行第一次，动作只执行一次。实测车主最快连按间隔为 173ms，
-     * 也高于多源时间差、且连按是不同时间点的独立按下，不受影响。
-     *
-     * 【为什么不再随主通道恢复而注销】注销会造成「主通道以为健康、实际读不到按键」时
-     * 完全失聪的窗口期，正是本次故障的根源。现在常开，主通道恢复只是多一条冗余来源。
-     */
-    private void activateWheelHalFallback() {
-        if (wheelHalFallbackActive) return;
-        // 本车 ROM 压根没有这套 Car API（已判死路），不再反复注册白烧 CPU
-        if (wheelHalPermanentlyUnavailable) return;
-        wheelHalFallbackActive = true;
-        try {
-            final app.onepve.geely2022.hal.AndroidCarClient carClient =
-                    app.onepve.geely2022.hal.AndroidCarClient.getInstance();
-            Runnable doRegister = new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        Object cpm = carClient.getCarPropertyManagerRef();
-                        if (cpm == null) {
-                            // 未连上就先放弃，标志复位，等 CarService 就绪后重试，绝不永久卡死
-                            wheelHalFallbackActive = false;
-                            Log.w(TAG, "方控 HAL 通道: CarPropertyManager 不可用，等待重试");
-                            // v1.8.32.11：注册结果必须进助手自己的日志，否则车里看不到 HAL 到底有没有生效
-                            AppLogger.diag("方控按键", "HAL 未就绪：CarPropertyManager 拿不到，等 CarService 后再试");
-                            return;
-                        }
-                        if (wheelHalChannel == null) {
-                            wheelHalChannel = new app.onepve.geely2022.hal.HwKeyInputChannel();
-                        }
-                        if (!wheelHalChannel.register(cpm, VehicleAutomationService.this)) {
-                            wheelHalFallbackActive = false;
-                            int err = wheelHalChannel.getLastErrorCode();
-                            // 以前这里不管什么原因都写「本车 HW_KEY_INPUT 属性不可用」，
-                            // 441825 实测抛的是 ClassNotFoundException（ROM 没这套 Car API），
-                            // 却被写成「属性不可用」，等于把死路包装成可修的路。现在按真实原因分开记。
-                            Log.w(TAG, "方控 HAL 通道: " + wheelHalChannel.getHealthSummary());
-                            AppLogger.diag("方控按键", "HAL 注册失败[" + app.onepve.geely2022.hal.HwKeyInputChannel.errorCodeName(err)
-                                    + "] " + wheelHalChannel.getLastErrorDetail());
-                            if (err == app.onepve.geely2022.hal.HwKeyInputChannel.ERR_CLASS_NOT_FOUND
-                                    || err == app.onepve.geely2022.hal.HwKeyInputChannel.ERR_NO_SUCH_METHOD) {
-                                // 死路：本车 ROM 没有这套 Car API / 签名完全不匹配。
-                                // 再重试一万次也还是同样结果，只会白烧 CPU，直接标记永久不可用。
-                                wheelHalPermanentlyUnavailable = true;
-                                AppLogger.diag("方控按键", "HAL 判定为永久不可用（"
-                                        + app.onepve.geely2022.hal.HwKeyInputChannel.errorCodeName(err)
-                                        + "），不再重试；方控只走日志管道+原厂广播");
-                            }
-                            return;
-                        }
-                        wheelHalChannel.setListener(new app.onepve.geely2022.hal.HwKeyInputChannel.OnHwKeyListener() {
-                            @Override
-                            public void onHwKey(int keyCode, boolean isDown) {
-                                // 只认物理按下沿，抬起沿忽略（单击即发架构无需等待抬起）
-                                if (!isDown) return;
-                                if (wheelKeyManager != null) {
-                                    app.onepve.geely2022.utils.KeySignalRecorder.record(
-                                    app.onepve.geely2022.utils.KeySignalRecorder.CH_WHEEL,
-                                    "方控按键 key=" + keyCode + " [HAL常开]");
-                            wheelKeyManager.handleKeyDown(keyCode);
-                                }
-                            }
-                        }, true);
-                        Log.i(TAG, "方控 HAL 通道: HW_KEY_INPUT 常开监听已就位（与日志管道互为冗余）");
-                        // v1.8.32.11：注册成功也必须留痕，否则从包里无法判断 HAL 到底走没走
-                        AppLogger.diag("方控按键", "HAL 注册成功：HW_KEY_INPUT 常开监听已就位，与日志管道互为冗余");
-                        app.onepve.geely2022.utils.KeySignalRecorder.recordChannelEvent(
-                                "方控 HAL 通道已就位（HW_KEY_INPUT 常开）");
-                    } catch (Throwable t) {
-                        Log.w(TAG, "方控 HAL 通道注册异常: " + t.getMessage());
-                    }
-                }
-            };
-            if (carClient.isConnected()) {
-                doRegister.run();
-            } else {
-                carClient.connect(getApplicationContext(), new app.onepve.geely2022.hal.AndroidCarClient.OnCarConnectListener() {
-                    @Override
-                    public void onCarConnected() {
-                        if (wheelHalFallbackActive) doRegister.run();
-                    }
-                    @Override
-                    public void onCarDisconnected() {
-                        wheelHalFallbackActive = false;
-                    }
-                });
-            }
-            // 兜底超时保护：8 秒内没真注册成功就复位标志，等下一轮主通道失败再重试，
-            // 绝不因为一次握手失败就永久放弃方控兜底（车主那边会表现为「方控一直没反应」）
-            mainHandler.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    if (wheelHalFallbackActive
-                            && (wheelHalChannel == null || !wheelHalChannel.isRegistered())) {
-                        wheelHalFallbackActive = false;
-                        Log.w(TAG, "方控兜底通道: 8 秒内未注册成功，已复位等待重试");
-                    }
-                }
-            }, 8000L);
-        } catch (Throwable t) {
-            Log.w(TAG, "方控兜底通道拉起失败: " + t.getMessage());
-        }
-    }
-
-    /**
-     * 注销方控 HAL 通道 —— **只在服务销毁时调用**（RAII 闭环，绝不残留 CarService 回调）。
-     * v1.8.32.10 起不再因「主通道恢复」而注销：主通道看起来健康但实际读不到 crash 里的按键，
-     * 一注销就彻底失聪，这正是本次「一会能换、一会不能换」的根因。
-     */
-    private void deactivateWheelHalFallback() {
-        if (!wheelHalFallbackActive) return;
-        wheelHalFallbackActive = false;
-        try {
-            if (wheelHalChannel != null) {
-                wheelHalChannel.unregister();
-                wheelHalChannel = null;
-                Log.i(TAG, "方控 HAL 通道: 服务销毁，回调已注销（RAII 闭环）");
-            }
-        } catch (Throwable ignored) {}
-    }
 
 
 
@@ -2707,8 +2555,6 @@ public class VehicleAutomationService extends Service {
             } catch (Exception ignored) {}
             ecarxKeyReceiver = null;
         }
-        // RAII 闭环：方控兜底通道随服务一起注销，绝不把 CarService 回调漏在系统里
-        deactivateWheelHalFallback();
         try {
             IdleScreensaverManager.stop();
         } catch (Throwable ignored) {}
