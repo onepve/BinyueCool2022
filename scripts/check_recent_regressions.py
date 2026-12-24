@@ -477,6 +477,11 @@ def evaluate(files):
         failures.append('log-display-strip-missing:AppLogger')
     if 'return AppLogger.readRecentLogsForDisplay(' not in ma_src:
         failures.append('log-display-strip-not-wired:MainActivity')
+    # 【2026-12-24 车主定】唤醒日志结果列只写「上车 · 已点火」，不许再带「出发」两个字
+    if "上车 · 已点火'" not in logmodal:
+        failures.append('wake-text-ignited-missing')
+    if '已点火出发' in logmodal or '已点火出发' in files.get('app/src/main/assets/toolbox_ui.html', ''):
+        failures.append('wake-text-ignited-chufa-should-be-removed')
     for pat in (r"renameCurrentStartStamp", r"KEEP_TRIPS\b", r"pruneOldTrips"):
         if re.search(pat, trip_src):
             failures.append('triplog-dead-ref:' + pat)

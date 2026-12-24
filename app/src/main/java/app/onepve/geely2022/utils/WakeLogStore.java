@@ -22,7 +22,7 @@ import java.util.Locale;
  * <ul>
  *   <li>{@link #RESULT_NONE} 没上车（疑似被钥匙唤醒后无其他操作）—— 门没开、屏没点、没点火、没打包；</li>
  *   <li>{@link #RESULT_TEST} 上车 · 用车机（未点火）—— 开过门或点过屏幕或拍过打包，就是没点火；</li>
- *   <li>{@link #RESULT_DRIVE} 上车 · 已点火出发。</li>
+ *   <li>{@link #RESULT_DRIVE} 上车 · 已点火。</li>
  * </ul>
  *
  * <p>硬边界：本类只读写自己那一个 JSON 文件，绝不碰 all.log、也不改行程目录结构。

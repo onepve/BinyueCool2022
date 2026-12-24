@@ -819,7 +819,7 @@ function wakeColor(result) {
 }
 
 function wakeText(result) {
-  if (result === 2) return '上车 · 已点火出发';
+  if (result === 2) return '上车 · 已点火';
   if (result === 1) return '上车 · 用车机（未点火）';
   return '没上车（无人操作）';
 }
