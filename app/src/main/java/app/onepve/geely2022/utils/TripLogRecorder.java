@@ -996,13 +996,16 @@ public final class TripLogRecorder {
         // 【2026-12-24】结果必须先判、再补 doorOpenMs：补完再判会把没开过门的纯唤醒
         // 一律判成「上车 · 用车机」，纯唤醒就又混回行程列表了（见 resultDecided 注释）。
         if (resultDecided < 0) {
-            JSONObject snap = readSummary(dir);
-            snap.put("ignited", ignited);
-            snap.put("ignitionMs", ignitionMs);
-            snap.put("engineOffMs", engineOffMs);
-            snap.put("doorOpenMs", doorOpenMs);
-            snap.put("userActiveMs", userActiveMs);
-            resultDecided = resultOf(snap);
+            try {
+                JSONObject snap = readSummary(dir);
+                snap.put("ignited", ignited);
+                snap.put("ignitionMs", ignitionMs);
+                snap.put("engineOffMs", engineOffMs);
+                snap.put("doorOpenMs", doorOpenMs);
+                snap.put("userActiveMs", userActiveMs);
+                resultDecided = resultOf(snap);
+            } catch (Throwable ignored) {
+            }
         }
         if (doorOpenMs <= 0) {
             doorOpenMs = endMs;
