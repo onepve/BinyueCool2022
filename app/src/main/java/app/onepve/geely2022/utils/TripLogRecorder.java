@@ -1877,6 +1877,9 @@ public final class TripLogRecorder {
                 for (File d : dirs) {
                     if (d.isDirectory() && !d.getName().startsWith(".")) {
                         JSONObject o = describe(d);
+                        if (o == null) {
+                            continue;
+                        }
                         items.add(o);
                         keys.add(o.optLong("startMs", 0L));
                     }
@@ -2051,7 +2054,7 @@ public final class TripLogRecorder {
             o.put("parts", parts);
             // 纯唤醒（钥匙叫醒、人没上车）不进这张行程表：它只出现在唤醒日志里
             if (!running && isWelcomeTrip(d, sum)) {
-                continue;
+                return null;
             }
             String state;
             if (running) {
