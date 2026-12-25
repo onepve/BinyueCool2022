@@ -497,6 +497,14 @@ def evaluate(files):
         failures.append('log-display-strip-missing:AppLogger')
     if 'return AppLogger.readRecentLogsForDisplay(' not in ma_src:
         failures.append('log-display-strip-not-wired:MainActivity')
+    # 【2026-12-24 车主定】行程行内按钮按状态只留一条正路：已上传成功只显示「识别码」，
+    # 不许再同时出现「打包并上传」「上传」（车主点过打包并上传＝已自动传完，重复按钮会误导）。
+    if 'showZipAndUpload(row.t)' not in logmodal or 'showUpload(row.t)' not in logmodal or 'showZipOnly(row.t)' not in logmodal:
+        failures.append('trip-row-buttons-state-gate-missing')
+    if 'v-if="!row.t.zipped"' in logmodal:
+        failures.append('trip-row-buttons-old-zipped-condition-regressed')
+    if 'uploadedSnapshot' not in trip_src:
+        failures.append('triplog-uploaded-snapshot-flag-missing')
     # 【2026-12-24 车主定】唤醒日志结果列只写「上车 · 已点火」，不许再带「出发」两个字
     if "上车 · 已点火'" not in logmodal:
         failures.append('wake-text-ignited-missing')

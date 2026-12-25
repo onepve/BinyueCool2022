@@ -2115,6 +2115,9 @@ public final class TripLogRecorder {
             o.put("zipping", zipping && name.equals(zipDirName));
             o.put("uploaded", sum.optBoolean("uploaded", false));
             o.put("code", sum.optString("code", ""));
+            // 已上传的那份如果是「进行中快照」，界面要继续给「打包并上传」补完整版；传完完整版就收起
+            String upZipName = sum.optString("zipName", "");
+            o.put("uploadedSnapshot", sum.optBoolean("uploaded", false) && upZipName.contains(SNAP_TAG));
             // 当前快照包（进行中打包出来的那一份）
             if (dl != null && startMs > 0L) {
                 final String snapPrefix = zipBaseName(startMs) + SNAP_TAG;
@@ -2162,6 +2165,7 @@ public final class TripLogRecorder {
             JSONObject rec = readLedger().optJSONObject(zip.getName());
             o.put("uploaded", rec != null);
             o.put("code", rec == null ? "" : rec.optString("code", ""));
+            o.put("uploadedSnapshot", false);
         } catch (Throwable ignored) {
         }
         return o;

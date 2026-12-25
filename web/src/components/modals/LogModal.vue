@@ -169,7 +169,7 @@
 
               <div class="flex items-center space-x-2 shrink-0 ml-3">
                 <button
-                  v-if="!row.t.zipped"
+                  v-if="showZipAndUpload(row.t)"
                   @click="askZipAndUpload(row.t)"
                   :disabled="zip.active || up.phase === 'uploading'"
                   class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
@@ -178,7 +178,7 @@
                     : 'bg-car-item border-car-border text-car-accent cursor-pointer'"
                 >打包并上传</button>
                 <button
-                  v-if="!row.t.zipped"
+                  v-if="showZipOnly(row.t)"
                   @click="askZip(row.t)"
                   :disabled="zip.active || up.phase === 'uploading'"
                   class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
@@ -187,7 +187,7 @@
                     : 'bg-car-item border-car-border text-car-accent cursor-pointer'"
                 >只打包</button>
                 <button
-                  v-if="hasZip(row.t)"
+                  v-if="showUpload(row.t)"
                   @click="askUpload(row.t)"
                   :disabled="!!up.phase || zip.active"
                   class="h-[50px] px-4 rounded-lg border-2 font-black text-[14.5px] flex items-center shadow-sm whitespace-nowrap"
@@ -218,7 +218,7 @@
       <div class="shrink-0 flex items-start justify-between text-[13px] text-car-sub font-bold leading-snug">
         <div class="min-w-0 space-y-1">
           <div class="text-car-text truncate">{{ tripStateText }}</div>
-          <div>车机最多存 10 趟，存满会自动删掉最旧的一趟（打包过或上传过的先删）。「打包并上传」：抹掉隐私信息后压缩上传，给一个识别码，云端存 30 天；「只打包」：只存到车机的 Download 文件夹，不上传。</div>
+          <div>车机最多存 10 趟，存满会自动删掉最旧的一趟（打包过或上传过的先删）。「打包并上传」：抹掉隐私信息后压缩上传，给一个识别码，云端存 30 天；「只打包」：只存到车机的 Download 文件夹，不上传。上传成功后这一趟只剩「识别码」，打包和上传按钮会自动收起。</div>
         </div>
         <span class="ml-4 shrink-0 whitespace-nowrap text-car-text">剩余空间 {{ freeText || '读取中' }}</span>
       </div>
@@ -713,6 +713,19 @@ function stateClass(t) {
 
 function hasZip(t) {
   return !!(t.zipExists || t.snapshotZipPath);
+}
+// 行内按钮按状态只给一条正路：没打包 → 打包并上传（+只打包）；已打包没上传 → 上传；已上传 → 只留「识别码」。
+// 只有传的是「进行中快照」时，才继续给「打包并上传」补一份完整版。
+function showZipAndUpload(t) {
+  if (t.zipped) return false;
+  if (t.uploaded) return !!t.uploadedSnapshot;
+  return !hasZip(t);
+}
+function showZipOnly(t) {
+  return !t.zipped && !t.uploaded && !hasZip(t);
+}
+function showUpload(t) {
+  return !t.zipped && !t.uploaded && hasZip(t);
 }
 
 function zipTargetOf(t) {
