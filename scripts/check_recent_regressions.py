@@ -568,6 +568,7 @@ def evaluate(files):
     failures.extend(log_slice_contract(utils_src))
     failures.extend(ui_border_density_contract(files))
     failures.extend(dropdown_mutex_contract(files))
+    failures.extend(fuel_input_replace_contract(files))
     # 车主 2026-12-10 定案：「关于」页 11 连击隐藏入口及其解锁的两个功能整体删除
     #（方控双击/长按是从未实现的空壳、屏保测试按钮另有开关与延时设置）。禁止任何形式复现。
     about_vue = files.get('web/src/components/modals/AboutModal.vue', '')
@@ -672,6 +673,33 @@ def dropdown_mutex_contract(files):
         # 车机带不动 50px 模糊
         if re.search(r'shadow-2xl', body):
             out.append('dropdown-heavy-shadow-revived:' + label)
+    return out
+
+
+def fuel_input_replace_contract(files):
+    """加油台账小键盘：点选格子后第一下按键必须整格覆盖，不能往旧值后面追加。
+
+    车主实测：自动记账估出 222 元，手动校准想改成 200，结果被拼成 222200，
+    升数跟着算成 28670 升。这里锁住 replaceNext 机制与各分支的 curOf 取值。
+    """
+    out = []
+    src = files.get('web/src/components/modals/FuelRecordForm.vue', '')
+    if not src:
+        return ['fuel-form-missing']
+    body = re.sub(r'//[^\n]*', '', src)
+    if 'const replaceNext = ref(true)' not in body:
+        out.append('fuel-replace-flag-missing')
+    if not re.search(r'const fresh = replaceNext\.value;\s*\n\s*replaceNext\.value = false;', body):
+        out.append('fuel-replace-flag-not-consumed')
+    if 'const curOf = (v) => (fresh ? \'\' :' not in body:
+        out.append('fuel-replace-cur-helper-missing')
+    # 四个输入分支（折扣/优惠/里程/金额）都必须走 curOf，不许再直接 String(r.x)
+    for token in ('curOf(r.discount)', 'curOf(r.coupon)', 'curOf(r.odo)', 'curOf(r[f])'):
+        if token not in body:
+            out.append('fuel-replace-branch-not-wrapped:' + token)
+    # 点选格子/换记录/快填之后都要把标记复位成「覆盖」
+    if body.count('replaceNext.value = true') < 4:
+        out.append('fuel-replace-reset-missing')
     return out
 
 

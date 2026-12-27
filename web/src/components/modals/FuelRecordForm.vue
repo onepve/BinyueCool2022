@@ -287,7 +287,7 @@
     </div>
 
     <div class="text-[12px] text-car-sub font-bold px-6 pb-4 -mt-2">
-      提示：双击金额框可清空 · 默认优惠方式在台账页的「设置」里改
+      提示：点格子后直接按数字＝整格覆盖（要补位就按退格）· 双击金额框可清空 · 默认优惠方式在台账页的「设置」里改
     </div>
     </div>
 
@@ -466,6 +466,8 @@ const emit = defineEmits(['refresh-odo', 'save', 'cancel', 'province-change', 'f
 
 const page = ref('main');
 const activeField = ref('total_amount');
+// 刚点选格子/刚打开弹窗时，第一下按数字整格覆盖旧值，之后才是往后补位
+const replaceNext = ref(true);
 const moreField = ref('加油站');
 const discountMode = ref('coupon');
 // 默认优惠方式：由车主在「设置」里手动定，与设置弹窗共用同一份读写
@@ -493,6 +495,7 @@ watch(() => props.record, (r) => {
   if (!r) return;
   page.value = 'main';
   activeField.value = 'total_amount';
+  replaceNext.value = true;
   showProvince.value = false;
   const d = Number(r.discount || 10);
   const c = Number(r.coupon || 0);
@@ -507,6 +510,7 @@ watch(() => props.record, (r) => {
 
 // 离开正在输入的格子时，把 "8." / "8.0" 这类中间串收成数字（保存/切换都不再留字符串）
 watch(activeField, () => {
+  replaceNext.value = true;
   const r = props.record;
   for (const k of ['total_amount', 'actual_paid', 'coupon', 'discount', 'liters', 'price']) {
     if (typeof r[k] === 'string') r[k] = parseFloat(r[k]) || 0;
@@ -572,6 +576,14 @@ function sync(field) {
     }
   }
 
+  // 实付不可能比打算加还多：把「打算加」改小时，实付跟着压到同一数值，
+  // 免得出现「打算加 200、实付还是 222」这种对不上的账
+  if (total > 0 && num(r.actual_paid) > total) {
+    r.actual_paid = round1(total);
+    if (discountMode.value === 'coupon') r.coupon = 0;
+    else r.discount = 10;
+  }
+
   if ((field === 'total_amount' || field === 'coupon' || field === 'discount') && price > 0 && total > 0) {
     r.liters = round2(total / price);
   }
@@ -598,9 +610,14 @@ function setMode(m) {
 function onInputKey(char) {
   const r = props.record;
   const f = activeField.value;
+  // 刚点选这个格子（或刚打开弹窗）后的第一下按键＝整格覆盖旧值，再按才是往后补位。
+  // 否则「原来是 222，想改成 200」会被拼成 222200，升数跟着算错。
+  const fresh = replaceNext.value;
+  replaceNext.value = false;
+  const curOf = (v) => (fresh ? '' : String(v !== undefined && v !== null ? v : ''));
 
   if (f === 'discount') {
-    let cur = String(r.discount !== undefined && r.discount !== null ? r.discount : '');
+    let cur = curOf(r.discount);
     if (cur === '10' || cur === '0') cur = '';
     if (char === '.' && cur.includes('.')) return;
     let next = cur + char;
@@ -617,9 +634,10 @@ function onInputKey(char) {
   }
 
   if (f === 'coupon') {
-    let cur = String(r.coupon !== undefined && r.coupon !== null ? r.coupon : '');
+    let cur = curOf(r.coupon);
     if (cur === '0') cur = '';
     if (char === '.' && cur.includes('.')) return;
+    if (char === '.' && cur === '') cur = '0';
     const next = cur + char;
     r.coupon = typedValue(next);
     sync('coupon');
@@ -627,16 +645,17 @@ function onInputKey(char) {
   }
 
   if (f === 'odo') {
-    let cur = String(r.odo || '');
+    let cur = curOf(r.odo);
     if (cur === '0') cur = '';
     r.odo = parseInt(cur + char, 10) || 0;
     return;
   }
 
   if (['total_amount', 'actual_paid', 'liters', 'price'].includes(f)) {
-    let cur = String(r[f] !== undefined && r[f] !== null ? r[f] : '');
+    let cur = curOf(r[f]);
     if (cur === '0') cur = '';
     if (char === '.' && cur.includes('.')) return;
+    if (char === '.' && cur === '') cur = '0';
     const next = cur + char;
     // 油价有的地方是三位小数（如 7.585），单价最多允许三位小数，第四位按不进去
     if (f === 'price' && char !== '.') {
@@ -651,6 +670,8 @@ function onInputKey(char) {
 function onBackspace() {
   const r = props.record;
   const f = activeField.value;
+  // 退格后改成「接着补位」，不再整格覆盖
+  replaceNext.value = false;
 
   if (f === 'discount') {
     let cur = String(r.discount !== undefined && r.discount !== null ? r.discount : '');
@@ -694,6 +715,7 @@ function onBackspace() {
 function onClearCurrent() {
   const r = props.record;
   const f = activeField.value;
+  replaceNext.value = false;
   if (f === 'discount') { r.discount = 10; sync('discount'); return; }
   if (f === 'coupon') { r.coupon = 0; sync('coupon'); return; }
   if (f === 'odo') { r.odo = 0; return; }
@@ -717,6 +739,7 @@ function quickAmount(v) {
   const r = props.record;
   const f = activeField.value;
   if (f === 'discount') return; // 折扣是折数，整百金额不适用
+  replaceNext.value = true; // 快填之后再按数字，一样整格覆盖
   if (f === 'total_amount') {
     r.total_amount = v;
     if (!num(r.actual_paid)) r.actual_paid = v;
@@ -735,7 +758,10 @@ function quickAmount(v) {
 
 function applyCurrentOdo() {
   const o = Math.round(Number(props.currentOdo) || 0);
-  if (o > 0) props.record.odo = o;
+  if (o > 0) {
+    props.record.odo = o;
+    replaceNext.value = true;
+  }
 }
 
 // ---------------- 备注标签 ----------------
