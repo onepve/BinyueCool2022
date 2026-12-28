@@ -1010,6 +1010,11 @@ else:
 
     parsed = _parse_gradle_name(g_name)
     ok = True
+    # 【2026-12-28 号段规则】版本名每段 0~99，满 99 进位（1.1.99 → 1.2.0，1.99.99 → 2.0.0）
+    _seg = re.match(r'^(\d+)\.(\d+)\.(\d+)$', g_name.strip())
+    if _seg and any(int(x) > 99 for x in _seg.groups()):
+        print(f"[FAIL] versionName 号段越界: {g_name}（每段最多 99，1.1.99 之后要进位成 1.2.0）")
+        ok = False
     if parsed is not None:
         expected, base_ver = parsed
         if g_code != expected:
@@ -1041,14 +1046,21 @@ else:
         tparts = ver.split('.') if ver else []
         exp_code = None
         exp_name = None
+        bad_seg = False
         if len(tparts) == 3:
             try:
                 tmaj, tmi, tpa = (int(x) for x in tparts)
-                exp_code = _calc_code(tmaj, tmi, tpa, 99)
-                exp_name = f"{tmaj}.{tmi}.{tpa}"
+                if tmaj > 99 or tmi > 99 or tpa > 99:
+                    print(f"[FAIL] Tag 号段越界: {tag}（每段最多 99，1.1.99 之后要进位成 1.2.0）")
+                    ok = False
+                    bad_seg = True
+                    exp_code = None
+                else:
+                    exp_code = _calc_code(tmaj, tmi, tpa, 99)
+                    exp_name = f"{tmaj}.{tmi}.{tpa}"
             except Exception:
                 exp_code = None
-        if exp_code is None and ver:
+        if exp_code is None and ver and not bad_seg:
             print(f"[FAIL] 正式版 Tag 必须为三段号 binyue-cool-vX.Y.Z，当前: {tag}")
             ok = False
 

@@ -38,11 +38,13 @@ import argparse
 import json
 import os
 import socket
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 
+REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 R2_BASE = "https://dl.onepve.com/BinyueCool2022/"
 OFFICIAL_META = "version.json"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
@@ -71,6 +73,9 @@ socket.getaddrinfo = _ipv4_only_getaddrinfo
 # 公式：(MAJ*100000 + MIN*1000 + PATCH) * 100 + 99 ；只发正式版，序号恒为 99
 # 【2026-12-28】修订号位从 2 位放宽到 3 位：1.0.138 的修订号已超过 100，
 #   老公式下 1.1.0 算出的号（1010099）反而小于 1.0.138（1013899），会被拦成降级。
+# 【2026-12-28 号段规则】版本名三段每段 0~99，满 99 进位：
+#   1.1.0 → 1.1.1 → … → 1.1.99 → 1.2.0 → 1.2.1 → … → 1.99.99 → 2.0.0，如此循环。
+#   versionCode 仍按 100000/1000 三位号段换算，保证 1.1.0（10100099）大于历史 1.0.138（10013899）。
 # ----------------------------------------------------------------------
 def derive(tag):
     """从 Tag 名推导 (versionName, versionCode)。非法 Tag 抛 ValueError。"""
@@ -96,12 +101,33 @@ def derive(tag):
         raise ValueError(f"正式版 Tag 号段含非数字: {tag}")
     if maj < 0 or mino < 0 or patch < 0:
         raise ValueError(f"正式版 Tag 号段不能为负: {tag}")
-    if mino > 999 or patch > 999:
-        raise ValueError(f"正式版 Tag 号段超出位数（次、修订最多 3 位）: {tag}")
+    if maj > 99 or mino > 99 or patch > 99:
+        raise ValueError(
+            f"版本名每段最多 99（1.1.99 之后要进位成 1.2.0，1.99.99 之后进位成 2.0.0）: {tag}"
+        )
 
     vname = f"{maj}.{mino}.{patch}"
     vcode = (maj * 100000 + mino * 1000 + patch) * 100 + 99
     return vname, vcode
+
+
+def bump(ver):
+    """按号段规则取下一个版本号：1.1.0 → 1.1.1 … 1.1.99 → 1.2.0；次版本满 99 再进位到主版本。"""
+    v = ver.strip()
+    if v.startswith("binyue-cool-v"):
+        v = v[len("binyue-cool-v"):]
+    parts = v.split(".")
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        raise ValueError(f"不是三段正式版号（如 1.1.0）: {ver}")
+    maj, mino, patch = (int(p) for p in parts)
+    patch += 1
+    if patch > 99:
+        patch = 0
+        mino += 1
+        if mino > 99:
+            mino = 0
+            maj += 1
+    return f"{maj}.{mino}.{patch}"
 
 
 # ----------------------------------------------------------------------
@@ -163,14 +189,53 @@ def fetch_online_code(meta_name, retries=3, timeout=15):
     raise RuntimeError(f"拉取 {meta_name} 失败（已重试 {retries} 次）：{last_err}")
 
 
+def latest_release_tag():
+    """取仓库里最大的正式 Tag（按 versionCode 比，不看字典序）。取不到返回空串。"""
+    try:
+        out = subprocess.check_output(
+            ["git", "-C", REPO_DIR, "tag", "-l", "binyue-cool-v*"], text=True, timeout=15
+        )
+    except Exception:
+        return ""
+    best = None
+    for t in out.split():
+        try:
+            _, code = derive(t)
+        except ValueError:
+            continue
+        if best is None or code > best[1]:
+            best = (t, code)
+    return best[0] if best else ""
+
+
 def main():
     ap = argparse.ArgumentParser(description="发版版本单调性门禁（防降级 · 仅正式版）")
     ap.add_argument("--tag", help="候选发版 Tag（如 binyue-cool-v1.0.16）")
     ap.add_argument("--self-test", action="store_true", help="离线自测门禁逻辑（含本次事故场景）")
+    ap.add_argument(
+        "--next", nargs="?", const="AUTO", metavar="当前版本",
+        help="按号段规则打印下一个版本号（1.1.0 → 1.1.1 … 1.1.99 → 1.2.0）；不传值则用仓库最新正式 Tag",
+    )
     args = ap.parse_args()
 
     if args.self_test:
         return run_self_test()
+
+    if args.next:
+        cur = args.next
+        if cur == "AUTO":
+            cur = latest_release_tag()
+            if not cur:
+                print("!! [FAIL] 没找到正式 Tag，请直接传当前版本号，例如 --next 1.1.0")
+                return 2
+        try:
+            nxt = bump(cur)
+            nv, nc = derive("binyue-cool-v" + nxt)
+        except ValueError as e:
+            print(f"!! [FAIL] 取下一版失败：{e}")
+            return 1
+        print(f"当前 {cur} → 下一个 binyue-cool-v{nxt}（versionName {nv}，versionCode {nc}）")
+        return 0
 
     if not args.tag:
         # 兼容 CI：从 GITHUB_REF 取 Tag
@@ -241,20 +306,37 @@ def run_self_test():
 
     # 先验证 derive() 公式与 CI 注入完全同源
     derive_cases = [
-        # 新体系：从头起算，1.0.0 正式版 = 10000099（修订号位 3 位）
+        # 新体系：从头起算，1.0.0 正式版 = 10000099（号段 100000/1000 换算）
         ("binyue-cool-v1.0.0", "1.0.0", 10000099),
         ("binyue-cool-v1.0.1", "1.0.1", 10000199),
         ("binyue-cool-v1.0.15", "1.0.15", 10001599),
         ("binyue-cool-v1.0.16", "1.0.16", 10001699),
-        ("binyue-cool-v1.0.138", "1.0.138", 10013899),
         ("binyue-cool-v1.1.0", "1.1.0", 10100099),
         ("binyue-cool-v1.1.1", "1.1.1", 10100199),
+        ("binyue-cool-v1.1.99", "1.1.99", 10109999),
         ("binyue-cool-v1.2.0", "1.2.0", 10200099),
     ]
     for tag, exp_name, exp_code in derive_cases:
         n, c = derive(tag)
         assert (n, c) == (exp_name, exp_code), f"derive({tag}) 公式漂移: {(n, c)}"
     print(f"  [PASS] derive() 公式与 CI 注入同源（{len(derive_cases)} 例）")
+
+    # 号段规则：每段 0~99，满 99 进位（1.1.0 → 1.1.1 … 1.1.99 → 1.2.0 … 1.99.99 → 2.0.0）
+    bump_cases = [
+        ("1.1.0", "1.1.1"),
+        ("1.1.1", "1.1.2"),
+        ("1.1.98", "1.1.99"),
+        ("1.1.99", "1.2.0"),
+        ("1.2.0", "1.2.1"),
+        ("1.2.99", "1.3.0"),
+        ("1.99.99", "2.0.0"),
+        ("2.0.0", "2.0.1"),
+    ]
+    for cur, exp in bump_cases:
+        got = bump(cur)
+        assert got == exp, f"bump({cur}) 期望 {exp} 实际 {got}"
+        assert derive("binyue-cool-v" + got)[1] > derive("binyue-cool-v" + cur)[1], f"进位后号没变大: {cur} → {got}"
+    print(f"  [PASS] 号段进位规则正确（{len(bump_cases)} 例，含 1.1.99 → 1.2.0 与 1.99.99 → 2.0.0）")
 
     # 硬约束：测试 Tag 与老库前缀必须被拒，杜绝两库互串与已删通道死灰复燃
     rejected = 0
@@ -266,6 +348,9 @@ def run_self_test():
         "binyue-cool-v1.0",            # 两段号
         "binyue-cool-v1.0.x",          # 含非数字
         "binyue-cool-v",               # 空号段
+        "binyue-cool-v1.1.100",        # 修订号超过 99，必须先进位成 1.2.0
+        "binyue-cool-v1.100.0",        # 次版本超过 99，必须先进位成 2.0.0
+        "binyue-cool-v1.0.138",        # 旧号段遗留（历史上发过，但新规则下不再允许）
     ):
         try:
             derive(bad)
@@ -294,7 +379,7 @@ def run_self_test():
         flag = "放行" if ok else "拦截"
         print(f"  [PASS] {flag} · {note} (cand={code}, off={off})")
 
-    total = len(derive_cases) + rejected + len(cases)
+    total = len(derive_cases) + len(bump_cases) + rejected + len(cases)
     print("-" * 60)
     print(f"  [SUCCESS] 全部 {total} 项自测通过，门禁逻辑正确（含事故复现）。")
     print("=" * 60)
