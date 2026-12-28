@@ -507,6 +507,10 @@ def evaluate(files):
         failures.append('logmodal-cut-mode-buttons-missing')
     if '>开主驾门</button>' not in logmodal or '>发动机熄火</button>' not in logmodal:
         failures.append('logmodal-cut-mode-labels-wrong')
+    # 【2026-12-28 车主定】行程列表按列排：左列①-⑤（最新→较旧），右列⑥-⑩；严禁按行横排（1,2 / 3,4）
+    if ('TRIPS_PER_COLUMN = 5' not in logmodal or 'list.slice(0, TRIPS_PER_COLUMN)' not in logmodal
+            or 'list.slice(TRIPS_PER_COLUMN)' not in logmodal):
+        failures.append('trips-grid-column-order-must-be-1to5-left-6to10-right')
     if logmodal.find("setCutMode('door')") > logmodal.find('toggleEnabled'):
         failures.append('logmodal-cut-mode-buttons-must-sit-left-of-switch')
     # 【2026-12-24 车主定】实时日志是给人看的，界面不许出现 T+（车主不懂）；
