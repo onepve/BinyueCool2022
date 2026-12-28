@@ -88,7 +88,7 @@
           title="调试用：一次把所有行程清空，正在记的这一趟不清"
         >一键清空</button>
         <button
-          @click="refreshTrips"
+          @click="refreshTrips()"
           :disabled="loadingTrips || zip.active || up.phase === 'uploading'"
           class="h-[52px] px-5 rounded-xl bg-car-item border-2 border-car-border text-car-text hover:border-car-border-light font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
         >刷新</button>
@@ -218,7 +218,7 @@
       <div class="shrink-0 flex items-start justify-between text-[13px] text-car-sub font-bold leading-snug">
         <div class="min-w-0 space-y-1">
           <div class="text-car-text truncate">{{ tripStateText }}</div>
-          <div>车机最多存 10 趟，存满会自动删掉最旧的一趟（打包过或上传过的先删）。「打包并上传」：抹掉隐私信息后压缩上传，给一个识别码，云端存 30 天；「只打包」：只存到车机的 Download 文件夹，不上传。上传成功后这一趟只剩「识别码」，打包和上传按钮会自动收起。</div>
+          <div>车机最多存 10 趟，存满会自动删掉最旧的一趟（打包过或上传过的先删）。「打包并上传」：抹掉隐私信息后压缩上传，给一个识别码，云端存 30 天；「只打包」：只存到车机的 Download 文件夹，不上传。上传成功后这一趟只剩「识别码」，打包和上传按钮会自动收起。时间、大小每 3 秒自动刷新。</div>
         </div>
         <span class="ml-4 shrink-0 whitespace-nowrap text-car-text">剩余空间 {{ freeText || '读取中' }}</span>
       </div>
@@ -478,13 +478,16 @@ function switchTab(next) {
   if (zip.active || up.phase === 'uploading') return;
   tab.value = next;
   if (next === 'realtime') {
+    stopTripsPolling();
     startPolling();
   } else if (next === 'wake') {
     stopPolling();
+    stopTripsPolling();
     refreshWakes();
   } else {
     stopPolling();
     refreshTrips();
+    startTripsPolling();
   }
 }
 
@@ -498,6 +501,7 @@ function backToList() {
 
 function closeAll() {
   stopPolling();
+  stopTripsPolling();
   stopCloseCountdown();
   closeModal('log');
 }
@@ -656,22 +660,50 @@ function loadTripState() {
   } catch (e) {}
 }
 
-function refreshTrips() {
-  loadingTrips.value = true;
+/** 拉一次行程列表。silent=true 给定时刷新用：不闪「正在读取行程…」、失败也不弹提示，
+ *  免得每 3 秒把列表刷成加载中、或者网络抖动时刷屏报错。 */
+function refreshTrips(silent = false) {
+  if (!silent) loadingTrips.value = true;
   loadTripState();
   try {
     trips.value = parse(bridge.call('listTripLogs'), []);
   } catch (e) {
-    trips.value = [];
-    showToast('没读到行程列表，再试一次', 'error');
+    if (!silent) {
+      trips.value = [];
+      showToast('没读到行程列表，再试一次', 'error');
+    }
   } finally {
-    loadingTrips.value = false;
+    if (!silent) loadingTrips.value = false;
   }
   try {
     const fs = parse(bridge.call('getTripFreeSpace'), {});
     freeText.value = fs.freeText || '';
   } catch (e) {
-    freeText.value = '';
+    if (!silent) freeText.value = '';
+  }
+}
+
+/* 行车日志页自动刷新：页面开着就每 3 秒拉一次，时间/大小/剩余空间自己跟着变，
+   不用再靠切页签回来才刷新。只在列表页、且没在打包/上传/清空时拉。 */
+const TRIPS_POLL_MS = 3000;
+let tripsTimer = null;
+
+function tripsPollingAllowed() {
+  return !!store.modals.log && tab.value === 'trips' && page.value === 'list'
+    && !zip.active && !up.phase && !clearing.value;
+}
+
+function startTripsPolling() {
+  stopTripsPolling();
+  tripsTimer = setInterval(() => {
+    if (tripsPollingAllowed()) refreshTrips(true);
+  }, TRIPS_POLL_MS);
+}
+
+function stopTripsPolling() {
+  if (tripsTimer) {
+    clearInterval(tripsTimer);
+    tripsTimer = null;
   }
 }
 
@@ -1090,9 +1122,11 @@ function viewCode(t) {
 watch(() => store.modals.log, (v) => {
   if (!v) {
     stopPolling();
+    stopTripsPolling();
     stopCloseCountdown();
     return;
   }
+  stopTripsPolling();
   tab.value = v === 'trips' ? 'trips' : (v === 'wake' ? 'wake' : 'realtime');
   page.value = 'list';
   zip.value.result = null;
@@ -1103,11 +1137,13 @@ watch(() => store.modals.log, (v) => {
     refreshWakes();
   } else {
     refreshTrips();
+    startTripsPolling();
   }
 });
 
 onUnmounted(() => {
   stopCloseCountdown();
   stopPolling();
+  stopTripsPolling();
 });
 </script>
