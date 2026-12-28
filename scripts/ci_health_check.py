@@ -977,7 +977,7 @@ else:
 
 
 # ----------------------------------------------------------------------
-# 17. Version Contract Consistency Gate (Tag ↔ build.gradle ↔ (maj*10000+minor*100+patch)*100+rev)
+# 17. Version Contract Consistency Gate (Tag ↔ build.gradle ↔ (maj*100000+minor*1000+patch)*100+rev)
 # ----------------------------------------------------------------------
 log_step("17. Checking Version Contract Consistency Gate (build.gradle ↔ Tag 同源同码)")
 with open(BUILD_GRADLE_PATH, "r", encoding="utf-8") as f:
@@ -994,10 +994,11 @@ else:
 
     # 统一版本契约公式（与 .github/workflows/ci.yml / publish_r2.py / check_release_version_gate.py 同源）：
     #   专用版自有产品线从 1.0.0 从头起算
-    #   (主*10000 + 次*100 + 修订) * 100 + 序号，正式版序号恒为 99
+    #   (主*100000 + 次*1000 + 修订) * 100 + 序号，正式版序号恒为 99
+    #   【2026-12-28】修订号位放宽到 3 位（1.0.138 已超过 100，老公式会把 1.1.0 算成降级）。
     #   【2026-12-10】测试版通道已整体删除：versionName 只允许 X.Y.Z 三段正式版格式。
     def _calc_code(maj, mi, pa, rev):
-        return (maj * 10000 + mi * 100 + pa) * 100 + rev
+        return (maj * 100000 + mi * 1000 + pa) * 100 + rev
 
     def _parse_gradle_name(name):
         """解析 build.gradle 的 versionName，返回 (code, 基准号) 或 None。"""
@@ -1012,7 +1013,7 @@ else:
     if parsed is not None:
         expected, base_ver = parsed
         if g_code != expected:
-            print(f"[FAIL] build.gradle 版本契约失衡: versionName {g_name} 要求 versionCode={expected}，实际 versionCode={g_code}（公式 (主*10000+次*100+修订)*100+99）")
+            print(f"[FAIL] build.gradle 版本契约失衡: versionName {g_name} 要求 versionCode={expected}，实际 versionCode={g_code}（公式 (主*100000+次*1000+修订)*100+99）")
             ok = False
         else:
             print(f"[PASS] build.gradle 语义版本与 versionCode 公式一致: {g_name} -> code {g_code}")

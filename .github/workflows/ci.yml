@@ -107,8 +107,10 @@ jobs:
           VNAME="${TAG_VER}"
           # 版本号体系（专用版自有产品线，从头起算：1.0.0）
           #   versionName：正式版 X.Y.Z
-          #   versionCode = (主*10000 + 次*100 + 修订)*100 + 99（正式版序号固定 99）
-          VCODE=$(( (MAJ*10000 + MIN*100 + PATCH) * 100 + REV ))
+          #   versionCode = (主*100000 + 次*1000 + 修订)*100 + 99（正式版序号固定 99）
+          #   【2026-12-28】修订号位从 2 位放宽到 3 位：1.0.138 的修订号已超过 100，
+          #   老公式下 1.1.0 算出的号（1010099）反而小于 1.0.138（1013899），会拦成降级。
+          VCODE=$(( (MAJ*100000 + MIN*1000 + PATCH) * 100 + REV ))
           echo "Injecting tag-driven version: ${VNAME} (versionCode ${VCODE}, base ${BASE_VER}, rev ${REV})"
           # 只替换真正的赋值行：全局 sed 会把注释里出现的 "versionCode /versionName" 也
           # 补上一个号（[0-9]* 允许零位），凭空造出第二行 versionCode，

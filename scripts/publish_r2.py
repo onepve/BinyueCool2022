@@ -35,7 +35,8 @@ def main():
 
     # 版本号唯一权威来源：Tag（与 .github/workflows/ci.yml 的注入公式 100% 同源）
     # 专用版自有产品线，版本号从 1.0.0 从头起算，不再延续老库 1.8.x 序列。
-    #   公式：(主*10000 + 次*100 + 修订) * 100 + 序号，正式版序号固定 99。
+    #   公式：(主*100000 + 次*1000 + 修订) * 100 + 序号，正式版序号固定 99。
+    #   【2026-12-28】修订号位放宽到 3 位（1.0.138 已超过 100，老公式会把 1.1.0 算成降级）。
     # 【2026-12-10】测试版通道已整体删除：只认 binyue-cool-vX.Y.Z 三段号正式 Tag。
     if tag_name:
         if not tag_name.startswith("binyue-cool-v"):
@@ -46,7 +47,7 @@ def main():
         if len(parts) == 3:
             try:
                 maj, mi, pa = int(parts[0]), int(parts[1]), int(parts[2])
-                derived_code = (maj * 10000 + mi * 100 + pa) * 100 + 99
+                derived_code = (maj * 100000 + mi * 1000 + pa) * 100 + 99
                 derived_name = f"{maj}.{mi}.{pa}"
                 # 与 CI 注入进 build.gradle 的值交叉校验，两者必须完全一致
                 if env_version_code.isdigit() and int(env_version_code) != derived_code:

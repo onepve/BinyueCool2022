@@ -201,7 +201,36 @@ public class SystemGuard {
         }
     }
 
+    /** 【2026-12-28】放行失败后的后台自动重试：最多 2 次、每次隔 4 秒，不用等到下次开机 */
+    private static final int WHITELIST_RETRY_MAX = 2;
+    private static final long WHITELIST_RETRY_DELAY_MS = 4000L;
+
+    /** 四个白名单属性是否都已经是 1（反射直读，零进程；反射不可用时返回 false 照旧走 ADB） */
+    private static boolean isWhitelistAllSet() {
+        String[] keys = {
+                "sys.jsbd.apk_verify", "persist.sys.jsbd.apk_verify",
+                "sys.geely.apk_verify", "persist.sys.geely.apk_verify"
+        };
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            java.lang.reflect.Method m = sp.getMethod("get", String.class, String.class);
+            for (String key : keys) {
+                Object v = m.invoke(null, key, "");
+                if (v == null || !"1".equals(v.toString().trim())) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static boolean enableApkVerifyWhitelist(Context ctx) {
+        return enableApkVerifyWhitelist(ctx, 0);
+    }
+
+    private static boolean enableApkVerifyWhitelist(Context ctx, int retryNo) {
         boolean ok = false;
         try {
             // 【2026-12-07 M13 修复】补上总开关前置检查。
@@ -213,6 +242,13 @@ public class SystemGuard {
                         "ADB 授权通道未开启，已拒绝执行（请到车机：应用生态 → 特权安装通道 → ADB 授权通道）");
                 return false;
             }
+            // 【2026-12-28 实车 1.0.137】已经放行就直接算成功，不再发 ADB 命令：
+            //   每次开机唤醒、每次点开软件都会来"补刀"，白名单早就生效也照写一遍，
+            //   一撞上 ADB 通道忙就多刷一条报错。属性本身就是真实状态，四个都是 1 就不用写。
+            if (isWhitelistAllSet()) {
+                clearWhitelistCache();
+                return true;
+            }
             // 【2026-12-07】改用严格版：ADB 总开关关闭时直接拒绝，不回落普通 shell。
             // 原实现 executePrivileged 在开关关闭时仍会以 app 权限跑 setprop，
             // 违反「关开关即拒绝」铁律。
@@ -221,8 +257,16 @@ public class SystemGuard {
             if (r == null) {
                 // 【2026-12-24 实车 297449】原来一律说「通道没连上」，实测授权正常、
                 //   只是这一条命令没拿到回执（连接被占用/串包）。改成如实说明，并提示会自动再试。
+                // 【2026-12-28 实车 1.0.137】改成后台隔几秒自动再试，不再干等下次开机；
+                //   第一次没拿到回执只记一条警告，重试用完才算失败。
+                if (retryNo < WHITELIST_RETRY_MAX) {
+                    scheduleWhitelistRetry(ctx, retryNo + 1);
+                    AppLogger.w("电源与系统", "放行系统安装校验：这次没等到车机回执，已安排 "
+                            + (WHITELIST_RETRY_DELAY_MS / 1000) + " 秒后自动再试（第 " + (retryNo + 1) + " 次）");
+                    return false;
+                }
                 AppLogger.action("电源与系统", "放行系统安装校验", false,
-                        "命令没拿到回执（通道正忙），本次没放行，下次开机会自动再试");
+                        "连续重试 " + WHITELIST_RETRY_MAX + " 次仍没拿到回执，下次开机会自动再试");
                 return false;
             }
             // 【2026-12-07 M13 修复】原实现 clearWhitelistCache() 后立刻读回属性验证，
@@ -246,5 +290,24 @@ public class SystemGuard {
         }
         AppLogger.action("电源与系统", "放行系统安装校验 (sys.jsbd.apk_verify=1)", ok, ok ? "已放行生效" : "写入受限");
         return ok;
+    }
+
+    /** 【2026-12-28】后台延时重试放行：守护线程，不阻塞调用方，也不占存储 */
+    private static void scheduleWhitelistRetry(final Context ctx, final int nextRetryNo) {
+        final Context appCtx = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Thread.sleep(WHITELIST_RETRY_DELAY_MS);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                enableApkVerifyWhitelist(appCtx, nextRetryNo);
+            }
+        }, "SysWhitelistRetry");
+        t.setDaemon(true);
+        t.start();
     }
 }

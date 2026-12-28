@@ -39,6 +39,11 @@ public class AdbClient {
     private static final String TAG = "AdbClient";
     private static final int ADB_PORT = 5555;
     private static final int TIMEOUT_MS = 5000;
+    // 【2026-12-28 实车 1.0.137】握手/鉴权阶段单独放宽到 10 秒：
+    //   车机 adbd 读 /data/misc/adb/adb_keys 实测要 2 秒、还常走两轮 AUTH，
+    //   重连时撞上开机/界面启动负载就会超过 5 秒，报 Read timed out。
+    //   握手成功后立刻切回 TIMEOUT_MS，命令本身不放松。
+    private static final int HANDSHAKE_TIMEOUT_MS = 10000;
 
     // ADB Protocol Command Constants
     private static final int A_CNXN = 0x4e584e43; // "CNXN"
@@ -290,7 +295,7 @@ public class AdbClient {
             try {
                 socket = new Socket();
                 socket.setTcpNoDelay(true);
-                socket.setSoTimeout(TIMEOUT_MS);
+                socket.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
                 socket.connect(new InetSocketAddress(host, ADB_PORT), 1200);
                 break;
             } catch (Exception e) {
@@ -306,46 +311,57 @@ public class AdbClient {
         OutputStream out = socket.getOutputStream();
         InputStream in = socket.getInputStream();
 
-        // 1. Send CNXN Handshake
-        byte[] cnxnPayload = "host::\0".getBytes(StandardCharsets.UTF_8);
-        sendPacket(out, A_CNXN, A_VERSION, MAX_PAYLOAD, cnxnPayload);
+        // 【2026-12-28 实车 1.0.137】握手/鉴权阶段单独用 10 秒宽松超时，并把超时原因写清楚：
+        //   车机 adbd 读 /data/misc/adb/adb_keys 实测要 2 秒、还常走两轮 AUTH，
+        //   重连时撞上开机/界面启动负载就会超过原来的 5 秒，报 Read timed out。
+        try {
+            // 1. Send CNXN Handshake
+            byte[] cnxnPayload = "host::\0".getBytes(StandardCharsets.UTF_8);
+            sendPacket(out, A_CNXN, A_VERSION, MAX_PAYLOAD, cnxnPayload);
 
-        // 2. Read Response (CNXN or AUTH)
-        AdbMessage resp = readMessage(in);
-        if (resp == null) {
-            socket.close();
-            throw new Exception("车机 ADB 守护进程无响应");
-        }
-
-        // Handle AUTH Challenge
-        if (resp.command == A_AUTH && resp.arg0 == ADB_AUTH_TOKEN) {
-            KeyPair keyPair = getOrCreateAdbKeyPair(context);
-            if (keyPair == null) {
-                socket.close();
-                throw new Exception("无法生成 ADB RSA 密钥对");
+            // 2. Read Response (CNXN or AUTH)
+            AdbMessage resp = readMessage(in);
+            if (resp == null) {
+                throw new Exception("车机 ADB 守护进程无响应");
             }
 
-            // 2a. Sign token with RSA private key
-            byte[] token = resp.data;
-            byte[] signature = signToken(keyPair.getPrivate(), token);
-            if (signature != null) {
-                sendPacket(out, A_AUTH, ADB_AUTH_SIGNATURE, 0, signature);
-                resp = readMessage(in);
+            // Handle AUTH Challenge
+            if (resp.command == A_AUTH && resp.arg0 == ADB_AUTH_TOKEN) {
+                KeyPair keyPair = getOrCreateAdbKeyPair(context);
+                if (keyPair == null) {
+                    throw new Exception("无法生成 ADB RSA 密钥对");
+                }
+
+                // 2a. Sign token with RSA private key
+                byte[] token = resp.data;
+                byte[] signature = signToken(keyPair.getPrivate(), token);
+                if (signature != null) {
+                    sendPacket(out, A_AUTH, ADB_AUTH_SIGNATURE, 0, signature);
+                    resp = readMessage(in);
+                }
+
+                // 2b. If adbd still requires public key registration
+                if (resp != null && resp.command == A_AUTH && resp.arg0 == ADB_AUTH_TOKEN) {
+                    byte[] pubKeyPayload = formatAdbPublicKey((RSAPublicKey) keyPair.getPublic());
+                    sendPacket(out, A_AUTH, ADB_AUTH_RSAPUBLICKEY, 0, pubKeyPayload);
+                    resp = readMessage(in);
+                }
             }
 
-            // 2b. If adbd still requires public key registration
-            if (resp != null && resp.command == A_AUTH && resp.arg0 == ADB_AUTH_TOKEN) {
-                byte[] pubKeyPayload = formatAdbPublicKey((RSAPublicKey) keyPair.getPublic());
-                sendPacket(out, A_AUTH, ADB_AUTH_RSAPUBLICKEY, 0, pubKeyPayload);
-                resp = readMessage(in);
+            if (resp == null || resp.command != A_CNXN) {
+                String cmdHex = (resp != null) ? "0x" + Integer.toHexString(resp.command) : "NULL";
+                throw new Exception("ADB 鉴权未通过 (" + cmdHex + ")");
             }
+        } catch (java.net.SocketTimeoutException te) {
+            try { socket.close(); } catch (Exception ignored) {}
+            throw new Exception("ADB 鉴权超时（车机 10 秒内没回应，可能正忙）");
+        } catch (Exception e) {
+            // 握手没走完就把半开连接关掉，避免残留
+            try { socket.close(); } catch (Exception ignored) {}
+            throw e;
         }
-
-        if (resp == null || resp.command != A_CNXN) {
-            socket.close();
-            String cmdHex = (resp != null) ? "0x" + Integer.toHexString(resp.command) : "NULL";
-            throw new Exception("ADB 鉴权未通过 (" + cmdHex + ")");
-        }
+        // 握手完成后切回命令回执超时（5 秒），命令本身不放松
+        socket.setSoTimeout(TIMEOUT_MS);
 
         AdbConnectionHolder holder = new AdbConnectionHolder();
         holder.socket = socket;
@@ -439,7 +455,13 @@ public class AdbClient {
         boolean truncated = false;
 
         while (true) {
-            AdbMessage msg = readMessage(holder.in);
+            AdbMessage msg;
+            try {
+                msg = readMessage(holder.in);
+            } catch (java.net.SocketTimeoutException te) {
+                // 【2026-12-28】区分阶段：命令回执超时（不是鉴权超时），方便下次一眼定位
+                throw new Exception("ADB 命令回执超时（5 秒内没等到车机回应）");
+            }
             if (msg == null) {
                 throw new Exception("ADB 会话意外中断 (EOF)");
             }

@@ -402,6 +402,12 @@ def evaluate(files):
     sysguard = files.get(JAVA+'utils/SystemGuard.java', '')
     if 'ADB 授权通道没连上' in sysguard:
         failures.append('sysguard-adb-wrong-message-back')
+    # 2026-12-28 1.0.137 实车：白名单早就生效也照写、重连撞上慢鉴权 5 秒超时刷报错；
+    #   必须做到：握手/鉴权单独放宽超时、已放行就跳过不再发 ADB、失败后台自动重试
+    if 'HANDSHAKE_TIMEOUT_MS' not in adb or 'setSoTimeout(HANDSHAKE_TIMEOUT_MS)' not in adb:
+        failures.append('adb-handshake-timeout-relax-missing')
+    if 'isWhitelistAllSet()' not in sysguard or 'scheduleWhitelistRetry(' not in sysguard:
+        failures.append('whitelist-skip-if-set-and-retry-missing')
 
     logger = clean(files.get(JAVA+'utils/AppLogger.java', ''))
     if not re.search(r'if\s*\(lastLogTime\.size\(\) > 500\)\s*\{\s*lastLogTime\.clear\(\);', logger):

@@ -68,7 +68,9 @@ socket.getaddrinfo = _ipv4_only_getaddrinfo
 # ----------------------------------------------------------------------
 # Tag 解析与 versionCode 推导（与 .github/workflows/ci.yml 注入公式 100% 同源）
 # 专用版自有产品线从 1.0.0 从头起算
-# 公式：(MAJ*10000 + MIN*100 + PATCH) * 100 + 99 ；只发正式版，序号恒为 99
+# 公式：(MAJ*100000 + MIN*1000 + PATCH) * 100 + 99 ；只发正式版，序号恒为 99
+# 【2026-12-28】修订号位从 2 位放宽到 3 位：1.0.138 的修订号已超过 100，
+#   老公式下 1.1.0 算出的号（1010099）反而小于 1.0.138（1013899），会被拦成降级。
 # ----------------------------------------------------------------------
 def derive(tag):
     """从 Tag 名推导 (versionName, versionCode)。非法 Tag 抛 ValueError。"""
@@ -94,9 +96,11 @@ def derive(tag):
         raise ValueError(f"正式版 Tag 号段含非数字: {tag}")
     if maj < 0 or mino < 0 or patch < 0:
         raise ValueError(f"正式版 Tag 号段不能为负: {tag}")
+    if mino > 999 or patch > 999:
+        raise ValueError(f"正式版 Tag 号段超出位数（次、修订最多 3 位）: {tag}")
 
     vname = f"{maj}.{mino}.{patch}"
-    vcode = (maj * 10000 + mino * 100 + patch) * 100 + 99
+    vcode = (maj * 100000 + mino * 1000 + patch) * 100 + 99
     return vname, vcode
 
 
@@ -237,12 +241,15 @@ def run_self_test():
 
     # 先验证 derive() 公式与 CI 注入完全同源
     derive_cases = [
-        # 新体系：从头起算，1.0.0 正式版 = 1000099
-        ("binyue-cool-v1.0.0", "1.0.0", 1000099),
-        ("binyue-cool-v1.0.1", "1.0.1", 1000199),
-        ("binyue-cool-v1.0.15", "1.0.15", 1001599),
-        ("binyue-cool-v1.0.16", "1.0.16", 1001699),
-        ("binyue-cool-v1.1.0", "1.1.0", 1010099),
+        # 新体系：从头起算，1.0.0 正式版 = 10000099（修订号位 3 位）
+        ("binyue-cool-v1.0.0", "1.0.0", 10000099),
+        ("binyue-cool-v1.0.1", "1.0.1", 10000199),
+        ("binyue-cool-v1.0.15", "1.0.15", 10001599),
+        ("binyue-cool-v1.0.16", "1.0.16", 10001699),
+        ("binyue-cool-v1.0.138", "1.0.138", 10013899),
+        ("binyue-cool-v1.1.0", "1.1.0", 10100099),
+        ("binyue-cool-v1.1.1", "1.1.1", 10100199),
+        ("binyue-cool-v1.2.0", "1.2.0", 10200099),
     ]
     for tag, exp_name, exp_code in derive_cases:
         n, c = derive(tag)
@@ -270,9 +277,9 @@ def run_self_test():
     print(f"  [PASS] 非法/已删通道 Tag 全部拒收（{rejected} 例）")
 
     # evaluate() 场景：(候选code, 线上正式, 期望ok, 备注)
-    ARGS_V100 = 1000099
-    ARGS_V101 = 1000199
-    ARGS_V101B1 = 1000101  # 事故同构：测试序号算出的号
+    ARGS_V100 = 10000099
+    ARGS_V101 = 10000199
+    ARGS_V101B1 = 10000101  # 事故同构：测试序号算出的号
     cases = [
         # ★ 事故同构：号低于线上正式版基线 → 必须拦截（无论当初打的是测试还是正式 Tag）
         (ARGS_V101B1, ARGS_V101, False, "候选号低于线上正式版基线（2026-11-03 事故同构）"),
