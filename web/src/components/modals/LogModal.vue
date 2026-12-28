@@ -68,6 +68,26 @@
         </button>
       </template>
       <template v-else-if="page === 'list' && tab === 'trips'">
+        <!-- active-state:button 选项按钮：一趟怎么算完（开主驾门 / 发动机熄火），默认开主驾门（2026-12-28 车主定） -->
+        <span class="text-[13px] font-black text-car-sub whitespace-nowrap">一趟怎么算完：</span>
+        <button
+          @click="setCutMode('door')"
+          :disabled="toggling"
+          class="h-[52px] px-4 rounded-xl border-2 font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+          :class="cutMode === 'door'
+            ? 'bg-car-accent-bg text-car-accent border-2 border-transparent'
+            : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
+          title="熄火后不下车（加油、在车里等人）再点火，还算同一趟；熄火后开主驾门才记完"
+        >开主驾门</button>
+        <button
+          @click="setCutMode('engine')"
+          :disabled="toggling"
+          class="h-[52px] px-4 rounded-xl border-2 font-black text-[15px] cursor-pointer shadow-sm whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+          :class="cutMode === 'engine'
+            ? 'bg-car-accent-bg text-car-accent border-2 border-transparent'
+            : 'bg-car-item border-car-border text-car-sub hover:text-car-text'"
+          title="挂 P 挡熄火就算一趟完，再点火另起一趟；等红灯自动启停不算"
+        >发动机熄火</button>
         <!-- active-state:button 开关按钮：记录行程日志 开/关，默认关 -->
         <button
           @click="toggleEnabled"
@@ -157,6 +177,7 @@
                   <template v-if="row.t.zipped">压缩包 {{ row.t.zipSizeText || row.t.sizeText }}</template>
                   <template v-else>
                     {{ row.t.durationText }} · {{ row.t.sizeText }}
+                    <span v-if="row.t.midStops > 0"> · 中途熄火 {{ row.t.midStops }} 次</span>
                     <span v-if="row.t.zipExists" class="text-emerald-400"> · 已打包好</span>
                     <span v-else-if="row.t.snapshotZipPath" class="text-emerald-400"> · 已有当前快照</span>
                   </template>
@@ -615,6 +636,7 @@ const loadingTrips = ref(false);
 const enabled = ref(false);
 const recording = ref(false);
 const ignited = ref(false);
+const cutMode = ref('door');
 const toggling = ref(false);
 const freeText = ref('');
 
@@ -633,9 +655,10 @@ const gridTrips = computed(() => {
 
 const tripStateText = computed(() => {
   if (enabled.value && recording.value) {
-    return ignited.value
-      ? '正在记这一趟：熄火后开主驾门就算记完，一直记到车机断电'
-      : '正在记这一趟：点着火之后才算正式开始';
+    if (!ignited.value) return '正在记这一趟：点着火之后才算正式开始';
+    return cutMode.value === 'engine'
+      ? '正在记这一趟：挂 P 挡熄火就算记完，再点火另起一趟'
+      : '正在记这一趟：熄火后开主驾门就算记完，中途熄火（加油、等人）再点火还接在这一趟里';
   }
   if (enabled.value) return '已经打开：下一趟上车解锁就开始记';
   if (recording.value) return '已经关掉：这一趟还会记完，下一趟起不再记';
@@ -657,6 +680,7 @@ function loadTripState() {
     enabled.value = !!st.enabled;
     recording.value = !!st.recording;
     ignited.value = !!st.ignited;
+    cutMode.value = st.cutMode === 'engine' ? 'engine' : 'door';
   } catch (e) {}
 }
 
@@ -718,6 +742,22 @@ function toggleEnabled() {
     showToast(st.toast || (enabled.value ? '行程日志已打开' : '行程日志已关闭'), enabled.value ? 'success' : 'info');
   } catch (e) {
     showToast('开关没拨成功，再试一次', 'error');
+  } finally {
+    toggling.value = false;
+    refreshTrips();
+  }
+}
+
+/** 切「一趟怎么算完」：开主驾门（默认）｜发动机熄火。 */
+function setCutMode(mode) {
+  if (toggling.value || cutMode.value === mode) return;
+  toggling.value = true;
+  try {
+    const st = parse(bridge.call('setTripLogCutMode', mode), {});
+    cutMode.value = st.cutMode === 'engine' ? 'engine' : 'door';
+    showToast(st.toast || (cutMode.value === 'engine' ? '已改成按发动机熄火切分' : '已改成按开主驾门切分'), 'success');
+  } catch (e) {
+    showToast('选项没切成功，再试一次', 'error');
   } finally {
     toggling.value = false;
     refreshTrips();

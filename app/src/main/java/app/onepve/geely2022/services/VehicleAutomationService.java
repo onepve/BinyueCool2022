@@ -1925,13 +1925,23 @@ public class VehicleAutomationService extends Service {
         // 结果这一趟的熄火时刻没落盘，页面一直挂「进行中」）。
         // 熄火时刻只认「明确熄火证据」，由 TripLogRecorder 自己判有没有点火，重复调用无害。
         try {
-            TripLogRecorder.markEngineOff(reason);
+            // 熄火时挡位不在 P（D/S/R/N）= 等红灯自动启停，不算真熄火（「按发动机熄火」切分不能在这里切趟）
+            TripLogRecorder.markEngineOff(reason, isAutoStopGear());
         } catch (Throwable ignored) {}
         if (ignitionLatched) {
             ignitionLatched = false;
             ignitionLatchLevel = 0;
             AppLogger.diag("挡位与模式", "【点火锁存解除】原因=" + reason);
         }
+    }
+
+    /**
+     * 熄火时挡位不在 P（D/S/R/N）= 等红灯自动启停，不算一趟结束。
+     * 挡位未知（-1 / 0）按真熄火算，宁可切一趟也别漏切。
+     */
+    private static boolean isAutoStopGear() {
+        int g = lastGearPos;
+        return g > 0 && g != 5 && g != 21;
     }
 
     /**

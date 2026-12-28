@@ -492,6 +492,23 @@ def evaluate(files):
         failures.append('logmodal-realtime-clear-should-be-removed')
     if not re.search(r'askClearAll', logmodal) or not re.search(r'clearTripLogs', logmodal):
         failures.append('logmodal-missing:clearTripLogs')
+    # 【2026-12-28 车主定】一趟怎么算完：两个选项「开主驾门」（默认）｜「发动机熄火」，
+    # 摆在「记录行程日志」开关左边。按开主驾门：熄火后不下车（加油、等人）再点火仍算同一趟；
+    # 按发动机熄火：挂 P 挡熄火就算完，必须排除等红灯自动启停（挡位不在 P），否则一个红灯切一趟。
+    if not re.search(r'KEY_CUT_MODE\s*=\s*"trip_log_cut_mode"', trip_src):
+        failures.append('triplog-cut-mode-key-missing')
+    if not re.search(r'CUT_ENGINE\.equals\(sp\.getString\(KEY_CUT_MODE,\s*CUT_DOOR\)\)', trip_src):
+        failures.append('triplog-cut-mode-default-must-be-door')
+    if 'isDoorCut()' not in trip_src or 'markEngineOff(String reason, boolean autoStop)' not in trip_src:
+        failures.append('triplog-cut-mode-door-autostop-missing')
+    if 'markEngineOff(reason, isAutoStopGear())' not in files.get(JAVA + 'services/VehicleAutomationService.java', ''):
+        failures.append('triplog-cut-mode-autostop-not-wired-in-service')
+    if 'setTripLogCutMode' not in logmodal or "setCutMode('door')" not in logmodal or "setCutMode('engine')" not in logmodal:
+        failures.append('logmodal-cut-mode-buttons-missing')
+    if '>开主驾门</button>' not in logmodal or '>发动机熄火</button>' not in logmodal:
+        failures.append('logmodal-cut-mode-labels-wrong')
+    if logmodal.find("setCutMode('door')") > logmodal.find('toggleEnabled'):
+        failures.append('logmodal-cut-mode-buttons-must-sit-left-of-switch')
     # 【2026-12-24 车主定】实时日志是给人看的，界面不许出现 T+（车主不懂）；
     # 但代码层必须原样保留 T+ 取证时间轴（冷启动墙钟从 2010 跳变，只有它是可信主键）。
     # 所以锁两条：核心 formatUptime 与原始拼接仍在；展示路径必须走剥离方法。

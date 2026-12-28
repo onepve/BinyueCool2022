@@ -1829,6 +1829,13 @@ public class MainActivity extends Activity implements WebServer.WebServerCallbac
             });
         }
         @JavascriptInterface
+        public String setTripLogCutMode(String mode) {
+            return safeCall("{\"cutMode\":\"door\"}", () -> {
+                TripLogRecorder.attach(MainActivity.this);
+                return TripLogRecorder.setCutMode(mode);
+            });
+        }
+        @JavascriptInterface
         public String deleteTripLog(String dirName) {
             return safeCall("{\"success\":false,\"message\":\"没删掉\"}", () -> TripLogRecorder.deleteTrip(dirName));
         }

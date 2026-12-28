@@ -99,8 +99,16 @@ public final class TripLogRecorder {
     private static final SimpleDateFormat ZIP_FMT = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.US);
     private static final SimpleDateFormat HUMAN_FMT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
 
-    /** 开关默认开（2026-12-22 车主定）：行程日志是唯一日志入口，装好就一直在记。 */
+    /** 开关默认关（2026-12-22 车主定）：要用时自己点开，避免长期无谓写盘。 */
     private static final String KEY_ENABLED = "trip_log_enabled";
+    /**
+     * 一趟怎么算完（2026-12-28 车主定）：door=开主驾门（默认）｜engine=发动机熄火。
+     * door：熄火后不开门（加油、在车里等人）再点火，仍算同一趟；熄火+开主驾门才记完。
+     * engine：挂 P 挡熄火就算完，再点火另起一趟（等红灯自动启停不算熄火，见 markEngineOff）。
+     */
+    private static final String KEY_CUT_MODE = "trip_log_cut_mode";
+    private static final String CUT_DOOR = "door";
+    private static final String CUT_ENGINE = "engine";
     private static Context appContext;
 
     private static File tripDir;            // 当前行程文件夹
@@ -137,6 +145,11 @@ public final class TripLogRecorder {
     private static long ignitionMs;
     private static long engineOffMs;
     private static long doorOpenMs;
+    /** 这一趟中途熄火又点火的次数与累计时长（只有「开主驾门」切分时才可能 >0，加油/等人）。 */
+    private static int midStops;
+    private static long midStopMs;
+    /** 刚才那次熄火是等红灯自动启停（挡位不在 P）：不算真熄火，不切趟也不计中途熄火。 */
+    private static boolean engineOffAutoStop;
     /**
      * 这一趟收尾时判定的结果（0/1/2）；收尾时必须赶在把 doorOpenMs 补成结束时刻之前判，
      * 否则补完再判会把纯唤醒一律判成「上车 · 用车机」，纯唤醒就又混回行程列表了。
@@ -219,6 +232,51 @@ public final class TripLogRecorder {
     }
 
     /**
+     * 一趟怎么算完（2026-12-28 车主定，默认「开主驾门」）：
+     * 车主开去加油，人不下车只是熄火再点火，应该还是同一趟；真下车（开主驾门）才算这一趟完了。
+     * 想按老习惯「一熄火就切一趟」的，在行程日志页把选项拨到「发动机熄火」。
+     */
+    public static boolean isDoorCut() {
+        if (appContext == null) {
+            return true;
+        }
+        try {
+            SharedPreferences sp = PrefUtils.getAppPreferences(appContext);
+            if (sp == null) {
+                return true;
+            }
+            return !CUT_ENGINE.equals(sp.getString(KEY_CUT_MODE, CUT_DOOR));
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /** 车主在行程日志页切「开主驾门 / 发动机熄火」：马上生效（这一趟接下来的熄火、点火就按新规则判）。 */
+    public static synchronized String setCutMode(String mode) {
+        String m = CUT_ENGINE.equals(mode) ? CUT_ENGINE : CUT_DOOR;
+        try {
+            if (appContext != null) {
+                SharedPreferences sp = PrefUtils.getAppPreferences(appContext);
+                if (sp != null) {
+                    sp.edit().putString(KEY_CUT_MODE, m).apply();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        String tip = CUT_ENGINE.equals(m)
+                ? "已改成按发动机熄火切分：挂 P 挡熄火就算一趟完，再点火另起一趟"
+                : "已改成按开主驾门切分：熄火后不下车（加油、等人）再点火还算同一趟";
+        AppLogger.diag(MODULE, "行程日志切分方式拨到「"
+                + (CUT_ENGINE.equals(m) ? "发动机熄火" : "开主驾门") + "」：" + tip);
+        JSONObject o = stateObject();
+        try {
+            o.put("toast", tip);
+        } catch (Throwable ignored) {
+        }
+        return o.toString();
+    }
+
+    /**
      * 车主在「行程」弹窗里拨开关（1.0.80 改）：拨动只改偏好，不掐断、不重开当前这条。
      * 「开」在行程开始那一刻才生效（钥匙唤醒建预行程 / 点火时补建预行程），
      * 「关」在当前这条自然收尾（下车断电）后才生效，下一条行程起不再记。
@@ -265,6 +323,7 @@ public final class TripLogRecorder {
             o.put("recording", !closed && tripDir != null);
             o.put("ignited", !closed && tripDir != null && ignited);
             o.put("pretrip", !closed && tripDir != null && !ignited);
+            o.put("cutMode", isDoorCut() ? CUT_DOOR : CUT_ENGINE);
         } catch (Throwable ignored) {
         }
         return o;
@@ -362,6 +421,9 @@ public final class TripLogRecorder {
             ignitionMs = ignitedNow ? tripStartMs : 0;
             engineOffMs = 0;
             doorOpenMs = 0;
+            midStops = 0;
+            midStopMs = 0L;
+            engineOffAutoStop = false;
             resultDecided = -1;
             pendingDoorOpenMs = 0;
             userActiveMs = 0L;
@@ -755,6 +817,9 @@ public final class TripLogRecorder {
             writeSummary();
         }
         doorOpenMs = sum.optLong("doorOpenMs", 0);
+        midStops = sum.optInt("midStops", 0);
+        midStopMs = sum.optLong("midStopMs", 0L);
+        engineOffAutoStop = false;
         userActiveMs = sum.optLong("userActiveMs", 0L);
         ignited = sum.optBoolean("ignited", ignitionMs > 0);
         finaleMode = false;      // 有开门记录的不会走到这里（已在 settle 里收尾）
@@ -850,11 +915,30 @@ public final class TripLogRecorder {
             AppLogger.diag(MODULE, "行程日志：预行程转正式行程（点火，原因=" + reason + "）");
             return;
         }
-        // 已经点过火，再收到点火信号只有两种真情况：
+        // 已经点过火，再收到点火信号只有三种真情况：
         // a) 主驾已开门（行程完成，正在写断电前黑盒段）→ 上一段结束，另开新条
-        // b) 熄过火但没开门、人还在车上等，再点火 → 上一段到此结束，另开新条
+        // b) 熄过火但没开门、人还在车上（加油、等人），按「开主驾门」切分 → 还是同一趟（1.1.2 起）
+        // c) 熄过火没开门、按「发动机熄火」切分（或刚才那是等红灯自动启停）→ 上一段结束，另开新条
         if (finaleMode || engineOffMs > 0) {
-            String by = finaleMode ? "开车门后再次点火" : "熄火后未开车门再次点火";
+            boolean autoStop = engineOffAutoStop;
+            if (!finaleMode && (isDoorCut() || autoStop)) {
+                long stopMs = engineOffMs;
+                long dur = Math.max(0L, System.currentTimeMillis() - stopMs);
+                if (!autoStop) {
+                    midStops++;
+                    midStopMs += dur;
+                }
+                engineOffMs = 0;
+                engineOffAutoStop = false;
+                writeSummary();
+                AppLogger.diag(MODULE, "行程日志：" + (autoStop ? "等红灯自动启停后又点火" : "中途熄火后又点火")
+                        + "（原因=" + reason + "），按开主驾门切分仍算同一趟"
+                        + (midStops > 0 ? "（中途熄火 " + midStops + " 次，共 " + formatDuration(midStopMs) + "）" : ""));
+                return;
+            }
+            String by = finaleMode
+                    ? (isDoorCut() ? "开车门后再次点火" : "熄火后再次点火")
+                    : "熄火后未开车门再次点火";
             closeCurrentTrip(by, reason);
             if (startNewTrip(true)) {
                 AppLogger.diag(MODULE, "行程日志：上一段已收尾（" + by + "），已另开新行程 "
@@ -887,6 +971,14 @@ public final class TripLogRecorder {
     }
 
     public static synchronized void markEngineOff(String reason) {
+        markEngineOff(reason, false);
+    }
+
+    /**
+     * @param autoStop 这次熄火时挡位不在 P（等红灯自动启停）：不算真熄火，不切趟、不计中途熄火。
+     *                 「按发动机熄火」切分下尤其要靠它，否则等一个红灯就切一趟。
+     */
+    public static synchronized void markEngineOff(String reason, boolean autoStop) {
         if (tripDir == null || closed) {
             return;
         }
@@ -901,12 +993,20 @@ public final class TripLogRecorder {
         }
         syncClockIfNeeded();
         engineOffMs = System.currentTimeMillis();
+        engineOffAutoStop = autoStop;
         writeSummary();
-        AppLogger.diag(MODULE, "行程日志：记录熄火时刻（原因=" + reason + "），日志继续写到车机断电");
+        AppLogger.diag(MODULE, "行程日志：记录熄火时刻（原因=" + reason + "）"
+                + (autoStop ? "，挡位不在 P 按等红灯自动启停算，不算一趟结束"
+                            : "，日志继续写到车机断电"));
         // 有人先开门、后熄火（停车时先拉开车门再按熄火）：熄火后 2 分钟内补判为行程完成
         if (pendingDoorOpenMs > 0 && !finaleMode && ignited
                 && engineOffMs - pendingDoorOpenMs <= 120_000L) {
             enterFinale("熄火（此前已打开主驾门）");
+            return;
+        }
+        // 按「发动机熄火」切分：挂 P 挡的真熄火就是这一趟结束（等红灯自动启停不算）
+        if (!isDoorCut() && !autoStop) {
+            enterFinale("发动机熄火", "熄火（按发动机熄火切分）", engineOffMs);
         }
     }
 
@@ -935,19 +1035,28 @@ public final class TripLogRecorder {
 
     /** 行程完成：写完成标记 → 关文件 → 重新打开句柄写断电前的黑盒段。 */
     private static void enterFinale(String reason) {
+        enterFinale("主驾门开启", reason, 0L);
+    }
+
+    /**
+     * @param by        完成标记里写的原因：主驾门开启 / 发动机熄火
+     * @param endMsHint 结束时刻（按发动机熄火切分时用熄火那一刻；0＝现在）
+     */
+    private static void enterFinale(String by, String reason, long endMsHint) {
         if (tripDir == null || closed || finaleMode) {
             return;
         }
         syncClockIfNeeded();
         finaleMode = true;
-        doorOpenMs = pendingDoorOpenMs > 0 ? pendingDoorOpenMs : System.currentTimeMillis();
+        doorOpenMs = (endMsHint > 0) ? endMsHint
+                : (pendingDoorOpenMs > 0 ? pendingDoorOpenMs : System.currentTimeMillis());
         pendingDoorOpenMs = 0;
         try {
             flushNow();
         } catch (Throwable ignored) {
         }
         // 先落完成标记（fsync），再关文件：标记落盘就证明这条跑完了
-        writeMarker(tripDir, "主驾门开启", reason, doorOpenMs);
+        writeMarker(tripDir, by, reason, doorOpenMs);
         closeWriter();
         writeSummary();
         // 重新打开写入句柄，继续写「人下车→车机断电」这段黑盒日志
@@ -955,7 +1064,7 @@ public final class TripLogRecorder {
         if (!reopened) {
             openNextPart();
         }
-        AppLogger.diag(MODULE, "行程日志：熄火+主驾门开启＝行程完成（原因=" + reason
+        AppLogger.diag(MODULE, "行程日志：行程完成（" + by + "，原因=" + reason
                 + "），已写完成标记，进入收尾阶段写到车机断电，文件夹="
                 + (tripDir == null ? "?" : tripDir.getName()));
     }
@@ -1794,6 +1903,9 @@ public final class TripLogRecorder {
             o.put("doorOpenTime", doorOpenMs > 0 ? fmtHuman(doorOpenMs) : "");
             o.put("userActiveMs", userActiveMs);
             o.put("userActiveTime", userActiveMs > 0 ? fmtHuman(userActiveMs) : "");
+            o.put("cutMode", isDoorCut() ? CUT_DOOR : CUT_ENGINE);
+            o.put("midStops", midStops);
+            o.put("midStopMs", midStopMs);
             o.put("ignited", ignited);
             o.put("done", hasMarker(tripDir));
             o.put("state", stateText());
@@ -2080,6 +2192,9 @@ public final class TripLogRecorder {
             o.put("endTime", endMs > 0 ? fmtHuman(endMs) : "");
             long spanMs = (endMs > 0 ? endMs : System.currentTimeMillis()) - (startMs > 0 ? startMs : System.currentTimeMillis());
             o.put("durationText", formatDuration(spanMs));
+            o.put("cutMode", sum.optString("cutMode", CUT_DOOR));
+            o.put("midStops", sum.optInt("midStops", 0));
+            o.put("midStopMs", sum.optLong("midStopMs", 0L));
             o.put("sizeBytes", size);
             o.put("sizeText", StorageOps.formatFileSize(size));
             o.put("parts", parts);
