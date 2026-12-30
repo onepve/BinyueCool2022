@@ -17,12 +17,12 @@ import java.util.regex.Pattern;
  * 信号来源：BCM 0x21030300 的 INFO_ID_WINDOW_FL/FR/RL/RR，funcValue 0~100
  * （0 = 全关，100 = 全开，约 100ms 一帧）。
  *
- * 判定口径（2026-12-30 车主定案，改成按开度阈值判定）：
+ * 判定口径（2026-12-30 车主定案：开按开度阈值、关只认完全关死）：
  *   1. 首个读到的值：落在端点（0/100）只当基线，不播报（开机/解锁时车窗本来就在原位）；
  *      正好读到途中（开机时这扇窗正在动）就先不定状态，看下一帧的上行/下行补一次播报。
- *   2. 开度超过 5% 就算「已打开」，回到 5% 及以内算「已关好」；状态一变立刻播报，
- *      不再像旧逻辑那样必须开到 0/100 才播——车主原话「开了一个缝也该播报」「超过 5% 就播报」
- *      「关的时候也提示」。
+ *   2. 开、关不对称（车主原话「超过 5% 就播报」只针对开；「关表示关好了，肯定是关到底才叫关好」）：
+ *      - 开：开度超过 5% 就算「已打开」→ 播「X窗已打开」，开一道缝也有提示，不再等开到 100；
+ *      - 关：必须完全关死（开度回到 0）才算「已关好」→ 播「X窗已关好」，降到 5% 以内但没关到底不算。
  *   3. 防误报：状态翻转那一帧若直接落在端点（0/100）、且之前没出现过中间开度（1~99），
  *      只更新状态不播报——解锁整车自检会把四窗一起报成端点，这种没有中间帧的跳变不算动作。
  *   4. 合并窗 0.4s 滑动、总封顶 1.2s：本批已排到两扇以上、且还有窗在动（最近 300ms 内有新开度）
@@ -42,7 +42,7 @@ public class WindowStateManager {
     private static final String[] POS = {"fl", "fr", "rl", "rr"};
     private static final String[] NAMES = {"主驾车窗", "副驾车窗", "左后车窗", "右后车窗"};
 
-    /** 开度阈值：超过这个数算「已打开」，等于或低于算「已关好」。 */
+    /** 开度阈值：超过这个数算「已打开」；关侧不设阈值，必须回到 0（完全关死）才播。 */
     private static final int OPEN_THRESHOLD = 5;
 
     private static final long COALESCE_MS = 400;
@@ -170,8 +170,8 @@ public class WindowStateManager {
             undetermined[idx] = false;
             boolean rising = val > baseVal[idx];
             openState[idx] = isOpen;
-            // 上行且这一帧已经在阈值外 → 播「已打开」；下行且这一帧已经回到阈值内 → 播「已关好」
-            if ((rising && isOpen) || (!rising && !isOpen)) {
+            // 上行且已经越过 5% → 播「已打开」；下行且已经关到底（0）→ 播「已关好」
+            if ((rising && isOpen) || (!rising && val == 0)) {
                 sawMid[idx] = false;
                 onFlip(idx, isOpen, now);
             }
@@ -183,11 +183,19 @@ public class WindowStateManager {
             sawMid[idx] = true;
         }
 
-        if (isOpen == openState[idx]) {
-            // 状态没变：不播
+        // 开、关不对称（车主 2026-12-30 定）：
+        //   开：开度越过 5% 就算打开 → 播「已打开」（开一道缝也有提示）
+        //   关：必须完全关死（开度回到 0）才算关好 → 播「已关好」，停在半路不算
+        boolean fireOpen;
+        if (isOpen && !openState[idx]) {
+            openState[idx] = true;
+            fireOpen = true;
+        } else if (val == 0 && openState[idx]) {
+            openState[idx] = false;
+            fireOpen = false;
+        } else {
             return;
         }
-        openState[idx] = isOpen;
 
         // 防误报：翻转那一帧直接落在端点上、且这之前没见过中间开度（解锁整车自检），只记状态不播
         if ((val == 0 || val == 100) && !sawMid[idx]) {
@@ -195,7 +203,7 @@ public class WindowStateManager {
             return;
         }
         sawMid[idx] = false;
-        onFlip(idx, isOpen, now);
+        onFlip(idx, fireOpen, now);
     }
 
     private boolean itemEnabled(int idx, boolean open) {
