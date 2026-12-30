@@ -581,6 +581,13 @@ def evaluate(files):
     for tok in ("COALESCE_MAX_MS", "pendingFirstAt", "removeCallbacks(flushRunnable)"):
         if tok not in wsm_src:
             failures.append('window-coalesce-sliding-missing:' + tok)
+    # 【2026-12-30 车主定】车窗播报改成开度阈值制：开度 > 5% 就播「已打开」，回到 5% 及以内播
+    # 「已关好」，不再等开到 0/100；首值只当基线，没中间帧直接跳端点（解锁整车自检）不播。
+    for tok in ("OPEN_THRESHOLD = 5", "hasBaseline", "sawMid", "lastChangeAt", "undetermined"):
+        if tok not in wsm_src:
+            failures.append('window-open-threshold-missing:' + tok)
+    if "armed[idx] = true" in wsm_src:
+        failures.append('window-endpoint-only-rule-resurrected')
     # 车身信号轨迹必须是「状态变了才记」：430884 包实测 112 条同值心跳把真实开关门挤出了 260 条上限
     recorder = files.get(JAVA+'utils/KeySignalRecorder.java', '')
     try:
